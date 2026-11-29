@@ -58,6 +58,7 @@ fun NextSetNavDisplay(
                 viewModel = viewModel,
                 onOpenWorkout = { backStack.navigate(HomeKey, WorkoutKey(it)) },
                 onOpenRoutine = { id, isNew -> backStack.navigate(HomeKey, RoutineEditKey(id, isNew)) },
+                onOpenHistory = { backStack.navigate(HomeKey, HistoryKey) },
             )
         }
         workoutEntries(backStack, results, workoutRepository, routineRepository, settingsRepository, exerciseRepository, restTimer)

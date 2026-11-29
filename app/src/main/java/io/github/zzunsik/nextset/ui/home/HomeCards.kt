@@ -2,6 +2,14 @@ package io.github.zzunsik.nextset.ui.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,12 +71,13 @@ internal fun NextRoutineCard(
             Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = stringResource(if (pinned) R.string.home_pinned_label else R.string.home_next_label),
-                    style = NextSetTheme.typography.caption,
-                    color = colors.text2,
+                    style = NextSetTheme.typography.label,
+                    color = colors.onAccent,
                 )
                 if (pinned) {
                     TextButton(
                         onClick = onUnpin,
+                        colors = ButtonDefaults.textButtonColors(contentColor = colors.onAccent),
                         modifier = Modifier
                             .padding(start = spacing.xs)
                             .heightIn(min = NextSetTheme.sizes.minTouchTarget),
@@ -77,33 +86,24 @@ internal fun NextRoutineCard(
                     }
                 }
             }
-            MoreMenu(description = stringResource(R.string.home_routine_more, routine.routine.name), actions = menu)
+            MoreMenu(description = stringResource(R.string.home_routine_more, routine.routine.name), actions = menu, tint = colors.onAccent)
         }
         Text(
             text = routine.routine.name,
-            style = NextSetTheme.typography.headline,
-            color = colors.text,
+            style = NextSetTheme.typography.display,
+            color = colors.onAccent,
             maxLines = 2,
+            autoSize = TextAutoSize.StepBased(minFontSize = 28.sp, maxFontSize = NextSetTheme.typography.display.fontSize),
             overflow = TextOverflow.Ellipsis,
         )
-        exercisePreview(routine.exerciseNames)?.let {
-            Text(
-                text = it,
-                style = NextSetTheme.typography.body,
-                color = colors.text2,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        routine.lastDoneOn?.let {
-            Text(
-                text = stringResource(R.string.home_last_done, dateText(it, showYear = it.year != today.year)),
-                style = NextSetTheme.typography.caption,
-                color = colors.text2,
-            )
-        }
+        val counts = stringResource(R.string.home_routine_counts, routine.exerciseNames.size, routine.setCount)
+        Text(
+            text = routine.lastMinutes?.let { stringResource(R.string.home_routine_minutes, counts, it) } ?: counts,
+            style = NextSetTheme.typography.caption,
+            color = colors.onAccent,
+        )
         val startDescription = stringResource(R.string.home_start_routine_description, routine.routine.name)
-        PrimaryButton(
+        HeroStartButton(
             text = startLabel,
             onClick = onStart,
             modifier = Modifier
@@ -113,27 +113,42 @@ internal fun NextRoutineCard(
     }
 }
 
+/** 보라 면 위의 흰 시작 버튼. 동그란 화살표는 별도 누르기 영역이 아니다. */
+@Composable
+private fun HeroStartButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = NextSetTheme.colors
+    Button(onClick, modifier.fillMaxWidth().heightIn(min = NextSetTheme.sizes.buttonHeight),
+        shape = NextSetTheme.radius.full,
+        colors = ButtonDefaults.buttonColors(containerColor = colors.onAccent, contentColor = colors.ink)) {
+        Text(text, style = NextSetTheme.typography.heading, modifier = Modifier.weight(1f))
+        Box(Modifier.size(32.dp).background(colors.ink, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_arrow_forward), null, tint = colors.onAccent, modifier = Modifier.size(24.dp))
+        }
+    }
+}
+
 /** 이어서 하기 카드(`NextRoutineCard`의 "진행 중" 상태, HOME-06). */
 @Composable
 internal fun ResumeCard(workout: InProgressWorkoutUi, now: Instant, onResume: () -> Unit, modifier: Modifier = Modifier) {
     val colors = NextSetTheme.colors
     val resumeLabel = stringResource(R.string.home_resume)
     HomeCard(onClick = onResume, onClickLabel = resumeLabel, modifier = modifier) {
-        Text(stringResource(R.string.home_resume_label), style = NextSetTheme.typography.caption, color = colors.text2)
+        Text(stringResource(R.string.home_resume_label), style = NextSetTheme.typography.label, color = colors.onAccent)
         Text(
             text = workout.routineName ?: stringResource(R.string.workout_empty_title),
-            style = NextSetTheme.typography.headline,
-            color = colors.text,
+            style = NextSetTheme.typography.display,
+            color = colors.onAccent,
             maxLines = 2,
+            autoSize = TextAutoSize.StepBased(minFontSize = 28.sp, maxFontSize = NextSetTheme.typography.display.fontSize),
             overflow = TextOverflow.Ellipsis,
         )
         Text(
             text = stringResource(R.string.home_resume_progress, workout.totalSets, workout.completedSets) +
                 " · " + elapsedText(workout.startedAt, now),
             style = NextSetTheme.typography.caption,
-            color = colors.text2,
+            color = colors.onAccent,
         )
-        PrimaryButton(text = resumeLabel, onClick = onResume, modifier = Modifier.padding(top = NextSetTheme.spacing.sm))
+        HeroStartButton(text = resumeLabel, onClick = onResume, modifier = Modifier.padding(top = NextSetTheme.spacing.sm))
     }
 }
 
@@ -148,7 +163,8 @@ private fun HomeCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(NextSetTheme.colors.surface, NextSetTheme.radius.card)
+            .clip(NextSetTheme.radius.hero)
+            .background(NextSetTheme.colors.accent)
             .clickable(onClickLabel = onClickLabel, onClick = onClick)
             .padding(spacing.lg),
         verticalArrangement = Arrangement.spacedBy(spacing.xs),
@@ -172,13 +188,15 @@ internal fun RoutineRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(colors.bg)
+            .clip(NextSetTheme.radius.row)
+            .background(colors.surface)
             .heightIn(min = NextSetTheme.sizes.listRowMinHeight)
             .clickable(onClickLabel = stringResource(R.string.home_start), onClick = onStart)
             .padding(start = spacing.lg, end = spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.sm),
     ) {
+        Text((routine.routine.position + 1).toString().padStart(2, '0'), style = NextSetTheme.typography.numeralRow, color = colors.text3)
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -187,31 +205,30 @@ internal fun RoutineRow(
         ) {
             Text(
                 text = routine.routine.name,
-                style = NextSetTheme.typography.body.copy(fontWeight = FontWeight.SemiBold),
+                style = NextSetTheme.typography.bodyStrong,
                 color = colors.text,
             )
             Text(text = routineRowDetail(routine, today), style = NextSetTheme.typography.caption, color = colors.text2)
         }
-        Icon(
-            painter = painterResource(R.drawable.ic_play_arrow),
-            contentDescription = null,
-            tint = colors.accentText,
-            modifier = Modifier.size(NextSetTheme.sizes.icon),
-        )
+        IconButton(onClick = onStart, modifier = Modifier.size(NextSetTheme.sizes.minTouchTarget)) {
+            Box(Modifier.size(44.dp).background(colors.accent, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_play_arrow), stringResource(R.string.home_start_routine_description, routine.routine.name), tint = colors.onAccent)
+            }
+        }
         MoreMenu(description = stringResource(R.string.home_routine_more, routine.routine.name), actions = menu)
     }
 }
 
 /** 오른쪽 위의 더보기 버튼과 메뉴. 누르는 영역은 48dp다(NF-10). */
 @Composable
-private fun MoreMenu(description: String, actions: List<MenuAction>) {
+private fun MoreMenu(description: String, actions: List<MenuAction>, tint: Color = NextSetTheme.colors.text2) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }, modifier = Modifier.size(NextSetTheme.sizes.minTouchTarget)) {
             Icon(
                 painter = painterResource(R.drawable.ic_more_vert),
                 contentDescription = description,
-                tint = NextSetTheme.colors.text2,
+                tint = tint,
             )
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {

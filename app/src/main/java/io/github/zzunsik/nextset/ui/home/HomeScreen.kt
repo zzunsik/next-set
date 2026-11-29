@@ -22,6 +22,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,8 +33,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -70,6 +75,7 @@ data class HomeActions(
     val onPromptResume: () -> Unit = {},
     val onPromptFinishAndStart: () -> Unit = {},
     val onDismissDialog: () -> Unit = {},
+    val onOpenHistory: () -> Unit = {},
 )
 
 /**
@@ -81,6 +87,7 @@ fun HomeRoute(
     viewModel: HomeViewModel,
     onOpenWorkout: (Long) -> Unit,
     onOpenRoutine: (routineId: Long, isNew: Boolean) -> Unit,
+    onOpenHistory: () -> Unit = {},
     now: Instant = Instant.now(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -108,16 +115,17 @@ fun HomeRoute(
             onPromptResume = viewModel::onPromptResume,
             onPromptFinishAndStart = viewModel::onPromptFinishAndStart,
             onDismissDialog = viewModel::dismissDialog,
+            onOpenHistory = onOpenHistory,
         ),
     )
 }
 
 /**
- * 홈(docs/DESIGN.md "홈"). 위에서부터 상단 바, 맨 위 카드(다음 차례 또는 이어서 하기), "다른 루틴"과 "순서 편집",
- * 루틴 행, "새 루틴", "빈 운동 시작". 하단 내비게이션은 화면 이동(`NextSetNavDisplay`)이 붙인다.
+ * 홈(docs/DESIGN.md "홈"). 날짜와 빈 운동, 다음 루틴 면, 통계, 내 루틴 순서다.
+ * 하단 내비게이션은 화면 이동(`NextSetNavDisplay`)이 붙인다.
  *
  * - 루틴이 없으면 카드와 목록 자리에 "아직 루틴이 없어요."와 "루틴 만들기"를 보인다.
- * - 맨 위 카드 아래에 남은 루틴이 없으면(루틴이 하나뿐이면) "다른 루틴"과 행을 보이지 않는다.
+ * - 루틴이 하나뿐이면 목록 행과 순서 편집을 숨기고 새 루틴 버튼만 남긴다.
  * - "순서 편집"을 누르면 목록이 맨 위 카드의 루틴까지 넣은 전체 목록이 되고 행이 순서 편집 상태가 된다(RTN-05).
  */
 @Composable
@@ -135,9 +143,8 @@ fun HomeScreen(
     // 루틴이 둘보다 적어지면 순서 편집을 끝낸다.
     if (reordering && state.routines.size < 2) reordering = false
     Scaffold(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().statusBarsPadding(),
         containerColor = colors.bg,
-        topBar = { ScreenTitleBar(title = stringResource(R.string.app_name), modifier = Modifier.statusBarsPadding()) },
     ) { innerPadding ->
         if (state.loading) return@Scaffold
         val order = rememberDragOrder(state.routines)
@@ -157,16 +164,21 @@ fun HomeScreen(
                 .fillMaxSize()
                 .testTag(HOME_LIST_TAG),
         ) {
+            item(key = "date") { HomeDateHeader(today, actions.onStartEmpty) }
             item(key = "top") {
                 TopItem(state, now, today, actions, menuLabels)
             }
+            state.stats?.let { stats ->
+                item(key = "stats") { HomeStatsContent(stats, today, actions.onOpenHistory) }
+            }
             val showList = reordering || state.others.isNotEmpty()
-            if (showList) {
+            if (state.routines.isNotEmpty()) {
                 item(key = "header") {
                     ListHeader(
                         reordering = reordering,
                         canReorder = state.routines.size >= 2,
                         onToggle = { reordering = !reordering },
+                        onNew = actions.onNewRoutine,
                     )
                 }
             }
@@ -176,6 +188,9 @@ fun HomeScreen(
                     val index = routines.indexOf(routine)
                     ReorderableItem(reorderState, key = routine.routine.id) { isDragging ->
                         ReorderableRow(
+                            modifier = Modifier.padding(horizontal = spacing.lg, vertical = spacing.xs).clip(NextSetTheme.radius.row),
+                            containerColor = colors.surface,
+                            draggingColor = colors.surface2,
                             title = routine.routine.name,
                             caption = null,
                             onClick = { actions.onEditRoutine(routine.routine.id) },
@@ -206,29 +221,43 @@ fun HomeScreen(
                 items(state.others, key = { it.routine.id }) { routine ->
                     Column {
                         RoutineRow(
+                            modifier = Modifier.padding(horizontal = spacing.lg),
                             routine = routine,
                             today = today,
                             onStart = { actions.onStartRoutine(routine.routine.id) },
                             menu = rowMenu(routine.routine.id, actions, menuLabels),
                         )
-                        HorizontalDivider(color = colors.line)
+                        Spacer(Modifier.height(spacing.sm))
                     }
                 }
             }
-            item(key = "buttons") {
-                Column(modifier = Modifier.padding(horizontal = spacing.sm, vertical = spacing.sm)) {
-                    if (state.routines.isNotEmpty()) {
-                        HomeTextButton(text = stringResource(R.string.routine_new), onClick = actions.onNewRoutine)
-                    }
-                    HomeTextButton(text = stringResource(R.string.home_start_empty), onClick = actions.onStartEmpty)
-                }
-            }
+            item(key = "bottom") { Spacer(Modifier.height(spacing.lg)) }
         }
     }
     HomeDialogs(state.dialog, actions)
 }
 
 private data class MenuLabels(val pin: String, val edit: String, val delete: String)
+
+/** 제목 대신 오늘 날짜와 빈 운동의 입구를 둔다. */
+@Composable
+private fun HomeDateHeader(today: LocalDate, onStartEmpty: () -> Unit) {
+    val spacing = NextSetTheme.spacing
+    val colors = NextSetTheme.colors
+    val weekday = stringArrayResource(R.array.weekdays_short)[today.dayOfWeek.value - 1]
+    Row(Modifier.fillMaxWidth().padding(spacing.lg), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.home_weekday, weekday), style = NextSetTheme.typography.headline, color = colors.text)
+            Text(stringResource(R.string.home_date, today.monthValue, today.dayOfMonth), style = NextSetTheme.typography.caption, color = colors.text2)
+        }
+        OutlinedButton(onStartEmpty, Modifier.heightIn(min = NextSetTheme.sizes.minTouchTarget),
+            shape = NextSetTheme.radius.full, border = BorderStroke(androidx.compose.ui.unit.Dp(1f), colors.text3),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text)) {
+            Text(stringResource(R.string.home_start_empty), style = NextSetTheme.typography.bodyStrong)
+        }
+    }
+}
 
 private fun rowMenu(routineId: Long, actions: HomeActions, labels: MenuLabels) = listOf(
     MenuAction(labels.pin) { actions.onPin(routineId) },
@@ -287,32 +316,30 @@ private fun EmptyState(onCreate: () -> Unit) {
     }
 }
 
-/** 구역 머리 "다른 루틴"과 "순서 편집"(편집 중에는 "완료"). */
+/** 큰 글자에서는 제목과 조작을 두 줄로 나눠 버튼을 읽을 폭을 확보한다. */
 @Composable
-private fun ListHeader(reordering: Boolean, canReorder: Boolean, onToggle: () -> Unit) {
+private fun ListHeader(reordering: Boolean, canReorder: Boolean, onToggle: () -> Unit, onNew: () -> Unit) {
     val spacing = NextSetTheme.spacing
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = spacing.lg, end = spacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(R.string.home_other_routines),
-            style = NextSetTheme.typography.heading,
-            color = NextSetTheme.colors.text,
-            modifier = Modifier
-                .weight(1f)
-                .semantics { heading() },
+    val large = LocalDensity.current.fontScale >= 1.3f
+    Column(Modifier.fillMaxWidth().padding(start = spacing.lg, end = spacing.sm, top = spacing.sm)) {
+        if (large && canReorder) Text(
+            stringResource(R.string.home_other_routines), style = NextSetTheme.typography.heading,
+            color = NextSetTheme.colors.text, modifier = Modifier.semantics { heading() },
         )
-        if (canReorder) {
-            HomeTextButton(
-                text = stringResource(if (reordering) R.string.home_reorder_done else R.string.home_reorder),
-                onClick = onToggle,
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (canReorder && !large) Text(
+                text = stringResource(R.string.home_other_routines),
+                style = NextSetTheme.typography.heading,
+                color = NextSetTheme.colors.text,
+                modifier = Modifier.weight(1f).semantics { heading() },
             )
-        } else {
-            // 버튼이 없어도 머리 높이를 같게 둔다.
-            Spacer(Modifier.height(NextSetTheme.sizes.minTouchTarget))
+            if (canReorder) {
+                HomeTextButton(
+                    text = stringResource(if (reordering) R.string.home_reorder_done else R.string.home_reorder),
+                    onClick = onToggle,
+                )
+            } else Spacer(Modifier.weight(1f))
+            HomeTextButton(stringResource(R.string.routine_new), onNew)
         }
     }
 }

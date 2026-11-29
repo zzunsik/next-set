@@ -14,16 +14,22 @@ internal object HomeSamples {
         routine = Routine(1, "가슴과 삼두", 0),
         exerciseNames = listOf("벤치 프레스", "인클라인 덤벨 프레스", "케이블 크로스오버", "딥스", "푸시다운"),
         lastDoneOn = LocalDate.of(2026, 11, 14),
+        setCount = 15,
+        lastMinutes = 48,
     )
     val back = HomeRoutineUi(
         routine = Routine(2, "등과 이두", 1),
         exerciseNames = listOf("랫 풀다운", "바벨 로우", "바벨 컬", "해머 컬"),
         lastDoneOn = LocalDate.of(2026, 11, 16),
+        setCount = 12,
+        lastMinutes = 42,
     )
     val legs = HomeRoutineUi(
         routine = Routine(3, "하체", 2),
         exerciseNames = listOf("백 스쿼트", "루마니안 데드리프트", "레그 프레스"),
         lastDoneOn = LocalDate.of(2025, 12, 30),
+        setCount = 9,
+        lastMinutes = 35,
     )
     val shoulders = HomeRoutineUi(Routine(4, "어깨", 3), listOf("오버헤드 프레스", "사이드 레터럴 레이즈"), lastDoneOn = null)
 

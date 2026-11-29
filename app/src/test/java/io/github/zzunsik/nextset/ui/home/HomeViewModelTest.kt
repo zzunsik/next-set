@@ -116,6 +116,22 @@ class HomeViewModelTest {
     // HOME-01
 
     @Test
+    fun returningInANewWeekRefreshesStatsWithoutADatabaseWrite() {
+        val chest = routine("가슴", BENCH)
+        finishWith(chest, 0)
+        val vm = viewModel()
+        assertEquals(1, vm.awaitState { it.stats != null }.stats!!.count)
+
+        // 1월 1일 목요일에서 다음 월요일로 간다. 기록과 설정은 고치지 않는다.
+        clockMinutes = 4 * 1440 + 600L
+        vm.onShown()
+
+        val state = vm.awaitState { it.stats?.count == 0 }
+        assertEquals(LocalDate.of(2026, 1, 5), state.stats!!.weekStart)
+        assertEquals(0L, state.stats.volumeGrams)
+    }
+
+    @Test
     fun startingTheTopRoutineCreatesAWorkoutAndOpensIt() {
         val chest = routine("가슴", BENCH, PULL_UP)
         val vm = viewModel()

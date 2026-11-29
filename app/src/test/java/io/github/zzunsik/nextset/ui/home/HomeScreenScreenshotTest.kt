@@ -112,6 +112,14 @@ class HomeScreenScreenshotTest {
     fun empty() = capture(HomeSamples.empty)
 
     @Test
+    @Config(qualifiers = "+night")
+    fun emptyDark() = capture(HomeSamples.empty)
+
+    @Test
+    @Config(fontScale = LARGE_FONT_SCALE)
+    fun emptyLargeFont() = capture(HomeSamples.empty)
+
+    @Test
     @Config(qualifiers = "+night", fontScale = LARGE_FONT_SCALE)
     fun emptyDarkLargeFont() = capture(HomeSamples.empty)
 
