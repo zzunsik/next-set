@@ -8,6 +8,8 @@ import io.github.zzunsik.nextset.domain.repository.RoutineRepository
 import io.github.zzunsik.nextset.domain.repository.SettingsRepository
 import io.github.zzunsik.nextset.domain.repository.WorkoutRepository
 import io.github.zzunsik.nextset.domain.rule.isUntouched
+import io.github.zzunsik.nextset.domain.rule.HomeStats
+import io.github.zzunsik.nextset.domain.rule.homeStats
 import io.github.zzunsik.nextset.ui.routine.SerialWriter
 import java.time.Instant
 import java.time.LocalDate
@@ -42,6 +44,8 @@ data class HomeRoutineUi(
     val exerciseNames: List<String>,
     /** 이 루틴으로 마지막으로 운동한 날. 한 적이 없으면 null이다. */
     val lastDoneOn: LocalDate?,
+    val setCount: Int = 0,
+    val lastMinutes: Long? = null,
 )
 
 /** 운동을 시작하려다 진행 중인 운동 때문에 멈춘 시작. */
@@ -71,6 +75,7 @@ data class HomeUiState(
     /** 모든 루틴. 목록 순서대로(RTN-05). 순서 편집에서 쓴다. */
     val routines: List<HomeRoutineUi> = emptyList(),
     val dialog: HomeDialog? = null,
+    val stats: HomeStats? = null,
 )
 
 /**
@@ -95,6 +100,7 @@ class HomeViewModel(
     private val started = Channel<Long>(Channel.BUFFERED)
     private val writes = SerialWriter(viewModelScope)
     private val dialog = MutableStateFlow<HomeDialog?>(null)
+    private val shownAt = MutableStateFlow(clock())
 
     /** 시작했거나 이어서 할 운동. 화면은 이 운동의 운동 중 화면으로 간다. */
     val openWorkout: Flow<Long> = started.receiveAsFlow()
@@ -109,7 +115,7 @@ class HomeViewModel(
      * 그동안 끝낸 운동을 따라가지 못하고, 돌아왔을 때 화면이 지금 값(떠날 때의 이어서 하기 카드)으로 첫 프레임을 그린 뒤에야
      * 다시 읽은 값으로 바뀌었다(#101).
      */
-    val uiState: StateFlow<HomeUiState> = combine(routineRepository.observeHome(), dialog) { home, dialog ->
+    val uiState: StateFlow<HomeUiState> = combine(routineRepository.observeHome(), dialog, shownAt) { home, dialog, _ ->
         val inProgress = home.inProgress?.let {
             val sets = it.exercises.flatMap { exercise -> exercise.sets }
             InProgressWorkoutUi(
@@ -122,7 +128,7 @@ class HomeViewModel(
             )
         }
         val routines = home.routines.map {
-            HomeRoutineUi(it.routine, it.exerciseNames, it.lastStartedAt?.atZone(zone)?.toLocalDate())
+            HomeRoutineUi(it.routine, it.exerciseNames, it.lastStartedAt?.atZone(zone)?.toLocalDate(), it.setCount, it.lastMinutes)
         }
         val topId = home.top?.id
         val topRoutine = routines.firstOrNull { it.routine.id == topId }
@@ -134,6 +140,7 @@ class HomeViewModel(
             others = if (inProgress != null) routines else routines.filterNot { it.routine.id == topId },
             routines = routines,
             dialog = dialog,
+            stats = homeStats(home.finishedWorkouts, clock(), zone),
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState())
 
@@ -152,6 +159,7 @@ class HomeViewModel(
     /** 홈이 화면에 들어왔다(처음, 또는 다른 화면에서 돌아와서). 떠나는 동작을 다시 받는다. */
     fun onShown() {
         leaving = false
+        shownAt.value = clock()
     }
 
     /** 떠나는 동작을 하나만 받는다. 이미 받았으면 false다. */

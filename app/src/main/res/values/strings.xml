@@ -276,8 +276,24 @@
     <!-- %1$d 전체 세트 수, %2$d 완료한 세트 수 -->
     <string name="home_resume_progress">%1$d세트 중 %2$d세트 완료</string>
     <string name="home_resume">이어서 하기</string>
-    <string name="home_start_empty">빈 운동 시작</string>
-    <string name="home_next_label">다음 차례</string>
+    <string name="home_start_empty">빈 운동</string>
+    <string name="home_next_label">다음 루틴</string>
+    <string name="home_weekday">%1$s요일</string>
+    <string name="home_date">%1$d월 %2$d일</string>
+    <string name="home_this_week">이번 주</string>
+    <string name="home_count_unit">회</string>
+    <string name="home_record_unit">kg × %1$d</string>
+    <string name="home_week_volume">주간 볼륨</string>
+    <string name="home_week_days">이번 주 %1$s에 운동함</string>
+    <string name="home_week_none">이번 주 운동 기록 없음</string>
+    <string name="home_week_summary">%1$s %2$d회</string>
+    <string name="home_record_today">오늘</string>
+    <string name="home_record_yesterday">어제</string>
+    <string name="home_record_days_ago">%1$d일 전</string>
+    <string name="home_record_detail">%1$s · %2$s</string>
+    <string name="home_routine_counts">종목 %1$d개 · %2$d세트</string>
+    <string name="home_routine_minutes">%1$s · 지난번 %2$d분</string>
+    <string name="home_week_volumes">월요일부터 일요일까지 볼륨: %1$s</string>
     <string name="home_pinned_label">직접 고름</string>
     <string name="home_unpin">자동 순서로</string>
     <string name="home_start">운동 시작</string>
@@ -290,7 +306,7 @@
     <string name="home_exercise_count">종목 %1$d개</string>
     <!-- 루틴 행의 보조 줄. %1$s 종목 수, %2$s 지난번 -->
     <string name="home_row_detail">%1$s · %2$s</string>
-    <string name="home_other_routines">다른 루틴</string>
+    <string name="home_other_routines">내 루틴</string>
     <string name="home_reorder">순서 편집</string>
     <string name="home_reorder_done">완료</string>
     <string name="home_pin">맨 위에 올리기</string>

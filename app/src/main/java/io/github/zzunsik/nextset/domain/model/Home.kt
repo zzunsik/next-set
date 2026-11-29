@@ -16,6 +16,8 @@ data class HomeSnapshot(
     val top: Routine?,
     /** 직접 고른 루틴(HOME-03). 없으면 null이다. */
     val pinnedRoutineId: Long?,
+    /** 같은 읽기 트랜잭션에서 읽은 끝난 기록. 홈 숫자는 여기서 계산한다(HOME-07~10). */
+    val finishedWorkouts: List<Workout> = emptyList(),
 )
 
 /** 홈의 루틴 하나. */
@@ -25,4 +27,6 @@ data class HomeRoutine(
     val exerciseNames: List<String>,
     /** 이 루틴으로 운동해 끝낸 기록 가운데 가장 늦게 시작한 시각. 없으면 null이다. */
     val lastStartedAt: Instant?,
+    val setCount: Int = 0,
+    val lastMinutes: Long? = null,
 )
