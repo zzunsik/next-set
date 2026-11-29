@@ -196,6 +196,19 @@
     <string name="number_field_weight">무게</string>
     <string name="number_field_reps">횟수</string>
     <string name="number_field_duration">시간</string>
+    <string name="workout_progress_sets">세트</string>
+    <string name="workout_rest_label">휴식</string>
+    <string name="workout_rest_next_value">%1$s · %2$s</string>
+    <string name="workout_target_reps">목표 %1$s회</string>
+    <string name="workout_exercise_position">종목 %1$d/%2$d</string>
+    <string name="workout_next_exercise">다음 종목</string>
+    <string name="workout_set_count">%1$d세트</string>
+    <string name="workout_set_collapse">%1$d세트 접기</string>
+    <string name="workout_set_complete">세트 완료</string>
+    <string name="workout_set_uncomplete">완료 풀기</string>
+    <string name="workout_set_uncomplete_description">%1$s %2$d세트 완료 풀기</string>
+    <string name="workout_value_decrease">%1$s 줄이기</string>
+    <string name="workout_value_increase">%1$s 늘리기</string>
 
     <!-- 운동 중(docs/DESIGN.md "운동 중", #24) -->
     <string name="workout_empty_title">빈 운동</string>

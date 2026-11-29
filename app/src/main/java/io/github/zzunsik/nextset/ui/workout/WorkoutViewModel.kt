@@ -20,6 +20,7 @@ import io.github.zzunsik.nextset.domain.rule.planRoutineUpdate
 import io.github.zzunsik.nextset.domain.rule.recordSetIdsAgainst
 import io.github.zzunsik.nextset.domain.rule.suggestedValue
 import io.github.zzunsik.nextset.ui.component.NumberFieldKind
+import io.github.zzunsik.nextset.ui.component.NumberEntry
 import io.github.zzunsik.nextset.ui.component.NumberPadEvent
 import io.github.zzunsik.nextset.ui.component.NumberPadField
 import io.github.zzunsik.nextset.ui.component.NumberPadKey
@@ -122,7 +123,7 @@ class WorkoutViewModel(
             WorkoutUiState(loading = true, dialog = local.dialog, defaultRestSeconds = defaultRest)
         } else {
             buildWorkoutUiState(stored.workout, stored.previous, local.numberPad, stored.records, local.dialog)
-                .copy(defaultRestSeconds = defaultRest)
+                .copy(defaultRestSeconds = defaultRest, expandedSetId = local.expandedSetId, followNextSet = local.followNextSet)
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, WorkoutUiState())
 
@@ -154,6 +155,44 @@ class WorkoutViewModel(
     }
 
     // ---- 세트 칸과 숫자판 ----
+
+    /** 한 세트만 펼친다. 펼친 세트의 머리를 다시 누르면 접는다(LOG-17). */
+    fun onSelectSet(setId: Long) {
+        if (uiState.value.findSet(setId) == null) return
+        local.update { state ->
+            val current = state.numberPad?.focused?.id?.setId ?: if (state.followNextSet) uiState.value.nextSet?.setId else state.expandedSetId
+            state.copy(expandedSetId = if (current == setId) null else setId, followNextSet = false, numberPad = null)
+        }
+    }
+
+    /** 숫자판과 같은 범위를 지킨다. 빠르게 누른 증감도 쓰기 순서마다 최신 저장 값에 적용한다. */
+    fun onAdjust(setId: Long, kind: NumberFieldKind, direction: Int) {
+        require(direction == -1 || direction == 1)
+        val (block, _) = uiState.value.findSet(setId) ?: return
+        if (kind !in block.recordType.numberFieldKinds()) return
+        val step = when (kind) {
+            NumberFieldKind.WEIGHT -> Weight.STEP_2_5KG.grams
+            NumberFieldKind.REPS -> 1
+            NumberFieldKind.DURATION -> 5
+        } * direction
+        if (local.value.numberPad?.focused?.id?.setId == setId) {
+            onFieldClick(setId, kind)
+            onNumberPadKey(NumberPadKey.Step(step))
+            return
+        }
+        write {
+            val workout = workoutRepository.observeWorkout(workoutId).first() ?: return@write
+            val exercise = workout.exercises.firstOrNull { item -> item.sets.any { it.id == setId } } ?: return@write
+            val set = exercise.sets.first { it.id == setId }
+            val amount = NumberEntry.of(kind, set.value.amountOf(kind)).press(NumberPadKey.Step(step)).amount
+            val value = when (kind) {
+                NumberFieldKind.WEIGHT -> set.value.copy(weight = amount?.let(::Weight))
+                NumberFieldKind.REPS -> set.value.copy(reps = amount)
+                NumberFieldKind.DURATION -> set.value.copy(durationSeconds = amount)
+            }
+            workoutRepository.updateSet(setId, value)
+        }
+    }
 
     /** 칸을 눌렀다. 같은 행이 열려 있으면 그 칸으로 옮기고, 아니면 그 행의 숫자판을 연다. */
     fun onFieldClick(setId: Long, kind: NumberFieldKind) {
@@ -217,7 +256,7 @@ class WorkoutViewModel(
             local.update { it.copy(numberPad = NumberPadSession.open(fields, empty)) }
             return
         }
-        local.update { state -> state.copy(numberPad = state.numberPad?.takeIf { it.focused.id.setId != setId }) }
+        local.update { state -> state.copy(numberPad = state.numberPad?.takeIf { it.focused.id.setId != setId }, expandedSetId = null, followNextSet = true) }
         val restSeconds = storedExercise(block.id)?.exercise?.restSeconds
         write {
             val completion = workoutRepository.completeSet(setId, clock())
@@ -252,6 +291,7 @@ class WorkoutViewModel(
         val (block, row) = uiState.value.findSet(setId) ?: return
         val stored = storedExercise(block.id)?.sets?.firstOrNull { it.id == setId } ?: return
         lastDeleted = DeletedSet(block.id, row.position, stored.value, stored.completedAt)
+        if (uiState.value.expandedSet?.second?.id == setId) local.update { it.copy(expandedSetId = null, followNextSet = true, numberPad = null) }
         write { workoutRepository.deleteSet(setId) }
         eventChannel.trySend(WorkoutEvent.SetDeleted)
     }
@@ -283,6 +323,7 @@ class WorkoutViewModel(
 
     fun onRemoveExerciseConfirm(workoutExerciseId: Long) {
         dismissDialog()
+        if (uiState.value.expandedSet?.first?.id == workoutExerciseId) local.update { it.copy(expandedSetId = null, followNextSet = true, numberPad = null) }
         write { workoutRepository.removeExercise(workoutExerciseId) }
     }
 
@@ -480,6 +521,8 @@ class WorkoutViewModel(
     private data class LocalState(
         val numberPad: NumberPadSession<SetFieldId>? = null,
         val dialog: WorkoutDialog? = null,
+        val expandedSetId: Long? = null,
+        val followNextSet: Boolean = true,
     )
 
     private companion object {

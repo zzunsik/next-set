@@ -111,6 +111,63 @@ class WorkoutViewModelTest {
     // ---- 미리 채우기(LOG-03) ----
 
     @Test
+    fun onlyOneSetExpandsAndCompletionFollowsTheNextSet() {
+        val id = start(routine())
+        val vm = viewModel(id)
+        val rows = vm.awaitState { it.exercises.isNotEmpty() }.exercises.first().sets
+        assertEquals(rows[0].id, vm.uiState.value.expandedSet?.second?.id)
+        vm.onSelectSet(rows[1].id)
+        vm.awaitState { it.expandedSet?.second?.id == rows[1].id }
+        vm.onSelectSet(rows[1].id)
+        vm.awaitState { it.expandedSet == null && !it.followNextSet }
+        vm.onSelectSet(rows[0].id)
+        vm.awaitState { it.expandedSet?.second?.id == rows[0].id }
+        vm.onCheck(rows[0].id)
+        val finished = vm.awaitState { it.exercises.first().sets.first().completed }
+        assertEquals(rows[1].id, finished.expandedSet?.second?.id)
+    }
+
+    @Test
+    fun rapidPanelStepsAreSavedInOrderAndKeepCompletedSetsCompleted() {
+        val id = start(routine())
+        val vm = viewModel(id)
+        val setId = vm.awaitState { it.exercises.isNotEmpty() }.exercises.first().sets.first().id
+        repeat(10) { vm.onAdjust(setId, NumberFieldKind.WEIGHT, 1) }
+        vm.awaitState { it.findSet(setId)?.second?.value?.weight == Weight.kg(85) }
+        assertEquals(Weight.kg(85), stored(id).exercises.first().sets.first().value.weight)
+        vm.onCheck(setId)
+        vm.awaitState { it.findSet(setId)?.second?.completed == true }
+        vm.onAdjust(setId, NumberFieldKind.WEIGHT, -1)
+        val updated = vm.awaitState { it.findSet(setId)?.second?.value?.weight == Weight(82_500) }
+        assertTrue(updated.findSet(setId)!!.second.completed)
+    }
+
+    @Test
+    fun panelStepsFillEmptyValuesClampAndShareTheOpenNumberPad() {
+        val routineId = db {
+            routines.addRoutine("증감 테스트").also {
+                routines.addRoutineExercise(it, PULL_UP, 1)
+                routines.addRoutineExercise(it, PLANK, 1)
+            }
+        }
+        val id = start(routineId)
+        val vm = viewModel(id)
+        val blocks = vm.awaitState { it.exercises.size == 2 }.exercises
+        val repsId = blocks[0].sets.first().id
+        val timeId = blocks[1].sets.first().id
+        vm.onAdjust(repsId, NumberFieldKind.REPS, -1)
+        vm.awaitState { it.findSet(repsId)?.second?.value?.reps == 0 }
+        vm.onAdjust(timeId, NumberFieldKind.DURATION, 1)
+        vm.awaitState { it.findSet(timeId)?.second?.value?.durationSeconds == 5 }
+        vm.onFieldClick(timeId, NumberFieldKind.DURATION)
+        vm.awaitState { it.numberPad != null }
+        repeat(3) { vm.onAdjust(timeId, NumberFieldKind.DURATION, 1) }
+        val updated = vm.awaitState { it.findSet(timeId)?.second?.value?.durationSeconds == 20 }
+        assertEquals(20, updated.numberPad?.entry?.amount)
+        assertEquals(20, stored(id).exercises[1].sets.first().value.durationSeconds)
+    }
+
+    @Test
     fun prefillsFromThePreviousRecord() {
         db { finishedWorkout(at(0), mapOf(BENCH to listOf(wr(70_000, 6), wr(67_500, 7)))) }
         val vm = viewModel(start(routine()))

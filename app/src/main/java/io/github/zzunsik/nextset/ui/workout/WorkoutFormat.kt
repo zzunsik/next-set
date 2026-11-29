@@ -10,6 +10,14 @@ import io.github.zzunsik.nextset.ui.component.NumberEntry
 import io.github.zzunsik.nextset.ui.component.NumberFieldKind
 import java.time.Duration
 import java.time.Instant
+import java.util.Locale
+
+/** 진행 표시의 경과 시간. 한 시간이 지나면 시·분·초로 적는다(LOG-16). */
+fun workoutElapsedClock(startedAt: Instant, now: Instant): String {
+    val seconds = Duration.between(startedAt, now).seconds.coerceAtLeast(0)
+    return if (seconds >= 3600) String.format(Locale.ROOT, "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
+    else String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
+}
 
 /** 시간 "1:30"(docs/DESIGN.md "숫자와 단위"). */
 fun durationText(seconds: Int): String = NumberEntry.displayTextOf(NumberFieldKind.DURATION, seconds)
