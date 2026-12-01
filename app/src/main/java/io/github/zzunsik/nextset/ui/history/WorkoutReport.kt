@@ -3,8 +3,14 @@ package io.github.zzunsik.nextset.ui.history
 import io.github.zzunsik.nextset.domain.model.RecordType
 import io.github.zzunsik.nextset.domain.model.SetValue
 import io.github.zzunsik.nextset.domain.model.Workout
+import io.github.zzunsik.nextset.domain.rule.ExerciseVolume
+import io.github.zzunsik.nextset.domain.rule.PreviousRecordValue
 import io.github.zzunsik.nextset.domain.rule.WorkoutStats
+import io.github.zzunsik.nextset.domain.rule.exerciseVolumes
+import io.github.zzunsik.nextset.domain.rule.previousBest
 import io.github.zzunsik.nextset.domain.rule.previousOfSameRoutine
+import io.github.zzunsik.nextset.domain.rule.previousRecordValue
+import io.github.zzunsik.nextset.domain.rule.recentRoutineVolumes
 import io.github.zzunsik.nextset.domain.rule.stats
 import java.time.Instant
 
@@ -29,13 +35,25 @@ data class ReportExerciseUi(
     val sets: List<ReportSetUi>,
 )
 
-/** 최고 기록 목록의 한 줄. 종목 블록마다 그 운동에서 세운 가장 좋은 기록이다. */
-data class ReportRecordUi(val setId: Long, val exerciseName: String, val recordType: RecordType, val value: SetValue)
+/**
+ * 최고 기록 면의 기록 하나(HIST-07). 종목 블록마다 그 운동에서 세운 가장 좋은 기록이다.
+ *
+ * @property previous 이 운동보다 먼저 시작한 운동에서의 그 종목 최고 기록 가운데 적을 값("이전 62.5kg", "이전 5회").
+ */
+data class ReportRecordUi(
+    val setId: Long,
+    val exerciseName: String,
+    val recordType: RecordType,
+    val value: SetValue,
+    val previous: PreviousRecordValue? = null,
+)
 
 /**
  * 운동 요약과 기록 상세가 함께 쓰는 내용(HIST-02, HIST-03). 두 화면은 같은 구성이다(#27).
  *
  * @property volumeDeltaGrams 같은 루틴의 바로 앞 기록과 견준 볼륨 차이. 견줄 기록이 없거나 둘 다 볼륨이 없으면 null이다.
+ * @property recentVolumesGrams 같은 루틴의 이 운동까지 최근 다섯 건의 볼륨. 오래된 것부터다. 비어 있으면 타일을 숨긴다(HIST-08).
+ * @property exerciseVolumes 종목별 볼륨. 볼륨이 0인 종목은 없다(HIST-08).
  */
 data class WorkoutReportUi(
     val workoutId: Long,
@@ -47,6 +65,8 @@ data class WorkoutReportUi(
     val records: List<ReportRecordUi>,
     val exercises: List<ReportExerciseUi>,
     val note: String?,
+    val recentVolumesGrams: List<Long> = emptyList(),
+    val exerciseVolumes: List<ExerciseVolume> = emptyList(),
 )
 
 /**
@@ -95,10 +115,21 @@ fun buildWorkoutReport(
             ?.takeIf { it.volumeGrams > 0 || stats.volumeGrams > 0 }
             ?.let { stats.volumeGrams - it.volumeGrams },
         // 블록 안에서 표시는 앞의 최고를 넘을 때마다 붙으므로 마지막 표시가 그 운동의 가장 좋은 기록이다.
-        records = exercises.mapNotNull { block ->
-            block.sets.lastOrNull { it.isRecord }?.let { ReportRecordUi(it.id, block.name, block.recordType, it.value) }
+        records = workout.exercises.sortedBy { it.position }.mapNotNull { exercise ->
+            val set = exercise.sets.sortedBy { it.position }.lastOrNull { it.isCompleted && it.id in records }
+                ?: return@mapNotNull null
+            val previous = workout.previousBest(exercise.exercise.id, exercise.recordType, workouts)
+            ReportRecordUi(
+                setId = set.id,
+                exerciseName = exercise.exercise.nameKo,
+                recordType = exercise.recordType,
+                value = set.value,
+                previous = previous?.let { previousRecordValue(exercise.recordType, set.value, it) },
+            )
         },
         exercises = exercises,
         note = workout.note,
+        recentVolumesGrams = workout.recentRoutineVolumes(workouts),
+        exerciseVolumes = workout.exerciseVolumes(),
     )
 }

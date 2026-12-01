@@ -88,9 +88,9 @@ class HistoryNavigationTest {
             .assertExists()
         compose.onNodeWithText(newest).performClick()
 
-        // 기록 상세: 최고 기록 목록과 숫자 셋.
-        waitFor(hasText(text(R.string.report_records_title)))
-        compose.onNodeWithText("62.5kg × 8회").assertExists()
+        // 기록 상세: 최고 기록 면. 값은 좁은 자리의 표기라 횟수 단위를 뗀다.
+        waitFor(hasText(text(R.string.report_records_count, 1)))
+        compose.onNodeWithText("62.5kg × 8").assertExists()
 
         compose.onNodeWithContentDescription(text(R.string.report_more)).performClick()
         compose.onNodeWithText(text(R.string.action_delete)).performClick()

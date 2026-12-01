@@ -43,14 +43,12 @@ import io.github.zzunsik.nextset.ui.component.NumberEntry
 import io.github.zzunsik.nextset.ui.component.NumberFieldKind
 import io.github.zzunsik.nextset.ui.component.NumberInputField
 import io.github.zzunsik.nextset.ui.component.NumberPadSession
-import io.github.zzunsik.nextset.ui.component.RecordBadge
 import io.github.zzunsik.nextset.ui.component.RecordBadgeIcon
 import io.github.zzunsik.nextset.ui.component.numberFieldKinds
 import io.github.zzunsik.nextset.ui.theme.NextSetTheme
 import io.github.zzunsik.nextset.ui.workout.amountOf
 import io.github.zzunsik.nextset.ui.workout.fieldWidth
 import io.github.zzunsik.nextset.ui.workout.setNumberWidth
-import io.github.zzunsik.nextset.ui.workout.workoutDurationText
 
 /** 기록 수정에서 종목과 세트를 고치는 일. 읽기 전용이면 쓰지 않는다. */
 data class ReportEditActions(
@@ -61,92 +59,6 @@ data class ReportEditActions(
     val onExerciseNote: (workoutExerciseId: Long) -> Unit = {},
     val onRemoveExercise: (workoutExerciseId: Long) -> Unit = {},
 )
-
-/**
- * 숫자 셋(HIST-02). 운동 시간, 세트 수, 볼륨. 숫자는 `title`, 라벨은 `caption`이다(docs/DESIGN.md "운동 요약").
- * 같은 루틴의 지난 기록이 있으면 아래에 "지난번보다 +120kg"을 견줄 값으로 둔다(원칙 5).
- */
-internal fun LazyListScope.reportNumbers(report: WorkoutReportUi) {
-    item(key = "numbers") {
-        val spacing = NextSetTheme.spacing
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.lg, vertical = spacing.sm),
-            verticalArrangement = Arrangement.spacedBy(spacing.xs),
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
-                NumberCell(stringResource(R.string.report_duration), workoutDurationText(report.stats.minutes), Modifier.weight(1f))
-                NumberCell(stringResource(R.string.report_sets), report.stats.setCount.toString(), Modifier.weight(1f))
-                NumberCell(stringResource(R.string.report_volume), volumeText(report.stats.volumeGrams), Modifier.weight(1f))
-            }
-            report.volumeDeltaGrams?.let { delta ->
-                Text(text = volumeDeltaText(delta), style = NextSetTheme.typography.caption, color = NextSetTheme.colors.text2)
-            }
-        }
-    }
-}
-
-@Composable
-private fun NumberCell(label: String, value: String, modifier: Modifier) {
-    Column(modifier = modifier.semantics(mergeDescendants = true) {}) {
-        Text(
-            text = value,
-            style = NextSetTheme.typography.title,
-            color = NextSetTheme.colors.text,
-            maxLines = 1,
-            autoSize = TextAutoSize.StepBased(
-                minFontSize = NextSetTheme.typography.caption.fontSize,
-                maxFontSize = NextSetTheme.typography.title.fontSize,
-            ),
-        )
-        Text(text = label, style = NextSetTheme.typography.caption, color = NextSetTheme.colors.text2)
-    }
-}
-
-/** 최고 기록 목록(HIST-03). 종목 이름과 값, 최고 기록 배지. 없으면 구역을 보이지 않는다. */
-internal fun LazyListScope.reportRecords(report: WorkoutReportUi) {
-    if (report.records.isEmpty()) return
-    item(key = "records-title") {
-        SectionTitle(stringResource(R.string.report_records_title), Modifier.padding(top = NextSetTheme.spacing.md))
-    }
-    report.records.forEach { record ->
-        item(key = "record-${record.setId}") {
-            val spacing = NextSetTheme.spacing
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = NextSetTheme.sizes.setRowMinHeight)
-                    .padding(horizontal = spacing.lg)
-                    .semantics(mergeDescendants = true) {},
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(spacing.sm),
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(text = record.exerciseName, style = NextSetTheme.typography.body, color = NextSetTheme.colors.text)
-                    Text(
-                        text = fullSetText(record.recordType, record.value),
-                        style = NextSetTheme.typography.body.copy(fontWeight = FontWeight.SemiBold),
-                        color = NextSetTheme.colors.text,
-                    )
-                }
-                RecordBadge()
-            }
-        }
-    }
-}
-
-@Composable
-internal fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        style = NextSetTheme.typography.heading,
-        color = NextSetTheme.colors.text,
-        modifier = modifier
-            .padding(horizontal = NextSetTheme.spacing.lg, vertical = NextSetTheme.spacing.xs)
-            .semantics { heading() },
-    )
-}
 
 /**
  * 종목별 세트 기록. 종목 머리와 세트 행. [editing]이면 칸을 숫자판으로 고치고 세트와 종목을 더하고 뺀다(HIST-05).

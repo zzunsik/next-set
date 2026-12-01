@@ -3,6 +3,8 @@ package io.github.zzunsik.nextset.ui.history
 import io.github.zzunsik.nextset.domain.model.RecordType
 import io.github.zzunsik.nextset.domain.model.SetValue
 import io.github.zzunsik.nextset.domain.model.Workout
+import io.github.zzunsik.nextset.domain.rule.ExerciseVolume
+import io.github.zzunsik.nextset.domain.rule.PreviousRecordValue
 import io.github.zzunsik.nextset.domain.rule.recordSetIds
 import io.github.zzunsik.nextset.ui.workout.WorkoutSamples
 import io.github.zzunsik.nextset.ui.workout.WorkoutSamples.done
@@ -51,6 +53,30 @@ class WorkoutReportTest {
         val editing = buildWorkoutReport(2, workouts, recordSetIds(workouts), includeIncomplete = true)!!
         assertEquals("수정 상태는 완료하지 않은 세트도 보인다", listOf(3, 1), editing.exercises.map { it.sets.size })
         assertEquals(3, editing.stats.setCount)
+    }
+
+    /** #121: 최고 기록 면의 "이전" 값, 최근 다섯 번, 종목별 볼륨. */
+    @Test
+    fun reportCarriesPreviousRecordsRecentVolumesAndExerciseVolumes() {
+        val oneRecord = requireNotNull(ReportSamples.oneRecord().report)
+        // 벤치 62.5kg × 8은 앞선 62.5kg × 6보다 횟수만 늘었다. 스쿼트는 100kg × 5와 같아 기록이 아니다.
+        assertEquals(listOf("벤치 프레스"), oneRecord.records.map { it.exerciseName })
+        assertEquals(PreviousRecordValue.Reps(6), oneRecord.records.single().previous)
+        assertEquals(5, oneRecord.recentVolumesGrams.size)
+        assertEquals(oneRecord.stats.volumeGrams, oneRecord.recentVolumesGrams.last())
+        assertEquals(listOf("벤치 프레스", "스쿼트"), oneRecord.exerciseVolumes.map { it.name })
+
+        val noVolume = requireNotNull(ReportSamples.noVolume().report)
+        assertEquals(emptyList<Long>(), noVolume.recentVolumesGrams)
+        assertEquals(emptyList<ExerciseVolume>(), noVolume.exerciseVolumes)
+        assertEquals(emptyList<ReportRecordUi>(), noVolume.records)
+
+        val heavier = requireNotNull(HistorySamples.report().report)
+        assertEquals(
+            "벤치는 무게가 늘어 무게를, 풀업은 횟수를 적는다",
+            listOf(PreviousRecordValue.Kg(WorkoutSamples.kg(60.0)), PreviousRecordValue.Reps(10)),
+            heavier.records.map { it.previous },
+        )
     }
 
     @Test
