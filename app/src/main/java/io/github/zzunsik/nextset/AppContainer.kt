@@ -64,6 +64,9 @@ class AppContainer(context: Context) {
     /** 설치된 앱의 versionName. */
     val versionName: String get() = packageInfo.versionName.orEmpty()
 
+    /** 처음 설치한 뒤 업데이트한 적이 없다(WN-02). 첫 설치 시각과 마지막 업데이트 시각이 같으면 그렇다. */
+    val isFreshInstall: Boolean get() = packageInfo.firstInstallTime == packageInfo.lastUpdateTime
+
     /** 백업 파일 내보내기와 가져오기(DATA-03, DATA-04). */
     val backupRepository: BackupRepository by lazy {
         RoomBackupRepository(

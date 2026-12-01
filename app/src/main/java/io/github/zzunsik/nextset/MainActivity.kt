@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity() {
                     restTimer = container.restTimer,
                     setTimer = container.setTimer,
                     installedVersionName = container.versionName,
+                    isFreshInstall = container.isFreshInstall,
                     updateChecker = container.updateChecker,
                 )
             }
