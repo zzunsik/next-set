@@ -142,8 +142,10 @@ v1은 GitHub Releases에 서명한 APK를 올려 배포한다(REL-01). 태그를
 - 서명 시크릿이 없으면 무엇이 빠졌는지 적고 바로 실패한다.
 - 키스토어를 시크릿에서 풀어 작업 폴더 밖(`RUNNER_TEMP`)에 두고, 환경 변수로 Gradle `signingConfigs`에 넘겨 `assembleRelease`로 서명한다. 비밀번호를 출력하지 않고, 설정 캐시와 Gradle 캐시를 쓰지 않으며, 마지막에 키스토어를 지운다(실패해도 지운다). 아티팩트는 올리지 않는다.
 - 릴리스 매니페스트와 APK에 `android.permission.INTERNET`이 없는지 보고, 만든 APK를 `aapt2 dump badging`으로 읽어 `versionName`이 태그에서 `v`를 뺀 값인지, `versionCode`가 아래 규칙으로 계산한 값인지 본다. 서명은 `apksigner verify --print-certs`로 확인한다.
-- APK(`next-set-<태그>.apk`)와 SHA-256 체크섬(`next-set-<태그>.apk.sha256`)을 올려 Release를 만든다. 시험판(`-rc.N`)은 Pre-release로 표시한다(`--prerelease`). 릴리스 노트는 아래 "릴리스 노트"대로 저장소의 원본 파일로 만든다.
+- 서명한 APK에 빌드 출처 증명(Artifact attestation, SLSA provenance)을 단다(`actions/attest-build-provenance`, #112). 받은 사람은 `gh attestation verify next-set-<태그>.apk -R zzunsik/next-set --signer-workflow zzunsik/next-set/.github/workflows/release.yml`로 이 저장소의 공개 소스에서 이 워크플로가 만든 파일인지 확인한다. 증명에 필요한 `id-token: write`, `attestations: write`는 `release` job에만 준다. 증명이 실패하면 Release를 만들지 않는다.
+- APK(`next-set-<태그>.apk`)와 SHA-256 체크섬(`next-set-<태그>.apk.sha256`)을 올려 Release를 만든다. 초안을 거치지 않고 바로 공개한다(#112 소유자 결정, 2026-11-21). 시험판(`-rc.N`)은 Pre-release로 표시한다(`--prerelease`). 릴리스 노트는 아래 "릴리스 노트"대로 저장소의 원본 파일로 만든다.
 - 서명 키를 풀기 전에 Gradle 배포판·플러그인·의존성을 먼저 받는다(`help :app:dependencies`). 이 job은 캐시를 쓰지 않아 매번 네트워크에서 받으므로, 받기가 실패하면 30초·60초 뒤 두 번 더 시도한다(#110). 이 단계에는 시크릿을 넘기지 않고, 받은 파일은 job이 끝나면 러너와 함께 사라진다.
+- 공개한 릴리스는 고칠 수 없다. 변경 불가 릴리스(Immutable releases, "저장소 설정")라서 공개 뒤에는 첨부 파일과 태그를 바꾸거나 지울 수 없다. APK나 노트가 잘못 공개됐으면 고친 뒤 다음 끝번호로 다시 낸다(`v0.2.0` → `v0.2.1`).
 - 시크릿이 빠졌거나 일시적인 오류로 실패했으면 고친 뒤 그 실행을 다시 돌린다(Re-run jobs). 세 번 받기에 모두 실패했으면 Plugin Portal·Maven Central·Google Maven 상태를 본 뒤 다시 돌린다. 코드를 고쳐야 하면 태그를 옮기지 말고 고친 뒤 다음 버전으로 새 태그를 단다. 실패한 태그는 Release 없이 남는다.
 - PR CI(`ci.yml`의 "Release version rule")도 서명 없이 만든 릴리스 APK의 버전이 규칙에 맞는지 보고 `scripts/release-version.test.mjs`를 돌린다. 버전 계산은 `app/build.gradle.kts`와 이 스크립트 두 곳에 있어서, 둘이 어긋나면 PR에서 실패한다.
 
@@ -204,6 +206,7 @@ GitHub 설정으로 강제하는 것들입니다. 설정을 바꾸면 이 절도
   - `develop` 대상 PR은 `develop`의 최신 커밋을 포함해야 하고 squash로만 합쳐진다.
   - `main` 대상 PR은 머지 커밋으로만 합쳐진다. 릴리스 머지 커밋은 `develop`에 없으므로 최신 반영 조건은 두지 않는다.
   - 우회 목록이 비어 있어 저장소 소유자도 같은 규칙을 따른다.
+- 변경 불가 릴리스(Immutable releases)를 켠다(Settings > General > Releases, #112). 공개한 릴리스의 첨부 파일과 태그는 바꾸거나 지울 수 없다. 켠 뒤 공개하는 릴리스부터 적용되고 v0.1.0에는 적용되지 않는다.
 - `v*` 태그는 ruleset `protect-release-tags`로 보호한다. 태그를 옮기거나(update) 지우는(deletion) push는 거부된다. 새 태그를 다는 것은 막지 않는다. 우회 목록이 비어 있다(#81).
 - GitHub 환경 `release`는 배포 규칙을 태그 `v*`로 제한한다. 릴리스 서명 시크릿 셋은 이 환경에만 있다(#98).
 - 머지된 작업 브랜치는 자동으로 지워진다.
