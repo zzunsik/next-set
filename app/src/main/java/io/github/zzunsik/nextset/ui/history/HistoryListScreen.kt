@@ -28,11 +28,28 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.dp
+import io.github.zzunsik.nextset.domain.rule.MonthStats
+import io.github.zzunsik.nextset.ui.component.RecordBadge
+import io.github.zzunsik.nextset.ui.component.StatTile
+import io.github.zzunsik.nextset.ui.component.StatTileKind
+import io.github.zzunsik.nextset.ui.component.groupedRowShape
+import java.time.LocalDate
 import io.github.zzunsik.nextset.R
 import io.github.zzunsik.nextset.ui.component.PrimaryButton
-import io.github.zzunsik.nextset.ui.component.RecordBadgeIcon
 import io.github.zzunsik.nextset.ui.settings.dateText
 import io.github.zzunsik.nextset.ui.theme.NextSetTheme
 import io.github.zzunsik.nextset.ui.workout.workoutDurationText
@@ -52,12 +69,13 @@ data class HistoryListActions(
 const val HISTORY_LIST_TAG = "historyList"
 
 /**
- * 기록 목록(docs/DESIGN.md "기록 목록", HIST-01). 상단 바(제목 "기록", "지난 운동 적기"), 달 머리, 기록 행.
- * 최근 날짜가 위다. 기록 행은 날짜, 루틴 이름, "48분 · 15세트 · 4,250kg", 최고 기록이 있으면 배지 아이콘이다.
+ * 기록 목록(docs/DESIGN.md "기록 목록", HIST-01, HIST-09). 머리(제목 "기록", "지난 운동 적기"), 이번 달 타일과 최고 기록 타일,
+ * 달 머리, 달마다 묶음 카드 하나에 담은 기록 행. 최근 날짜가 위다. 색 면은 위의 타일 둘뿐이다.
  */
 @Composable
 fun HistoryListScreen(state: HistoryUiState, actions: HistoryListActions, modifier: Modifier = Modifier) {
     val colors = NextSetTheme.colors
+    val spacing = NextSetTheme.spacing
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -68,26 +86,32 @@ fun HistoryListScreen(state: HistoryUiState, actions: HistoryListActions, modifi
         when {
             state.loading -> Unit
             state.months.isEmpty() -> EmptyHistory(actions.onGoHome)
-            else -> LazyColumn(modifier = Modifier.fillMaxSize().testTag(HISTORY_LIST_TAG)) {
+            else -> LazyColumn(
+                modifier = Modifier.fillMaxSize().testTag(HISTORY_LIST_TAG),
+                contentPadding = PaddingValues(bottom = spacing.lg),
+            ) {
+                state.monthStats?.let { stats ->
+                    item(key = "month-stats") { MonthTiles(stats) }
+                }
                 state.months.forEach { month ->
                     item(key = "month-${month.month}") {
                         Text(
                             text = stringResource(R.string.history_month, month.month.year, month.month.monthValue),
-                            style = NextSetTheme.typography.label,
+                            style = NextSetTheme.typography.caption,
                             color = colors.text2,
                             modifier = Modifier
-                                .padding(
-                                    start = NextSetTheme.spacing.lg,
-                                    end = NextSetTheme.spacing.lg,
-                                    top = NextSetTheme.spacing.lg,
-                                    bottom = NextSetTheme.spacing.xs,
-                                )
+                                .padding(start = spacing.lg, end = spacing.lg, top = spacing.lg, bottom = spacing.sm)
                                 .semantics { heading() },
                         )
                     }
                     month.rows.forEachIndexed { index, row ->
                         item(key = "row-${row.id}") {
-                            Column {
+                            Column(
+                                modifier = Modifier
+                                    .padding(horizontal = spacing.lg)
+                                    .clip(groupedRowShape(first = index == 0, last = index == month.rows.lastIndex))
+                                    .background(colors.surface),
+                            ) {
                                 if (index > 0) HorizontalDivider(color = colors.line)
                                 HistoryRow(row, state, onClick = { actions.onOpen(row.id) })
                             }
@@ -98,6 +122,69 @@ fun HistoryListScreen(state: HistoryUiState, actions: HistoryListActions, modifi
         }
     }
     state.addPast?.let { AddPastChooser(it, state, actions) }
+}
+
+/**
+ * 이번 달 타일(진행)과 최고 기록 타일(기록). 누르는 요소가 아니다. 이번 달에 세운 최고 기록이 없으면 기록 타일을 숨기고
+ * 이번 달 타일이 한 줄을 다 쓴다. 글자 크기 배율이 1.3 이상이면 한 열로 내려간다(`StatTile`).
+ */
+@Composable
+private fun MonthTiles(stats: MonthStats) {
+    val spacing = NextSetTheme.spacing
+    val thisMonth: @Composable (Modifier) -> Unit = { modifier ->
+        StatTile(
+            label = stringResource(R.string.history_this_month),
+            value = stats.count.toString(),
+            unit = stringResource(R.string.history_count_unit),
+            modifier = modifier.semantics(mergeDescendants = true) {},
+            kind = StatTileKind.Progress,
+            minHeight = TILE_MIN_HEIGHT,
+        ) {
+            stats.averageMinutes?.let { minutes ->
+                Spacer(Modifier.weight(1f))
+                Text(text = monthDetailText(stats.volumeGrams, minutes), style = NextSetTheme.typography.caption)
+            }
+        }
+    }
+    val records: @Composable (Modifier) -> Unit = { modifier ->
+        StatTile(
+            label = stringResource(R.string.report_records_title),
+            value = stats.recordCount.toString(),
+            unit = stringResource(R.string.history_record_count_unit),
+            modifier = modifier.semantics(mergeDescendants = true) {},
+            kind = StatTileKind.Record,
+            minHeight = TILE_MIN_HEIGHT,
+        )
+    }
+    val modifier = Modifier.padding(start = spacing.lg, end = spacing.lg, top = spacing.sm)
+    when {
+        stats.recordCount == 0 -> thisMonth(modifier)
+        LocalDensity.current.fontScale >= ONE_COLUMN_FONT_SCALE -> Column(
+            modifier = modifier,
+            verticalArrangement = Arrangement.spacedBy(spacing.md),
+        ) {
+            thisMonth(Modifier)
+            records(Modifier)
+        }
+        else -> Row(
+            modifier = modifier.height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(spacing.md),
+        ) {
+            thisMonth(Modifier.weight(1f).fillMaxHeight())
+            records(Modifier.weight(1f).fillMaxHeight())
+        }
+    }
+}
+
+/** "34,120kg · 평균 49분". 볼륨이 0이면 "평균 49분"이다. */
+@Composable
+private fun monthDetailText(volumeGrams: Long, averageMinutes: Long): String {
+    val average = workoutDurationText(averageMinutes)
+    return if (volumeGrams > 0) {
+        stringResource(R.string.history_month_detail, volumeText(volumeGrams), average)
+    } else {
+        stringResource(R.string.history_month_detail_no_volume, average)
+    }
 }
 
 @Composable
@@ -145,26 +232,44 @@ private fun HistoryRow(row: HistoryRowUi, state: HistoryUiState, onClick: () -> 
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .heightIn(min = NextSetTheme.sizes.listRowMinHeight)
-            .padding(horizontal = spacing.lg, vertical = spacing.sm),
+            .padding(horizontal = spacing.lg, vertical = spacing.md),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(spacing.md),
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = dateText(row.date, showYear = row.date.year != state.today.year),
-                style = NextSetTheme.typography.caption,
-                color = colors.text2,
-            )
+        DateCell(row.date, showYear = row.date.year != state.today.year)
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = row.routineName ?: stringResource(R.string.workout_empty_title),
-                style = NextSetTheme.typography.body.copy(fontWeight = FontWeight.SemiBold),
+                style = NextSetTheme.typography.bodyStrong,
                 color = colors.text,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(text = rowDetailText(row), style = NextSetTheme.typography.caption, color = colors.text2)
+            if (row.hasRecord) RecordBadge(modifier = Modifier.offset(x = -spacing.sm))
         }
-        if (row.hasRecord) RecordBadgeIcon()
+    }
+}
+
+/** 날짜 칸. 일 "26"(`heading`)과 요일 "목"(`caption`). 낭독기에는 날짜 전체("11월 26일 (목)")를 읽힌다. */
+@Composable
+private fun DateCell(date: LocalDate, showYear: Boolean) {
+    val colors = NextSetTheme.colors
+    val description = dateText(date, showYear = showYear)
+    val weekday = stringArrayResource(R.array.weekdays_short)[date.dayOfWeek.value - 1]
+    Column(
+        modifier = Modifier
+            .widthIn(min = DATE_CELL_SIZE)
+            .heightIn(min = DATE_CELL_SIZE)
+            .clip(NextSetTheme.radius.row)
+            .background(colors.surface2)
+            .padding(horizontal = NextSetTheme.spacing.sm, vertical = NextSetTheme.spacing.xs)
+            .clearAndSetSemantics { contentDescription = description },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(text = date.dayOfMonth.toString(), style = NextSetTheme.typography.heading, color = colors.text)
+        Text(text = weekday, style = NextSetTheme.typography.caption, color = colors.text2)
     }
 }
 
@@ -245,3 +350,12 @@ private fun ChoiceButton(text: String, onClick: () -> Unit) {
         )
     }
 }
+
+/** 기록 목록의 숫자 타일 최소 높이(docs/DESIGN.md `StatTile`: 요약과 기록 목록은 136dp). */
+private val TILE_MIN_HEIGHT = 136.dp
+
+/** 2열 타일이 한 열로 내려가는 글자 크기 배율(docs/DESIGN.md "블록으로 바꾸며 새로 정한 것"). */
+private const val ONE_COLUMN_FONT_SCALE = 1.3f
+
+/** 날짜 칸의 최소 크기. 글자가 커지면 늘어난다. */
+private val DATE_CELL_SIZE = 52.dp
