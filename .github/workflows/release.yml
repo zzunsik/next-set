@@ -43,6 +43,11 @@ jobs:
           out=$(node scripts/release-version.mjs tag "$TAG") || { echo "$out"; exit 1; }
           echo "$out" | tee -a "$GITHUB_OUTPUT"
 
+      # 릴리스 노트 원본(docs/releases/<태그>.md)이 없거나 형식이 틀리면 빌드 전에 멈춘다(#109).
+      # 시험판은 자기 파일이 없으면 정식판 파일을 쓴다. 규칙은 scripts/release-notes.mjs에 있다.
+      - name: 릴리스 노트 원본 확인
+        run: node scripts/release-notes.mjs check "$TAG"
+
       # 릴리스는 develop → main 릴리스 PR의 머지 커밋에 태그를 달아 만든다. main에 없는 커밋이면 멈춘다.
       - name: 태그가 main에 있는지 확인
         id: commit
@@ -139,6 +144,29 @@ jobs:
         with:
           cache-disabled: true
 
+      # 서명 키를 풀기 전에 Gradle 배포판, 플러그인, 의존성을 먼저 받는다(#110).
+      # 이 job은 캐시를 쓰지 않아 매번 네트워크에서 받으므로, Plugin Portal 등이 잠깐 실패하면 릴리스가 바로 실패했다
+      # (v0.1.0 두 번째 실행: foojay-resolver-convention 플러그인을 찾지 못함, 다시 돌리자 통과).
+      # 받은 파일은 이 job의 Gradle 사용자 폴더에만 남고 GitHub 캐시로 저장되지 않는다. 이 단계에는 시크릿을 넘기지 않는다.
+      # 실패하면 30초, 60초 뒤 두 번 더 시도한다. 다시 시도할 때는 앞에서 실패한 결과를 쓰지 않게 --refresh-dependencies를 붙인다.
+      - name: Gradle 플러그인과 의존성 받기
+        run: |
+          for attempt in 1 2 3; do
+            refresh=()
+            if [ "$attempt" -gt 1 ]; then refresh=(--refresh-dependencies); fi
+            if ./gradlew help :app:dependencies --no-configuration-cache --console=plain -q "${refresh[@]}" > "$RUNNER_TEMP/gradle-prefetch.log" 2>&1; then
+              echo "받기 성공(시도 $attempt)"
+              exit 0
+            fi
+            tail -n 40 "$RUNNER_TEMP/gradle-prefetch.log"
+            if [ "$attempt" -lt 3 ]; then
+              echo "::warning::Gradle 플러그인·의존성 받기 실패(시도 $attempt/3). $((attempt * 30))초 뒤 다시 시도합니다."
+              sleep $((attempt * 30))
+            fi
+          done
+          echo "::error::Gradle 플러그인·의존성을 세 번 모두 받지 못했습니다. 위 로그를 보고, 일시적인 오류면 이 실행을 다시 돌리세요(Re-run jobs)."
+          exit 1
+
       # 키스토어는 작업 폴더 밖(RUNNER_TEMP)에 소유자만 읽을 수 있게 둔다. 아티팩트로 올리는 것은 없다.
       - name: 키스토어 풀기
         env:
@@ -181,7 +209,7 @@ jobs:
             echo "::error::APK에 INTERNET 권한이 있습니다."
             exit 1
           fi
-          "$bt/apksigner" verify --print-certs "$apk"
+          "$bt/apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/signer.txt"
 
       - name: 체크섬 만들기
         run: |
@@ -191,7 +219,19 @@ jobs:
           sha256sum "next-set-$TAG.apk" > "next-set-$TAG.apk.sha256"
           cat "next-set-$TAG.apk.sha256"
 
-      # 릴리스 노트는 GitHub이 앞 태그 뒤에 머지된 PR로 만든다(--generate-notes).
+      # 릴리스 노트 본문은 docs/releases/<태그>.md다(#109). 체크섬과 서명 인증서 지문을 채우고,
+      # GitHub이 앞 릴리스 뒤에 머지된 PR로 만든 목록(generate-notes)을 접은 절로 뒤에 붙인다.
+      - name: 릴리스 노트 만들기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" --jq .body > "$RUNNER_TEMP/pr-list.md"
+          node scripts/release-notes.mjs build "$TAG" \
+            --apk-sha256 "$RUNNER_TEMP/dist/next-set-$TAG.apk.sha256" \
+            --signer "$RUNNER_TEMP/signer.txt" \
+            --pr-list "$RUNNER_TEMP/pr-list.md" \
+            --out "$RUNNER_TEMP/notes.md"
+
       # 시험판(vX.Y.Z-rc.N)은 Pre-release로 표시한다.
       - name: GitHub Release 만들기
         env:
@@ -205,7 +245,7 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
             --title "$TAG" \
-            --generate-notes \
+            --notes-file "$RUNNER_TEMP/notes.md" \
             "${prerelease[@]}"
 
       - name: 키스토어 지우기
