@@ -16,6 +16,16 @@ import androidx.navigation3.runtime.NavKey
 import io.github.zzunsik.nextset.R
 import io.github.zzunsik.nextset.domain.repository.LicenseRepository
 import io.github.zzunsik.nextset.domain.repository.SettingsRepository
+import io.github.zzunsik.nextset.domain.update.UpdateCheckResult
+import io.github.zzunsik.nextset.domain.update.UpdateChecker
+import io.github.zzunsik.nextset.ui.update.UpdateDialog
+import io.github.zzunsik.nextset.ui.update.rememberReleasePageOpener
+import io.github.zzunsik.nextset.ui.update.subjectParticle
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import io.github.zzunsik.nextset.ui.navigation.LicenseDetailKey
 import io.github.zzunsik.nextset.ui.navigation.LicensesKey
 import io.github.zzunsik.nextset.ui.navigation.SettingsKey
@@ -36,9 +46,10 @@ fun EntryProviderScope<NavKey>.settingsEntries(
     onManageExercises: (() -> Unit)? = null,
     onBackup: (() -> Unit)? = null,
     onNotificationsAllowed: () -> Unit = {},
+    updateChecker: UpdateChecker? = null,
 ) {
     entry<SettingsKey> {
-        val viewModel = viewModel { SettingsViewModel(settingsRepository) }
+        val viewModel = viewModel { SettingsViewModel(settingsRepository, updateChecker) }
         val notifications = rememberNotificationPermissionState(settingsRepository, onNotificationsAllowed)
         val state by viewModel.uiState.collectAsStateWithLifecycle()
         val context = LocalContext.current
@@ -50,6 +61,32 @@ fun EntryProviderScope<NavKey>.settingsEntries(
         val scope = rememberCoroutineScope()
         val sourceCodeUrl = stringResource(R.string.settings_source_code_url)
         val openLinkFailed = stringResource(R.string.settings_open_link_failed)
+        var updateDialog by rememberSaveable { mutableStateOf<String?>(null) }
+        val openReleasePage = rememberReleasePageOpener()
+        val latestMessage = stringResource(R.string.settings_update_latest)
+        val failedMessage = stringResource(R.string.settings_update_failed)
+        val availableAction = stringResource(R.string.settings_update_available_action)
+        val availableTemplate = stringResource(R.string.settings_update_available)
+        LaunchedEffect(viewModel) {
+            viewModel.updateResult.collect { result ->
+                // 새 결과가 오면 보이던 알림 줄을 닫고 바로 보인다. 알림 줄을 보이는 동안 다음 결과를 기다리지 않도록 따로 띄운다.
+                snackbarHostState.currentSnackbarData?.dismiss()
+                launch {
+                    when (result) {
+                        is UpdateCheckResult.Available -> {
+                            val version = result.version.name
+                            val shown = snackbarHostState.showSnackbar(
+                                message = String.format(availableTemplate, version, subjectParticle(version)),
+                                actionLabel = availableAction,
+                            )
+                            if (shown == SnackbarResult.ActionPerformed) updateDialog = version
+                        }
+                        UpdateCheckResult.UpToDate -> snackbarHostState.showSnackbar(latestMessage)
+                        UpdateCheckResult.Failed -> snackbarHostState.showSnackbar(failedMessage)
+                    }
+                }
+            }
+        }
         SettingsScreen(
             state = state,
             versionName = versionName,
@@ -58,7 +95,7 @@ fun EntryProviderScope<NavKey>.settingsEntries(
             onSetTimerAlertChange = viewModel::onSetTimerAlertChange,
             onOpenLicenses = { backStack.navigate(SettingsKey, LicensesKey) },
             onOpenSourceCode = {
-                // 기기의 브라우저로 연다(ACTION_VIEW). 앱은 네트워크에 접속하지 않는다(DATA-02).
+                // 기기의 브라우저로 연다(ACTION_VIEW). 앱이 직접 접속하지 않는다(DATA-02).
                 // 열 앱이 없으면 AndroidUriHandler가 IllegalArgumentException을 던진다.
                 try {
                     uriHandler.openUri(sourceCodeUrl)
@@ -71,7 +108,19 @@ fun EntryProviderScope<NavKey>.settingsEntries(
             snackbarHostState = snackbarHostState,
             notificationsOff = notifications.showSettingsRow,
             onEnableNotifications = notifications::enableFromSettings,
+            onUpdateCheckEnabledChange = viewModel::onUpdateCheckEnabledChange,
+            onCheckUpdate = if (viewModel.canCheckUpdate) viewModel::onCheckUpdate else null,
         )
+        updateDialog?.let { version ->
+            UpdateDialog(
+                version = version,
+                onOpen = {
+                    updateDialog = null
+                    if (!openReleasePage(version)) scope.launch { snackbarHostState.showSnackbar(openLinkFailed) }
+                },
+                onDismiss = { updateDialog = null },
+            )
+        }
     }
     entry<LicensesKey> {
         val viewModel = viewModel { LicensesViewModel(licenseRepository) }

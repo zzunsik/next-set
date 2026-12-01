@@ -51,6 +51,14 @@ import io.github.zzunsik.nextset.ui.routine.moved
 import io.github.zzunsik.nextset.ui.routine.rememberDragOrder
 import io.github.zzunsik.nextset.ui.settings.ScreenTitleBar
 import io.github.zzunsik.nextset.ui.theme.NextSetTheme
+import io.github.zzunsik.nextset.ui.update.UpdateDialog
+import io.github.zzunsik.nextset.ui.update.UpdateNotice
+import io.github.zzunsik.nextset.ui.update.rememberReleasePageOpener
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -76,6 +84,8 @@ data class HomeActions(
     val onPromptFinishAndStart: () -> Unit = {},
     val onDismissDialog: () -> Unit = {},
     val onOpenHistory: () -> Unit = {},
+    /** "이 버전 건너뛰기"(UPD-05). */
+    val onSkipUpdate: (String) -> Unit = {},
 )
 
 /**
@@ -116,6 +126,7 @@ fun HomeRoute(
             onPromptFinishAndStart = viewModel::onPromptFinishAndStart,
             onDismissDialog = viewModel::dismissDialog,
             onOpenHistory = onOpenHistory,
+            onSkipUpdate = viewModel::skipUpdate,
         ),
     )
 }
@@ -136,15 +147,22 @@ fun HomeScreen(
     actions: HomeActions,
     modifier: Modifier = Modifier,
     initialReordering: Boolean = false,
+    initialUpdateDialog: Boolean = false,
 ) {
     val colors = NextSetTheme.colors
     val spacing = NextSetTheme.spacing
     var reordering by rememberSaveable { mutableStateOf(initialReordering) }
+    var updateDialog by rememberSaveable { mutableStateOf(initialUpdateDialog) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val openReleasePage = rememberReleasePageOpener()
+    val openLinkFailed = stringResource(R.string.settings_open_link_failed)
     // 루틴이 둘보다 적어지면 순서 편집을 끝낸다.
     if (reordering && state.routines.size < 2) reordering = false
     Scaffold(
         modifier = modifier.fillMaxSize().statusBarsPadding(),
         containerColor = colors.bg,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
         if (state.loading) return@Scaffold
         val order = rememberDragOrder(state.routines)
@@ -164,6 +182,15 @@ fun HomeScreen(
                 .fillMaxSize()
                 .testTag(HOME_LIST_TAG),
         ) {
+            state.update?.let { version ->
+                item(key = "update") {
+                    UpdateNotice(
+                        version = version,
+                        onClick = { updateDialog = true },
+                        modifier = Modifier.padding(start = spacing.lg, end = spacing.lg, top = spacing.sm),
+                    )
+                }
+            }
             item(key = "date") { HomeDateHeader(today, actions.onStartEmpty) }
             item(key = "top") {
                 TopItem(state, now, today, actions, menuLabels)
@@ -235,6 +262,21 @@ fun HomeScreen(
         }
     }
     HomeDialogs(state.dialog, actions)
+    val update = state.update
+    if (updateDialog && update != null) {
+        UpdateDialog(
+            version = update,
+            onOpen = {
+                updateDialog = false
+                if (!openReleasePage(update)) scope.launch { snackbarHostState.showSnackbar(openLinkFailed) }
+            },
+            onDismiss = { updateDialog = false },
+            onSkip = {
+                updateDialog = false
+                actions.onSkipUpdate(update)
+            },
+        )
+    }
 }
 
 private data class MenuLabels(val pin: String, val edit: String, val delete: String)

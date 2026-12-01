@@ -81,7 +81,7 @@ AGP, Gradle, Kotlin, Compose는 작업 시점의 최신 안정 버전을 쓰고,
 | 의존성 주입 | 쓰지 않는다. `AppContainer`에서 직접 만든다 |
 | 테스트 | JUnit 4, Robolectric, Compose UI 테스트, `room3-testing`, `kotlinx-coroutines-test`, Roborazzi(스크린샷 테스트와 접근성 검사) |
 
-인터넷 권한을 요청하지 않습니다. 단위 테스트와 CI가 병합된 매니페스트를 검사합니다.
+인터넷 권한은 새 버전 확인에만 씁니다. 앱을 열 때 하루에 한 번 GitHub의 최신 릴리스 주소만 읽고, 기록과 설정은 기기 밖으로 보내지 않습니다. 설정 > 새 버전 자동 확인에서 끌 수 있습니다. 요청하는 권한은 `config/allowed-permissions.txt`에 있고 단위 테스트와 CI가 병합된 매니페스트와 APK를 이 목록과 견줍니다.
 
 ## 문서
 

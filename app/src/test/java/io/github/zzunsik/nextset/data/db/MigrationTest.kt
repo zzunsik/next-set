@@ -96,6 +96,29 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun migratesFrom2To3WithUpdateCheckOnAndNothingRecorded() = runTest {
+        helper.createDatabase(1).apply {
+            SAMPLE_ROWS.forEach(::execSQL)
+            close()
+        }
+        helper.runMigrationsAndValidate(2, NextSetDatabase.MIGRATIONS.toList()).close()
+        // 3: app_settings의 새 버전 확인 열 넷(#131). 기존 행은 자동 확인 켬, 나머지는 비어 있다.
+        val migrated = helper.runMigrationsAndValidate(3, NextSetDatabase.MIGRATIONS.toList())
+        try {
+            val row = migrated.prepare(
+                "SELECT set_timer_alert_seconds, update_check_enabled, update_checked_at, latest_release_version, skipped_release_version " +
+                    "FROM app_settings WHERE id = 1",
+            ).use { statement ->
+                assertTrue(statement.step())
+                listOf(statement.getLong(0), statement.getLong(1), statement.isNull(2), statement.isNull(3), statement.isNull(4))
+            }
+            assertEquals(listOf<Any>(10L, 1L, true, true, true), row)
+        } finally {
+            migrated.close()
+        }
+    }
+
     private suspend fun wrInDao(database: NextSetDatabase): Int? =
         database.workoutDao().bestWeightReps("sample", WorkoutDao.NO_SET)?.weightG
 

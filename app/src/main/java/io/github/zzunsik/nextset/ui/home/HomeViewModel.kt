@@ -10,6 +10,7 @@ import io.github.zzunsik.nextset.domain.repository.WorkoutRepository
 import io.github.zzunsik.nextset.domain.rule.isUntouched
 import io.github.zzunsik.nextset.domain.rule.HomeStats
 import io.github.zzunsik.nextset.domain.rule.homeStats
+import io.github.zzunsik.nextset.domain.rule.availableUpdate
 import io.github.zzunsik.nextset.ui.routine.SerialWriter
 import java.time.Instant
 import java.time.LocalDate
@@ -21,6 +22,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -76,6 +80,8 @@ data class HomeUiState(
     val routines: List<HomeRoutineUi> = emptyList(),
     val dialog: HomeDialog? = null,
     val stats: HomeStats? = null,
+    /** 알릴 새 버전의 versionName(UPD-05). 없으면 null이다. */
+    val update: String? = null,
 )
 
 /**
@@ -88,6 +94,7 @@ data class HomeUiState(
  *   화면을 나갈 때 이미 버려지지만, 뒤로 가기가 아닌 길(앱 전환 뒤 프로세스 종료 등)로 남을 수 있다.
  *
  * @param newRoutineName "새 루틴"으로 만든 루틴의 이름. 문자열 리소스에서 받는다(NF-03).
+ * @param installedVersionName 설치된 앱의 versionName. 있으면 설정 저장소의 마지막 확인 결과로 새 버전 안내를 만든다(UPD-05).
  */
 class HomeViewModel(
     private val workoutRepository: WorkoutRepository,
@@ -96,6 +103,7 @@ class HomeViewModel(
     private val newRoutineName: String,
     private val clock: () -> Instant = Instant::now,
     private val zone: ZoneId = ZoneId.systemDefault(),
+    private val installedVersionName: String? = null,
 ) : ViewModel() {
     private val started = Channel<Long>(Channel.BUFFERED)
     private val writes = SerialWriter(viewModelScope)
@@ -115,7 +123,13 @@ class HomeViewModel(
      * 그동안 끝낸 운동을 따라가지 못하고, 돌아왔을 때 화면이 지금 값(떠날 때의 이어서 하기 카드)으로 첫 프레임을 그린 뒤에야
      * 다시 읽은 값으로 바뀌었다(#101).
      */
-    val uiState: StateFlow<HomeUiState> = combine(routineRepository.observeHome(), dialog, shownAt) { home, dialog, _ ->
+    private val update: Flow<String?> = installedVersionName?.let { installed ->
+        settingsRepository.observeSettings()
+            .map { availableUpdate(installed, it.latestReleaseVersion, it.skippedReleaseVersion)?.name }
+            .distinctUntilChanged()
+    } ?: flowOf(null)
+
+    val uiState: StateFlow<HomeUiState> = combine(routineRepository.observeHome(), dialog, shownAt, update) { home, dialog, _, update ->
         val inProgress = home.inProgress?.let {
             val sets = it.exercises.flatMap { exercise -> exercise.sets }
             InProgressWorkoutUi(
@@ -141,6 +155,7 @@ class HomeViewModel(
             routines = routines,
             dialog = dialog,
             stats = homeStats(home.finishedWorkouts, clock(), zone),
+            update = update,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState())
 
@@ -222,6 +237,11 @@ class HomeViewModel(
     }
 
     fun dismissDialog() = dialog.update { null }
+
+    /** "이 버전 건너뛰기"(UPD-05). 그 버전은 다시 알리지 않는다. */
+    fun skipUpdate(versionName: String) {
+        viewModelScope.launch { settingsRepository.skipReleaseVersion(versionName) }
+    }
 
     /** 루틴 행 메뉴의 "맨 위에 올리기"(HOME-03). */
     fun onPin(routineId: Long) {

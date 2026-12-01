@@ -56,17 +56,20 @@ io.github.zzunsik.nextset
 │   ├── exercise/
 │   ├── history/
 │   ├── settings/              설정, 오픈소스 라이선스
+│   ├── update/                새 버전 안내 줄과 확인 대화상자(홈과 설정이 함께 쓴다, #131)
 │   └── rest/                  알림 켜기 안내(휴식 바와 설정이 함께 쓴다)
 ├── domain/                    Android에 기대지 않는 순수 Kotlin
 │   ├── model/                 종목, 루틴, 운동 기록, 세트, 무게
 │   ├── rule/                  다음 차례, 최고 기록, 미리 채우기, 루틴 변경 비교
 │   ├── rest/                  휴식 타이머의 상태와 신호 시각, 신호 판정(#26)
+│   ├── update/                새 버전 확인 순서(앱을 열 때, 설정에서 직접, #131)
 │   └── repository/            저장소 인터페이스
 └── data/
     ├── db/                    Room 엔티티, DAO, 마이그레이션
     ├── repository/            저장소 구현
     ├── seed/                  내장 종목 넣기
-    └── backup/                백업 파일 형식, 내보내기, 가져오기
+    ├── backup/                백업 파일 형식, 내보내기, 가져오기
+    └── update/                GitHub 최신 릴리스 태그 읽기. 앱에서 네트워크에 접속하는 유일한 곳(#131)
 ```
 
 기능 폴더(`ui/home` 등)에는 화면(`HomeScreen.kt`)과 화면 상태(`HomeViewModel.kt`)를 함께 둔다. 지금 있는 `ui/HomeScreen.kt`는 #18에서 `ui/home/`으로 옮긴다.
@@ -116,6 +119,7 @@ flowchart LR
 | 직렬화 | kotlinx.serialization(JSON) | 플랫폼 `org.json`, Moshi, Gson | 아래 "직렬화" |
 | 비동기 | Kotlin 코루틴, Flow | RxJava, 스레드 풀 직접 사용 | Room 3이 코루틴을 요구한다 |
 | 화면 상태 | `lifecycle-viewmodel-compose`, `lifecycle-runtime-compose` | | 화면 회전과 화면 이동을 거쳐도 상태를 유지한다 |
+| 새 버전 확인 | 플랫폼 `HttpURLConnection` | OkHttp, Ktor, GitHub API | 아래 "새 버전 확인" |
 | 목록 순서 바꾸기 | Reorderable(`sh.calvin.reorderable:reorderable`) | 직접 구현, aclassen/ComposeReorderable, "위로"·"아래로" 버튼만 | `docs/DESIGN.md` "UI 라이브러리 선택"에서 정했다(2026-11-18 협의). 루틴 편집(#22)에서 넣었다 |
 | 날짜와 시간 | `java.time` | kotlinx-datetime | minSdk 26부터 플랫폼에 들어 있어 의존성이 필요 없다 |
 | 글꼴 | Pretendard 파일을 앱에 넣는다(협의) | 기기 기본 글꼴, 내려받는 글꼴 | 아래 "글꼴과 라이선스 고지" |
@@ -137,16 +141,34 @@ flowchart LR
 | kotlinx.coroutines | 없음 | 통과 | 없음(위와 같다) | 공식, 탐침 |
 | Reorderable | 없음 | 통과(#22에서 검사 명령으로 확인) | 없음. 매니페스트가 없는 Compose 라이브러리다. `ManifestPermissionTest`와 CI의 릴리스 매니페스트 검사가 본다 | #22 빌드 |
 
-- 인터넷 권한은 디버그와 릴리스 빌드의 병합된 매니페스트에서 확인했다. 두 쪽 모두 `uses-permission`은 `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` 하나뿐이다. 이미 쓰고 있는 `androidx.core`가 넣는 앱 전용 권한이다(탐침).
+- 인터넷 권한은 디버그와 릴리스 빌드의 병합된 매니페스트에서 확인했다. 라이브러리가 넣는 `uses-permission`은 `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` 하나뿐이다. 이미 쓰고 있는 `androidx.core`가 넣는 앱 전용 권한이다(탐침). 인터넷 권한은 새 버전 확인을 위해 앱 매니페스트가 직접 선언한다(#131).
 - Room 3이 `androidx.room3.MultiInstanceInvalidationService` 서비스 선언을 매니페스트에 더한다. `exported="false"`이고 권한을 요구하지 않는다(탐침).
 - 내장 Kotlin에서는 `kotlin-kapt` 플러그인을 쓸 수 없다. 주석 처리기가 필요한 라이브러리는 KSP를 지원하는 것만 고른다(공식).
 - KSP는 Kotlin 컴파일러 버전과 따로 버전을 매긴다(공식). 릴리스 노트에서 Kotlin 2.4.21을 지원한다고 적은 문장은 찾지 못했지만 빌드가 통과하는 것은 확인했다(탐침).
 - 직렬화 플러그인(`org.jetbrains.kotlin.plugin.serialization`)은 지금 `kotlin-compose` 플러그인처럼 Kotlin 버전을 그대로 쓴다(탐침).
 
-DATA-02를 지키는 장치를 둘 둔다(제안).
+DATA-02를 지키는 장치를 셋 둔다. 처음에는 인터넷 권한이 없는지 봤고, 새 버전 확인(#131)으로 권한을 더하면서 허용 목록으로 바꿨다.
 
-- 단위 테스트 하나가 앱이 요청하는 권한 목록에 `android.permission.INTERNET`이 없는지 본다. Robolectric이 병합된 매니페스트를 읽으므로 의존성이 권한을 끌어오면 이 테스트가 실패한다(탐침).
-- 이 테스트는 디버그 빌드의 매니페스트를 본다. 릴리스 빌드는 CI에서 병합된 매니페스트를 직접 검사한다.
+- 앱이 요청하는 권한은 `config/allowed-permissions.txt`와 정확히 같아야 한다. 단위 테스트(`ManifestPermissionTest`)가 디버그 빌드의 병합된 매니페스트를 이 목록과 견준다. Robolectric이 병합된 매니페스트를 읽으므로 의존성이 권한을 끌어오면 이 테스트가 실패한다(탐침).
+- 릴리스 빌드는 CI와 릴리스 워크플로가 병합된 매니페스트와 APK를 같은 목록으로 검사한다(`scripts/permissions.mjs`). 목록은 한 파일에만 둔다.
+- 인터넷 권한은 앱 전체에 주어지므로 권한 검사로는 누가 접속하는지 가리지 못한다. 네트워크에 접속하는 코드는 `data/update/GitHubReleaseRepository.kt` 하나에 두고, `NetworkAccessTest`가 소스를 읽어 다른 파일의 접속 코드를 찾는다.
+
+### 새 버전 확인
+
+#113에서 앱이 GitHub의 최신 릴리스를 직접 확인하고 브라우저로 릴리스 페이지를 열기로 정했다(UPD-01~UPD-06). 설치는 사용자가 한다.
+
+| 정한 것 | 이유 |
+|---|---|
+| `https://github.com/zzunsik/next-set/releases/latest`에 HEAD 요청을 보내고, 따라가지 않은 302 응답의 `Location`(`…/releases/tag/<태그>`)에서 태그를 읽는다 | GitHub API(`api.github.com/repos/…/releases/latest`)는 인증 없는 요청이 IP마다 시간당 60번으로 묶인다. 릴리스 페이지의 최신 주소는 최신 정식 릴리스(시험판과 초안 제외)로 넘겨 준다 |
+| 플랫폼 `HttpURLConnection`을 쓴다. HTTP 라이브러리를 넣지 않는다 | 요청 하나에 응답 머리 하나만 읽는다. 라이브러리를 더하면 권한과 라이선스 고지가 늘어난다 |
+| 요청에는 기록과 설정을 싣지 않는다. 본문이 없다 | DATA-02. GitHub은 기기 IP와 요청 시각만 받는다 |
+| 연결과 읽기 제한 시간은 10초. 실패하면 null을 돌려주고 확인 시각을 남기지 않는다 | 실패를 띄우지 않는다(UPD-06). 다음에 앱을 열 때 다시 확인한다 |
+| 앱을 열 때(`MainActivity`의 첫 생성) 앱 범위의 코루틴에서 확인한다. 마지막 성공에서 24시간이 지나지 않았거나 자동 확인을 껐으면 하지 않는다 | UPD-01, UPD-02. 화면 회전으로 끊기지 않는다. 기기 시각이 마지막 확인보다 앞으로 돌아갔으면 확인한다 |
+| 읽은 최신 버전을 `app_settings.latest_release_version`에 남기고 홈은 이 값으로 안내를 만든다 | 홈이 열릴 때마다 접속하지 않는다. 확인과 화면이 따로 돈다 |
+| 버전 비교는 `domain/rule/UpdateRules.kt`의 `ReleaseVersion`이 `scripts/release-version.mjs`와 같은 규칙으로 한다 | `AGENTS.md` "버전". 각 자리를 정수로 견주고 시험판은 알리지 않는다 |
+
+- 업데이트해도 기록이 남는 조건은 같은 패키지, 같은 서명 키, 낮아지지 않는 `versionCode`다. 릴리스 규칙(`AGENTS.md` "릴리스")이 셋을 지킨다. 스키마가 바뀌면 "마이그레이션 테스트"가 v0.1.0의 버전 1부터 올라오는 길을 지킨다.
+- 앱 안에서 APK를 내려받거나 설치 화면을 띄우지 않는다(`REQUEST_INSTALL_PACKAGES` 없음).
 
 ### 데이터베이스
 
@@ -532,11 +554,16 @@ erDiagram
 | `notification_prompt_declined` | INTEGER | 아니오 | 알림 켜기 안내를 거절했으면 1. 기본 0 |
 | `last_backup_exported_at` | INTEGER | 예 | 마지막으로 백업 파일을 내보낸 시각. 내보낸 적이 없으면 비어 있다(#29) |
 | `set_timer_alert_seconds` | INTEGER | 아니오 | 세트 타이머의 남은 시간 알림 시점(SET-04). 0은 끄기, 기본 10. 스키마 버전 2에서 더했다(#114) |
+| `update_check_enabled` | INTEGER | 아니오 | 앱을 열 때 새 버전을 확인하면 1(UPD-02). 기본 1. 스키마 버전 3에서 더했다(#131) |
+| `update_checked_at` | INTEGER | 예 | 마지막으로 새 버전 확인에 성공한 시각(UPD-01). 확인한 적이 없으면 비어 있다. 버전 3 |
+| `latest_release_version` | TEXT | 예 | 마지막 확인에서 읽은 최신 정식판의 versionName(UPD-04). 버전 3 |
+| `skipped_release_version` | TEXT | 예 | "이 버전 건너뛰기"로 고른 versionName(UPD-05). 버전 3 |
 
 - 행이 없으면 저장소 구현이 기본값을 돌려준다. 처음 쓸 때 행을 만든다.
 - 기본 휴식 시간의 초깃값은 120초(2분)다(협의). 늘리고 줄이는 폭 15초는 화면이 갖는 값이라 저장하지 않는다.
 - `notification_prompt_declined`는 휴식 바의 '알림 켜기'를 눌러 뜬 시스템 창에서 알림을 거절했는지다(협의). 1이면 버튼을 숨기고 설정 화면에서만 안내한다. 언제 1로 바꾸는지는 휴식 타이머 설계(#16)가 정한다.
 - `set_timer_alert_seconds`는 이 기기의 설정으로 두고 백업에 넣지 않는다. 백업 형식 버전을 올리지 않으려고 미뤘다(#114). 백업을 가져와도 그 기기의 값을 그대로 둔다.
+- 새 버전 확인의 네 열은 이 기기의 설정과 상태라 백업에 넣지 않는다(#131). 백업 형식 버전을 올리지 않는다. 백업을 가져와도 그 기기의 값을 그대로 둔다. 가져오기는 `app_settings`의 기존 행을 복사해 백업의 값만 바꾸므로 따로 할 일이 없다.
 - `builtin_seed_version`, `notification_prompt_declined`, `last_backup_exported_at`은 기기 상태다. 백업에 넣지 않는다. 백업을 가져와도 `notification_prompt_declined`와 `last_backup_exported_at`은 그 기기의 값을 그대로 두고, `builtin_seed_version`은 가져온 뒤 내장 종목을 다시 반영하며 새로 쓴다.
 
 ### 삭제 전파
@@ -1045,7 +1072,7 @@ fun nextRoutine(routines: List<Routine>, lastRoutineId: Long?): Routine? {
 5. 첫 릴리스 태그를 달기 전까지는 버전 1을 고쳐 쓴다. 설치한 사용자가 없기 때문이다. 첫 릴리스부터 위 규칙을 적용한다.
 6. 열을 더하는 것처럼 단순한 변경은 자동 마이그레이션(`@AutoMigration`)을 쓰고, 데이터를 옮겨야 하면 손으로 쓴다. 둘 다 같은 테스트를 거친다.
 
-버전 1은 첫 릴리스(v0.1.0)에 들어갔다. 버전 2는 `app_settings.set_timer_alert_seconds`(기본 10)를 더하는 자동 마이그레이션이다(#114). `MigrationTest`가 1에서 2로 가는 테스트를 갖는다.
+버전 1은 첫 릴리스(v0.1.0)에 들어갔다. 버전 2는 `app_settings.set_timer_alert_seconds`(기본 10)를 더하는 자동 마이그레이션이다(#114). 버전 3은 `app_settings`에 새 버전 확인의 열 넷(`update_check_enabled` 기본 1, 나머지는 비어 있음)을 더하는 자동 마이그레이션이다(#131). `MigrationTest`가 1에서 2, 2에서 3으로 가는 테스트를 갖는다.
 
 1차 검토 뒤에 더한 열 셋(`exercise.sub_part`, `workout_exercise.record_type`, `app_settings.notification_prompt_declined`)은 5번에 따라 버전 1에 넣는다. 마이그레이션은 쓰지 않는다. 릴리스 뒤에 `record_type` 같은 사본 열을 더하게 되면 손으로 쓴 마이그레이션에서 원본 열의 값으로 채운다.
 
@@ -1087,7 +1114,9 @@ CI에서 빌드한 뒤 `git status --porcelain app/schemas`가 비어 있는지 
 | 접근성 | 누르는 영역 48dp, 빠진 라벨, 글자 대비 | Roborazzi 접근성 검사(ATF)와 누르는 영역 크기 검사. 스크린샷 테스트에서 함께 돈다 |
 | 디자인 토큰 | `docs/DESIGN.md`의 색, 타입, 간격, 모서리 표와 테마 코드가 같은지. 대비 표를 테마 색으로 다시 계산 | 문서를 읽는 순수 JVM 단위 테스트 |
 | 글꼴 | Pretendard로 그려지는지, 모든 스타일의 숫자 폭이 같은지, 글꼴을 못 읽으면 시스템 글꼴로 그리는지 | Robolectric NATIVE 그래픽에서 글자 폭을 잰다 |
-| 권한 | 요청 권한에 `INTERNET`이 없는지(DATA-02) | Robolectric 단위 테스트 |
+| 권한 | 요청 권한이 `config/allowed-permissions.txt`와 정확히 같은지(DATA-02) | Robolectric 단위 테스트. 릴리스 매니페스트와 APK는 CI의 `scripts/permissions.mjs` |
+| 네트워크 접속 | 접속하는 코드가 `data/update/GitHubReleaseRepository.kt` 하나뿐인지(DATA-02) | 소스 파일을 읽는 단위 테스트(`NetworkAccessTest`) |
+| 새 버전 확인 | 태그 읽기(넘겨 준 주소, 다른 주소, 실패), 버전 비교, 확인 시점, 건너뛰기 | 꾸민 `HttpURLConnection`으로 네트워크 없이 돌리는 JVM 테스트, 가짜 저장소 |
 | 라이선스 고지 | 앱에 넣는 라이브러리가 모두 `assets/licenses/index.json`에 있는지, 전문 파일이 있는지(SET-03) | 빌드 파일과 assets를 읽는 JVM 단위 테스트 |
 | 의존 방향 | `domain`이 Android, `ui`, `data`를 import하지 않는지 | 소스 파일을 읽는 단위 테스트 |
 
@@ -1141,13 +1170,14 @@ CI에서 빌드한 뒤 `git status --porcelain app/schemas`가 비어 있는지 
 | SET-02 | `app_settings.theme_mode` | 저장소, 화면 | `MainActivity`가 저장한 값으로 테마와 시스템 바를 정한다. API 31+에서는 `SystemNightModeSync`가 시스템 쪽 사본을 맞춰 시작 화면도 따른다 |
 | SET-03 | 없음 | `assets/licenses/`, 화면 | 위 "글꼴과 라이선스 고지" |
 | DATA-01 | 전체 | `data` | 앱 내부 저장소의 데이터베이스 파일 하나 |
-| DATA-02 | 없음 | 빌드, 테스트 | 권한 테스트 |
+| DATA-02 | 없음 | 빌드, 테스트 | 권한 허용 목록, 네트워크 접속 위치 테스트 |
 | DATA-03 | 전체 | `data/backup` | |
 | DATA-04 | 전체 | `data/backup` | 확인을 받은 뒤 전체를 바꾼다 |
 | DATA-05 | 없음 | 매니페스트 | 지금 설정을 유지한다. 기기 간 직접 전송에도 넣지 않는다 |
 | REL-01 | 없음 | CI | 이 문서의 범위 밖 |
 | NF-01 | 없음 | 빌드 | 고른 라이브러리가 minSdk 26에서 빌드된다 |
-| NF-08 | 전체 | `data` | 네트워크를 쓰는 의존성이 없다 |
+| NF-08 | 전체 | `data` | 새 버전 확인만 네트워크를 쓰고, 실패하면 아무것도 바꾸지 않는다 |
+| UPD-01 ~ UPD-06 | `app_settings`의 새 버전 확인 열 넷 | `domain/update`, `domain/rule`, `data/update`, 화면 | 위 "새 버전 확인" |
 | NF-09 | `workout_set` | 저장소 | 입력 한 번이 쓰기 한 번 |
 
 나머지 비기능 요구사항(NF-02 ~ NF-07, NF-10, NF-11)은 화면과 배포의 몫이라 이 표에 넣지 않았다.

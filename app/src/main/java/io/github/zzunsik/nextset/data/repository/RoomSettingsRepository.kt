@@ -9,6 +9,7 @@ import io.github.zzunsik.nextset.domain.model.Settings
 import io.github.zzunsik.nextset.domain.model.ThemeMode
 import io.github.zzunsik.nextset.domain.repository.SettingsRepository
 import io.github.zzunsik.nextset.domain.rule.SetTimerAlert
+import java.time.Instant
 import kotlinx.coroutines.flow.Flow
 
 internal class RoomSettingsRepository(private val database: NextSetDatabase) : SettingsRepository {
@@ -34,6 +35,13 @@ internal class RoomSettingsRepository(private val database: NextSetDatabase) : S
         update { it.copy(setTimerAlertSeconds = seconds) }
     }
 
+    override suspend fun setUpdateCheckEnabled(enabled: Boolean) = update { it.copy(updateCheckEnabled = enabled) }
+
+    override suspend fun recordUpdateCheck(at: Instant, latestVersionName: String) =
+        update { it.copy(updateCheckedAt = at.toEpochMilli(), latestReleaseVersion = latestVersionName) }
+
+    override suspend fun skipReleaseVersion(versionName: String) = update { it.copy(skippedReleaseVersion = versionName) }
+
     private suspend fun update(change: (AppSettingsEntity) -> AppSettingsEntity) {
         database.withWriteTransaction { settingsDao.upsert(change(settingsDao.getOrDefault())) }
     }
@@ -52,4 +60,8 @@ private fun AppSettingsEntity.toModel() = Settings(
     pinnedRoutineId = pinnedRoutineId,
     notificationPromptDeclined = notificationPromptDeclined,
     setTimerAlertSeconds = setTimerAlertSeconds,
+    updateCheckEnabled = updateCheckEnabled,
+    updateCheckedAt = updateCheckedAt?.let(Instant::ofEpochMilli),
+    latestReleaseVersion = latestReleaseVersion,
+    skippedReleaseVersion = skippedReleaseVersion,
 )

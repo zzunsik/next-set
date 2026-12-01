@@ -189,14 +189,12 @@ jobs:
           ./gradlew assembleRelease --no-configuration-cache --console=plain
 
       # 단위 테스트(ManifestPermissionTest)는 디버그 매니페스트를 본다. 릴리스는 CI와 같은 방법으로 여기서도 본다(DATA-02).
-      - name: Release manifest has no INTERNET permission
+      # 요청 권한이 config/allowed-permissions.txt와 정확히 같아야 한다(#131).
+      - name: Release manifest permissions match the allow-list
         run: |
           manifest=app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
           test -f "$manifest" || { echo "::error::병합된 릴리스 매니페스트를 찾지 못했습니다: $manifest"; exit 1; }
-          if grep -q '"android.permission.INTERNET"' "$manifest"; then
-            echo "::error::릴리스 매니페스트에 INTERNET 권한이 있습니다."
-            exit 1
-          fi
+          node scripts/permissions.mjs manifest "$manifest" || { echo "::error::릴리스 매니페스트의 권한이 허용 목록과 다릅니다."; exit 1; }
 
       # 만든 APK 자체를 읽어 버전, 권한, 서명을 확인한다.
       # versionName은 태그에서 v를 뺀 값, versionCode는 규칙으로 계산한 값이어야 한다(scripts/release-version.mjs).
@@ -208,10 +206,7 @@ jobs:
           "$bt/aapt2" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
           grep -E "^package:|uses-permission" "$RUNNER_TEMP/badging.txt"
           node scripts/release-version.mjs apk "$RUNNER_TEMP/badging.txt" --tag "$TAG"
-          if grep -q "uses-permission: name='android.permission.INTERNET'" "$RUNNER_TEMP/badging.txt"; then
-            echo "::error::APK에 INTERNET 권한이 있습니다."
-            exit 1
-          fi
+          node scripts/permissions.mjs badging "$RUNNER_TEMP/badging.txt" || { echo "::error::APK의 권한이 허용 목록과 다릅니다."; exit 1; }
           "$bt/apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/signer.txt"
 
       - name: 체크섬 만들기

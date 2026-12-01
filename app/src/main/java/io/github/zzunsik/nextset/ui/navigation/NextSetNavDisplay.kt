@@ -20,6 +20,7 @@ import io.github.zzunsik.nextset.domain.repository.SettingsRepository
 import io.github.zzunsik.nextset.domain.repository.WorkoutRepository
 import io.github.zzunsik.nextset.domain.rest.RestTimer
 import io.github.zzunsik.nextset.domain.rest.SetTimer
+import io.github.zzunsik.nextset.domain.update.UpdateChecker
 import io.github.zzunsik.nextset.ui.exercise.exerciseEntries
 import io.github.zzunsik.nextset.ui.history.historyEntries
 import io.github.zzunsik.nextset.ui.home.HomeRoute
@@ -47,6 +48,8 @@ fun NextSetNavDisplay(
     modifier: Modifier = Modifier,
     restTimer: RestTimer? = null,
     setTimer: SetTimer? = null,
+    installedVersionName: String? = null,
+    updateChecker: UpdateChecker? = null,
 ) {
     val backStack = rememberNavBackStack(HomeKey)
     val results = remember { NavResults() }
@@ -54,7 +57,7 @@ fun NextSetNavDisplay(
         entry<HomeKey> {
             val newRoutineName = stringResource(R.string.routine_new)
             val viewModel = viewModel {
-                HomeViewModel(workoutRepository, routineRepository, settingsRepository, newRoutineName)
+                HomeViewModel(workoutRepository, routineRepository, settingsRepository, newRoutineName, installedVersionName = installedVersionName)
             }
             HomeRoute(
                 viewModel = viewModel,
@@ -73,6 +76,7 @@ fun NextSetNavDisplay(
             onManageExercises = { backStack.navigate(SettingsKey, ExercisePickerKey(mode = ExercisePickerMode.Manage)) },
             onBackup = { backStack.navigate(SettingsKey, BackupKey) },
             onNotificationsAllowed = { restTimer?.onNotificationsAllowed() },
+            updateChecker = updateChecker,
         )
         backupEntries(backStack = backStack, backupRepository = backupRepository)
     }

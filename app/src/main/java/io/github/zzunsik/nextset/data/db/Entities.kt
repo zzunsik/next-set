@@ -172,6 +172,14 @@ internal data class AppSettingsEntity(
     @ColumnInfo(name = "last_backup_exported_at") val lastBackupExportedAt: Long? = null,
     /** 세트 타이머의 남은 시간 알림 시점(초). 0은 끄기다. 이 기기의 설정이라 백업에 넣지 않는다(#114). */
     @ColumnInfo(name = "set_timer_alert_seconds", defaultValue = "10") val setTimerAlertSeconds: Int = 10,
+    /** 앱을 열 때 새 버전을 확인한다(UPD-02). 아래 셋과 함께 이 기기의 설정과 상태라 백업에 넣지 않는다(#131). */
+    @ColumnInfo(name = "update_check_enabled", defaultValue = "1") val updateCheckEnabled: Boolean = true,
+    /** 마지막으로 새 버전 확인에 성공한 시각(UTC 밀리초). */
+    @ColumnInfo(name = "update_checked_at") val updateCheckedAt: Long? = null,
+    /** 마지막 확인에서 읽은 최신 정식판의 versionName. */
+    @ColumnInfo(name = "latest_release_version") val latestReleaseVersion: String? = null,
+    /** "이 버전 건너뛰기"로 고른 versionName. */
+    @ColumnInfo(name = "skipped_release_version") val skippedReleaseVersion: String? = null,
 ) {
     companion object {
         const val SINGLE_ROW_ID = 1

@@ -11,6 +11,8 @@ import io.github.zzunsik.nextset.data.repository.RoomRoutineRepository
 import io.github.zzunsik.nextset.data.repository.RoomSettingsRepository
 import io.github.zzunsik.nextset.data.repository.RoomWorkoutRepository
 import io.github.zzunsik.nextset.data.seed.BuiltinExerciseSeeder
+import io.github.zzunsik.nextset.data.update.GitHubReleaseRepository
+import io.github.zzunsik.nextset.domain.update.UpdateChecker
 import io.github.zzunsik.nextset.domain.repository.BackupRepository
 import io.github.zzunsik.nextset.domain.repository.ExerciseRepository
 import io.github.zzunsik.nextset.domain.repository.LicenseRepository
@@ -28,6 +30,7 @@ import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -56,17 +59,33 @@ class AppContainer(context: Context) {
     val workoutRepository: WorkoutRepository by lazy { RoomWorkoutRepository(database) }
     val settingsRepository: SettingsRepository by lazy { RoomSettingsRepository(database) }
 
+    private val packageInfo by lazy { appContext.packageManager.getPackageInfo(appContext.packageName, 0) }
+
+    /** 설치된 앱의 versionName. */
+    val versionName: String get() = packageInfo.versionName.orEmpty()
+
     /** 백업 파일 내보내기와 가져오기(DATA-03, DATA-04). */
     val backupRepository: BackupRepository by lazy {
-        val info = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
         RoomBackupRepository(
             database = database,
             seeder = seeder,
             appVersion = BackupApp(
-                versionName = info.versionName.orEmpty(),
-                versionCode = PackageInfoCompat.getLongVersionCode(info),
+                versionName = versionName,
+                versionCode = PackageInfoCompat.getLongVersionCode(packageInfo),
             ),
         )
+    }
+
+    /** 새 버전 확인(UPD-01~UPD-06). 네트워크에 접속하는 곳은 [GitHubReleaseRepository] 하나다(DATA-02). */
+    val updateChecker: UpdateChecker by lazy {
+        UpdateChecker(settingsRepository, GitHubReleaseRepository(), versionName)
+    }
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** 앱을 열 때 부른다. 화면 회전으로 끊기지 않도록 앱 범위에서 돈다. 결과는 설정 저장소를 거쳐 홈에 보인다. */
+    fun checkForUpdateIfDue() {
+        appScope.launch { updateChecker.checkIfDue() }
     }
 
     /**
