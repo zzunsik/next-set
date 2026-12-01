@@ -49,6 +49,7 @@ import io.github.zzunsik.nextset.ui.theme.NextSetTheme
 import io.github.zzunsik.nextset.ui.workout.Confirm
 import io.github.zzunsik.nextset.ui.workout.NoteDialog
 import io.github.zzunsik.nextset.ui.workout.fieldWidth
+import io.github.zzunsik.nextset.ui.workout.workoutDurationText
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -76,8 +77,9 @@ const val MINUTES_FIELD_TAG = "report-minutes"
 
 /**
  * 기록 상세·수정(docs/DESIGN.md "기록 상세·수정", HIST-02, HIST-03, HIST-05).
- * 상단 바(뒤로 가기, 날짜, "수정", 더보기의 "지우기") 아래에 루틴 이름과 시작 시각, 숫자 셋, 최고 기록 목록,
- * 종목별 세트 기록, 운동 메모를 보인다. 숫자 셋부터는 운동 요약과 같다(#27).
+ * 상단 바(뒤로 가기, 날짜, "수정", 더보기의 "지우기") 아래에 루틴 이름과 시작 시각, 운동 시간과 세트 수,
+ * 최고 기록 면, 볼륨 타일과 최근 다섯 번 타일, 종목별 볼륨, 종목별 세트 기록, 운동 메모를 보인다.
+ * 최고 기록 면부터는 운동 요약과 같다(#27).
  *
  * 수정 상태에서는 "수정"이 "완료"가 되고 날짜, 시작 시각, 운동 시간을 고치고 세트 칸을 숫자판으로 고친다.
  * 세트 추가와 지우기, 종목 추가와 빼기, 종목 메모가 생긴다. 고친 내용은 바로 저장된다(NF-09).
@@ -116,14 +118,11 @@ fun HistoryDetailScreen(
                     LazyColumn(modifier = Modifier.fillMaxSize().testTag(REPORT_LIST_TAG)) {
                         item(key = "title") { DetailTitle(report, zone) }
                         if (state.editing) timeFields(report, today, zone, state, actions)
-                        reportNumbers(report)
-                        reportRecords(report)
+                        reportRecordPanel(report)
+                        reportVolumes(report)
                         reportExercises(report, state.editing, state.numberPad, actions.edit)
                         if (state.editing) addExercise(report.exercises.isEmpty(), actions.onAddExercise)
-                        when {
-                            state.editing -> noteInput(noteText, actions.onNoteChange)
-                            !report.note.isNullOrBlank() -> noteText(report.note)
-                        }
+                        if (state.editing) noteRow(noteText, actions.onNoteChange) else noteRowReadOnly(report.note)
                         bottomSpace()
                     }
                 }
@@ -161,7 +160,7 @@ private fun DetailTopActions(editing: Boolean, actions: HistoryDetailActions) {
     }
 }
 
-/** 루틴 이름(`headline`)과 시작 시각. */
+/** 루틴 이름(`headline`)과 시작 시각, 운동 시간과 세트 수 "52분 · 16세트"(`heading`, `text2`)(HIST-02). */
 @Composable
 private fun DetailTitle(report: WorkoutReportUi, zone: ZoneId) {
     val spacing = NextSetTheme.spacing
@@ -178,6 +177,11 @@ private fun DetailTitle(report: WorkoutReportUi, zone: ZoneId) {
         Text(
             text = stringResource(R.string.report_started_at, clockText(report.startedAt, zone)),
             style = NextSetTheme.typography.caption,
+            color = NextSetTheme.colors.text2,
+        )
+        Text(
+            text = stringResource(R.string.report_time_sets, workoutDurationText(report.stats.minutes), report.stats.setCount),
+            style = NextSetTheme.typography.heading,
             color = NextSetTheme.colors.text2,
         )
     }
@@ -280,21 +284,6 @@ private fun LazyListScope.addExercise(empty: Boolean, onAddExercise: () -> Unit)
             ) {
                 Text(text = stringResource(R.string.workout_add_exercise), style = NextSetTheme.typography.label)
             }
-        }
-    }
-}
-
-/** 읽기 전용의 운동 메모. 메모가 없으면 구역을 보이지 않는다. */
-private fun LazyListScope.noteText(note: String) {
-    item(key = "note") {
-        Column(modifier = Modifier.padding(top = NextSetTheme.spacing.xl)) {
-            SectionTitle(stringResource(R.string.report_note_title))
-            Text(
-                text = note,
-                style = NextSetTheme.typography.body,
-                color = NextSetTheme.colors.text,
-                modifier = Modifier.padding(horizontal = NextSetTheme.spacing.lg),
-            )
         }
     }
 }

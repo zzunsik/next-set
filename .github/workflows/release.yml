@@ -103,9 +103,12 @@ jobs:
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # Release를 만들려면 contents: write가 필요하다. 이 job에만 준다.
+    # Release를 만들려면 contents: write가 필요하다. 빌드 출처 증명(#112)에는 id-token: write와 attestations: write가 필요하다.
+    # 셋 다 서명한 APK를 만드는 이 job에만 준다.
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     # 서명 시크릿은 GitHub 환경 release에만 있다(배포 규칙: 태그 v*). 이 job만 그 환경을 쓴다(#98).
     environment: release
     env:
@@ -219,6 +222,14 @@ jobs:
           sha256sum "next-set-$TAG.apk" > "next-set-$TAG.apk.sha256"
           cat "next-set-$TAG.apk.sha256"
 
+      # 서명한 APK에 빌드 출처 증명(SLSA provenance)을 단다(#112). 이 저장소의 어느 커밋에서 이 워크플로가 만들었는지
+      # 누구나 확인할 수 있다: gh attestation verify next-set-<태그>.apk -R zzunsik/next-set --signer-workflow zzunsik/next-set/.github/workflows/release.yml
+      # 증명이 실패하면 Release를 만들지 않는다.
+      - name: 빌드 출처 증명
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/dist/next-set-${{ github.ref_name }}.apk
+
       # 릴리스 노트 본문은 docs/releases/<태그>.md다(#109). 체크섬과 서명 인증서 지문을 채우고,
       # GitHub이 앞 릴리스 뒤에 머지된 PR로 만든 목록(generate-notes)을 접은 절로 뒤에 붙인다.
       - name: 릴리스 노트 만들기
@@ -232,6 +243,7 @@ jobs:
             --pr-list "$RUNNER_TEMP/pr-list.md" \
             --out "$RUNNER_TEMP/notes.md"
 
+      # 초안 없이 바로 공개한다(#112 소유자 결정). gh는 첨부를 올린 뒤 공개하므로 변경 불가 릴리스에서도 첨부가 함께 잠긴다.
       # 시험판(vX.Y.Z-rc.N)은 Pre-release로 표시한다.
       - name: GitHub Release 만들기
         env:
