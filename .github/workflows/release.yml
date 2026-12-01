@@ -144,6 +144,29 @@ jobs:
         with:
           cache-disabled: true
 
+      # 서명 키를 풀기 전에 Gradle 배포판, 플러그인, 의존성을 먼저 받는다(#110).
+      # 이 job은 캐시를 쓰지 않아 매번 네트워크에서 받으므로, Plugin Portal 등이 잠깐 실패하면 릴리스가 바로 실패했다
+      # (v0.1.0 두 번째 실행: foojay-resolver-convention 플러그인을 찾지 못함, 다시 돌리자 통과).
+      # 받은 파일은 이 job의 Gradle 사용자 폴더에만 남고 GitHub 캐시로 저장되지 않는다. 이 단계에는 시크릿을 넘기지 않는다.
+      # 실패하면 30초, 60초 뒤 두 번 더 시도한다. 다시 시도할 때는 앞에서 실패한 결과를 쓰지 않게 --refresh-dependencies를 붙인다.
+      - name: Gradle 플러그인과 의존성 받기
+        run: |
+          for attempt in 1 2 3; do
+            refresh=()
+            if [ "$attempt" -gt 1 ]; then refresh=(--refresh-dependencies); fi
+            if ./gradlew help :app:dependencies --no-configuration-cache --console=plain -q "${refresh[@]}" > "$RUNNER_TEMP/gradle-prefetch.log" 2>&1; then
+              echo "받기 성공(시도 $attempt)"
+              exit 0
+            fi
+            tail -n 40 "$RUNNER_TEMP/gradle-prefetch.log"
+            if [ "$attempt" -lt 3 ]; then
+              echo "::warning::Gradle 플러그인·의존성 받기 실패(시도 $attempt/3). $((attempt * 30))초 뒤 다시 시도합니다."
+              sleep $((attempt * 30))
+            fi
+          done
+          echo "::error::Gradle 플러그인·의존성을 세 번 모두 받지 못했습니다. 위 로그를 보고, 일시적인 오류면 이 실행을 다시 돌리세요(Re-run jobs)."
+          exit 1
+
       # 키스토어는 작업 폴더 밖(RUNNER_TEMP)에 소유자만 읽을 수 있게 둔다. 아티팩트로 올리는 것은 없다.
       - name: 키스토어 풀기
         env:
