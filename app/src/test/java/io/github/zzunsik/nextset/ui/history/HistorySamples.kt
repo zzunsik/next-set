@@ -4,6 +4,7 @@ import io.github.zzunsik.nextset.domain.model.RecordType
 import io.github.zzunsik.nextset.domain.model.SetValue
 import io.github.zzunsik.nextset.domain.model.Workout
 import io.github.zzunsik.nextset.domain.model.WorkoutExercise
+import io.github.zzunsik.nextset.domain.rule.MonthStats
 import io.github.zzunsik.nextset.domain.rule.WorkoutStats
 import io.github.zzunsik.nextset.domain.rule.recordSetIds
 import io.github.zzunsik.nextset.ui.workout.WorkoutSamples
@@ -21,6 +22,7 @@ object HistorySamples {
     fun list(): HistoryUiState = HistoryUiState(
         loading = false,
         today = today,
+        monthStats = MonthStats(YearMonth.of(2026, 3), count = 3, volumeGrams = 16_587_500, averageMinutes = 48, recordCount = 4),
         months = listOf(
             HistoryMonthUi(
                 YearMonth.of(2026, 3),

@@ -397,6 +397,13 @@
     <!-- 기록 행의 보조 줄 "48분 · 15세트 · 4,250kg". 볼륨이 없는 기록(횟수만, 시간 종목뿐)은 볼륨을 뺀다 -->
     <string name="history_row_detail">%1$s · %2$d세트 · %3$s</string>
     <string name="history_row_detail_no_volume">%1$s · %2$d세트</string>
+    <!-- 기록 목록 위의 타일(HIST-09). 이번 달 타일의 보조 줄 "34,120kg · 평균 49분". 볼륨이 0이면 평균만 적는다 -->
+    <string name="history_this_month">이번 달</string>
+    <string name="history_count_unit">회</string>
+    <string name="history_month_detail">%1$s · 평균 %2$s</string>
+    <string name="history_month_detail_no_volume">평균 %1$s</string>
+    <!-- 최고 기록 타일의 숫자 단위 "4개" -->
+    <string name="history_record_count_unit">개</string>
     <!-- 지난 운동 적기에서 날짜를 고른 뒤 묻는 것. %1$s 날짜 -->
     <string name="history_add_past_question">%1$s에 한 운동을 골라 주세요.</string>
     <string name="history_add_past_blank">빈 기록</string>

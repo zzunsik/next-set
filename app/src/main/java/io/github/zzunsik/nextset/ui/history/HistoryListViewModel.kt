@@ -6,8 +6,10 @@ import io.github.zzunsik.nextset.domain.model.Routine
 import io.github.zzunsik.nextset.domain.model.Workout
 import io.github.zzunsik.nextset.domain.repository.RoutineRepository
 import io.github.zzunsik.nextset.domain.repository.WorkoutRepository
+import io.github.zzunsik.nextset.domain.rule.MonthStats
 import io.github.zzunsik.nextset.domain.rule.WorkoutStats
 import io.github.zzunsik.nextset.domain.rule.isFilled
+import io.github.zzunsik.nextset.domain.rule.monthStats
 import io.github.zzunsik.nextset.domain.rule.recordSetIds
 import io.github.zzunsik.nextset.domain.rule.stats
 import java.time.Duration
@@ -47,6 +49,8 @@ data class HistoryUiState(
     val loading: Boolean = true,
     /** 최근 달이 위다. 달 안에서도 최근 기록이 위다(HIST-01). */
     val months: List<HistoryMonthUi> = emptyList(),
+    /** 이번 달 타일과 최고 기록 타일의 숫자(HIST-09). 기록이 하나도 없으면 null이다. */
+    val monthStats: MonthStats? = null,
     /** 날짜에 연도를 붙일지 가르는 올해. */
     val today: LocalDate = LocalDate.MIN,
     val addPast: AddPastDialog? = null,
@@ -81,10 +85,12 @@ class HistoryListViewModel(
                     hasRecord = workout.exercises.any { exercise -> exercise.sets.any { it.id in records } },
                 )
             }
+        val now = clock()
         HistoryUiState(
             loading = false,
             months = rows.groupBy { YearMonth.from(it.date) }.map { (month, monthRows) -> HistoryMonthUi(month, monthRows) },
-            today = clock().atZone(zone).toLocalDate(),
+            monthStats = if (workouts.isEmpty()) null else monthStats(workouts, now, zone),
+            today = now.atZone(zone).toLocalDate(),
             addPast = dialog,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), HistoryUiState())
