@@ -102,8 +102,8 @@ class WorkoutNavigationTest {
         waitFor(hasText(text(R.string.next_set_finish)))
         compose.onNodeWithText(text(R.string.next_set_finish)).performClick()
         waitFor(hasText(text(R.string.workout_done_title)))
-        // 운동 요약(#27): 숫자 셋 가운데 볼륨이 40kg × 5회다.
-        compose.onNodeWithText(text(R.string.report_volume_value, "200")).assertExists()
+        // 운동 요약(#27, #121): 볼륨 타일의 볼륨이 40kg × 5회다. 종목별 볼륨에도 같은 값이 있어 타일의 라벨과 함께 찾는다.
+        compose.onNode(hasText(text(R.string.report_volume)) and hasText(text(R.string.report_volume_value, "200"))).assertExists()
         compose.onNodeWithText(text(R.string.action_confirm)).performClick()
 
         waitFor(hasText(text(R.string.home_start_empty)))

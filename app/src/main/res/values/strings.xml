@@ -413,10 +413,22 @@
     <string name="summary_done_routine">%1$s 끝냈어요.</string>
     <!-- 끝소리를 정할 수 없는 루틴 이름(영어 낱말, 기호 등)의 결론 문장. %1$s 루틴 이름("Push Day") -->
     <string name="summary_done_routine_unknown_final">%1$s 루틴을 끝냈어요.</string>
-    <string name="summary_records">최고 기록 %1$d개를 세웠어요.</string>
-    <string name="report_duration">운동 시간</string>
-    <string name="report_sets">세트</string>
+    <!-- 결론 문장의 둘째 줄. %1$s 운동 시간("52분"), %2$d 세트 수 -->
+    <string name="summary_time_sets">%1$s, %2$d세트.</string>
+    <!-- 운동 요약의 머리 라벨. %1$s 루틴 이름, %2$s 날짜("3월 14일 (토)") -->
+    <string name="summary_label">%1$s · %2$s</string>
+    <!-- 기록 상세의 운동 시간과 세트 수. %1$s 운동 시간("52분"), %2$d 세트 수 -->
+    <string name="report_time_sets">%1$s · %2$d세트</string>
+    <!-- 최고 기록 면의 머리 -->
+    <string name="report_records_count">최고 기록 %1$d개</string>
+    <!-- 최고 기록 면의 보조 줄. %1$s 종목 이름, %2$s 이전 최고 기록("62.5kg", "5회") -->
+    <string name="report_record_previous">%1$s · 이전 %2$s</string>
     <string name="report_volume">볼륨</string>
+    <string name="report_recent_volumes">최근 5번 볼륨</string>
+    <!-- 최근 다섯 번 막대를 화면 낭독기에 읽는 문장. %1$d 건수, %2$s 오래된 것부터의 볼륨("600kg, 625kg") -->
+    <string name="report_recent_volumes_description">최근 %1$d번 볼륨. 오래된 것부터 %2$s. 맨 끝이 이번 운동이에요.</string>
+    <string name="report_exercise_volumes">종목별 볼륨</string>
+    <string name="report_note_add">운동 메모 남기기</string>
     <!-- 볼륨 "4,250kg" -->
     <string name="report_volume_value">%1$skg</string>
     <!-- 같은 루틴의 지난 기록과 견준 볼륨. %1$s "+120kg", "−50kg" -->
