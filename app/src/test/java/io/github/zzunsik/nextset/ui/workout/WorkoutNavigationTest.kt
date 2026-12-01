@@ -87,9 +87,11 @@ class WorkoutNavigationTest {
         compose.onNodeWithText("테스트 벤치").performClick()
         compose.onNodeWithText(text(R.string.exercise_add_selected, 1)).performClick()
 
-        // 고른 종목이 세트 하나와 함께 더해진다. 빈 칸이라 체크를 누르면 숫자판이 열린다.
+        // 고른 종목이 세트 하나와 함께 더해진다. 펼친 세트의 빈 값을 눌러 숫자판을 연다.
         waitFor(hasContentDescription("테스트 벤치 1세트 완료"))
-        compose.onNodeWithContentDescription("테스트 벤치 1세트 완료").performClick()
+        val weightField = hasContentDescription("테스트 벤치 1세트 무게, 비어 있음")
+        compose.onNodeWithTag(WORKOUT_LIST_TAG).performScrollToNode(weightField)
+        compose.onNodeWithContentDescription("테스트 벤치 1세트 무게, 비어 있음").performClick()
         waitFor(hasContentDescription(text(R.string.number_pad_close)))
         listOf("4", "0").forEach { compose.onNodeWithText(it).performClick() }
         compose.onNodeWithText(text(R.string.number_pad_next)).performClick()
@@ -124,6 +126,7 @@ class WorkoutNavigationTest {
         compose.onNodeWithContentDescription(text(R.string.home_start_routine_description, "테스트 루틴")).performClick()
 
         waitFor(hasContentDescription("테스트 벤치 1세트 완료"))
+        compose.onNodeWithTag(WORKOUT_LIST_TAG).performScrollToNode(hasContentDescription("테스트 벤치 1세트 완료"))
         compose.onNodeWithContentDescription("테스트 벤치 1세트 완료").performClick()
         compose.waitUntil(TIMEOUT) { inProgress()?.exercises?.first()?.sets?.first()?.isCompleted == true }
 
@@ -134,8 +137,8 @@ class WorkoutNavigationTest {
         assertNotNull(inProgress())
 
         compose.onNodeWithText(text(R.string.home_resume)).performClick()
-        // 다음 세트는 벤치 둘째 세트다. 표시는 라벨과 값을 한 이름으로 읽힌다.
-        waitFor(hasContentDescription(text(R.string.next_set_label, 2, 2), substring = true))
+        // 다음 세트인 벤치 둘째 세트가 목록에서 펼쳐진다.
+        waitFor(hasContentDescription(text(R.string.workout_set_collapse, 2)))
 
         // 버리면 홈으로 가고 이어서 하기가 사라진다.
         compose.onNodeWithContentDescription(text(R.string.workout_more)).performClick()

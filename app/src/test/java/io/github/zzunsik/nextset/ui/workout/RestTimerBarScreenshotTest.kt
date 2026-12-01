@@ -33,11 +33,12 @@ class RestTimerBarScreenshotTest {
                     state = state,
                     now = WorkoutSamples.now,
                     actions = WorkoutActions(),
+                    restActive = true,
                     restTimerBar = {
                         RestTimerBar(
                             remainingMillis = 105_000,
                             progress = 105f / 120f,
-                            nextSet = "벤치 프레스 62.5kg × 8",
+                            nextSet = "3세트 · 62.5kg × 8",
                             compact = state.numberPad != null,
                             showNotificationButton = notificationButton,
                             onDecrease = {},

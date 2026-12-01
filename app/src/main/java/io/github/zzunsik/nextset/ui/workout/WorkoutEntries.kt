@@ -4,6 +4,7 @@ import io.github.zzunsik.nextset.ui.navigation.replace
 import io.github.zzunsik.nextset.ui.navigation.navigate
 import io.github.zzunsik.nextset.ui.navigation.close
 import androidx.activity.compose.BackHandler
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
@@ -60,6 +61,7 @@ fun EntryProviderScope<NavKey>.workoutEntries(
             onAddExercise = {
                 backStack.navigate(key, ExercisePickerKey(mode = ExercisePickerMode.Pick, resultName = ADD_EXERCISE_RESULT))
             },
+            restActive = restTimer?.state?.collectAsStateWithLifecycle()?.value?.workoutId == key.workoutId,
             onSetCompleted = { event ->
                 if (restTimer != null) {
                     // 휴식 중에 다른 세트를 완료하면 그 세트의 휴식 시간으로 다시 시작한다. 마지막 세트면 시작하지 않는다(제안).

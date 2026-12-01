@@ -12,6 +12,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.*
+import androidx.compose.runtime.*
 import android.view.View
 import io.github.zzunsik.nextset.R
 import io.github.zzunsik.nextset.domain.model.RecordType
@@ -44,10 +46,17 @@ class WorkoutScreenTest {
     private val app = RuntimeEnvironment.getApplication()
     private lateinit var view: View
 
-    private fun show(state: WorkoutUiState, actions: WorkoutActions = WorkoutActions()) {
+    private fun show(state: WorkoutUiState, actions: WorkoutActions = WorkoutActions(), restActive: Boolean = false) {
+        var shown by mutableStateOf(state)
         compose.setContent {
             view = LocalView.current
-            NextSetTheme { WorkoutScreen(state = state, now = WorkoutSamples.now, actions = actions) }
+            NextSetTheme {
+                WorkoutScreen(shown, WorkoutSamples.now, actions.copy(onSelectSet = { id ->
+                    actions.onSelectSet(id)
+                    shown = shown.copy(expandedSetId = if (shown.expandedSet?.second?.id == id) null else id,
+                        followNextSet = false, numberPad = null)
+                }), restActive = restActive)
+            }
         }
     }
 
@@ -55,57 +64,75 @@ class WorkoutScreenTest {
         compose.onNodeWithTag(WORKOUT_LIST_TAG).performScrollToNode(hasTestTag(tag))
     }
 
+    private fun selectSet(id: Long) {
+        scrollTo(setRowTag(id))
+        compose.onNodeWithTag(setRowTag(id)).performClick()
+    }
+
     @Test
     fun inputFieldsFollowTheRecordType() {
         val state = WorkoutSamples.typical()
         show(state)
         val (bench, pullUp, plank) = state.exercises
-
-        // 무게와 횟수: 칸 둘. 머리는 "kg"와 목표 범위 "회 8~12"(LOG-05).
+        scrollTo(fieldTag(bench.sets[2].id, NumberFieldKind.WEIGHT))
         compose.onNodeWithTag(fieldTag(bench.sets[2].id, NumberFieldKind.WEIGHT)).assertIsDisplayed()
+        scrollTo(fieldTag(bench.sets[2].id, NumberFieldKind.REPS))
         compose.onNodeWithTag(fieldTag(bench.sets[2].id, NumberFieldKind.REPS)).assertIsDisplayed()
-        compose.onNodeWithText(app.getString(R.string.set_table_reps_range, "8~12")).assertIsDisplayed()
+        compose.onNodeWithTag(WORKOUT_LIST_TAG).performScrollToNode(hasText(app.getString(R.string.workout_target_reps, "8~12")))
+        compose.onNodeWithText(app.getString(R.string.workout_target_reps, "8~12")).assertIsDisplayed()
 
-        // 횟수만: 횟수 칸 하나.
+        selectSet(pullUp.sets[0].id)
         scrollTo(fieldTag(pullUp.sets[0].id, NumberFieldKind.REPS))
         compose.onNodeWithTag(fieldTag(pullUp.sets[0].id, NumberFieldKind.REPS)).assertIsDisplayed()
         compose.onNodeWithTag(fieldTag(pullUp.sets[0].id, NumberFieldKind.WEIGHT)).assertDoesNotExist()
 
-        // 시간: 시간 칸 하나. "1:00"으로 적는다.
+        selectSet(plank.sets[0].id)
         scrollTo(fieldTag(plank.sets[0].id, NumberFieldKind.DURATION))
         compose.onNodeWithTag(fieldTag(plank.sets[0].id, NumberFieldKind.DURATION)).assertIsDisplayed()
         compose.onNodeWithContentDescription("플랭크 1세트 시간, 1:00").assertExists()
         compose.onNodeWithTag(fieldTag(plank.sets[0].id, NumberFieldKind.REPS)).assertDoesNotExist()
-        compose.onNodeWithText(app.getString(R.string.set_table_duration)).assertIsDisplayed()
     }
 
     @Test
-    fun rowShowsNumberPreviousRecordValuesAndCheck() {
+    fun expandedRowShowsNumberPreviousRecordValuesAndCompletion() {
         val state = WorkoutSamples.typical()
         show(state)
         val bench = state.exercises[0]
-        compose.onNodeWithContentDescription(app.getString(R.string.set_number_description, 3)).assertExists()
-        compose.onNodeWithText("60kg × 8").assertIsDisplayed() // 셋째 세트의 직전 기록
+        scrollTo(CURRENT_SET_TAG)
+        compose.onNodeWithContentDescription(app.getString(R.string.workout_set_collapse, 3)).assertExists()
+        compose.onNodeWithText(app.getString(R.string.next_set_previous, "60kg × 8")).assertIsDisplayed()
         compose.onNodeWithContentDescription("벤치 프레스 3세트 무게, 62.5").assertExists()
+        scrollTo(checkTag(bench.sets[0].id))
         compose.onNodeWithTag(checkTag(bench.sets[0].id)).assertIsOn()
-        compose.onNodeWithTag(checkTag(bench.sets[2].id)).assertIsOff()
+        scrollTo(checkTag(bench.sets[2].id))
+        compose.onNodeWithTag(checkTag(bench.sets[2].id)).assertIsEnabled()
     }
 
     @Test
-    fun nextSetIsShownLargeWithItsPreviousRecord() {
+    fun nextSetExpandsAtItsOwnPositionWithThePreviousRecord() {
         show(WorkoutSamples.typical())
-        val label = app.getString(R.string.next_set_label, 4, 3)
-        val previous = app.getString(R.string.next_set_previous, "60kg × 8")
-        compose.onNodeWithContentDescription(
-            app.getString(R.string.next_set_description, label, "벤치 프레스", "62.5kg × 8") + ", " + previous,
-        ).assertIsDisplayed()
+        scrollTo(CURRENT_SET_TAG)
+        compose.onNodeWithTag(CURRENT_SET_TAG).assertIsDisplayed()
+        compose.onNodeWithText(app.getString(R.string.next_set_previous, "60kg × 8")).assertIsDisplayed()
     }
 
     @Test
-    fun nextSetCollapsesWhileTheNumberPadIsOpen() {
+    fun focusedValueRemainsVisibleWhileTheNumberPadIsOpen() {
         val state = WorkoutSamples.typical(numberPadOn = 3L to NumberFieldKind.REPS)
         show(state)
-        compose.onNodeWithText(app.getString(R.string.next_set_collapsed, "벤치 프레스", "62.5kg × 8")).assertIsDisplayed()
+        compose.onNodeWithTag(CURRENT_SET_TAG).assertExists()
+        compose.onNodeWithTag(fieldTag(3L, NumberFieldKind.REPS)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(app.getString(R.string.number_pad_close)).assertIsDisplayed()
+        compose.onNodeWithText(app.getString(R.string.workout_next_exercise)).assertDoesNotExist()
+    }
+
+    @Test
+    fun focusedSetFarDownTheListIsBroughtAboveTheNumberPad() {
+        val blocks = Array(12) { index -> block(index.toLong() + 1, "테스트 종목 " + index,
+            listOf(todo(null, index + 1)), RecordType.REPS) }
+        val id = blocks.last().sets.first().id
+        show(WorkoutSamples.state(workout(*blocks), numberPadOn = id to NumberFieldKind.REPS))
+        compose.onNodeWithTag(fieldTag(id, NumberFieldKind.REPS)).assertIsDisplayed()
         compose.onNodeWithContentDescription(app.getString(R.string.number_pad_close)).assertIsDisplayed()
     }
 
@@ -114,20 +141,27 @@ class WorkoutScreenTest {
         val clicked = mutableListOf<Pair<Long, NumberFieldKind>>()
         val pullUp = block(1, "풀업", listOf(todo(null, null)), RecordType.REPS)
         show(WorkoutSamples.state(workout(pullUp)), WorkoutActions(onFieldClick = { id, kind -> clicked += id to kind }))
-
-        compose.onNodeWithText(app.getString(R.string.next_set_enter_value)).performClick()
-
+        scrollTo(fieldTag(pullUp.sets[0].id, NumberFieldKind.REPS))
+        compose.onNodeWithText(app.getString(R.string.next_set_enter_value), useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag(fieldTag(pullUp.sets[0].id, NumberFieldKind.REPS)).performClick()
         assertEquals(listOf(pullUp.sets[0].id to NumberFieldKind.REPS), clicked)
+        compose.onNodeWithTag(checkTag(pullUp.sets[0].id)).assertIsNotEnabled()
     }
 
     @Test
     fun allDoneOffersToFinish() {
         var finished = 0
-        show(WorkoutSamples.allDone(), WorkoutActions(onFinish = { finished++ }))
+        val state = WorkoutSamples.allDone()
+        show(state, WorkoutActions(onFinish = { finished++ }))
+        state.exercises.forEach { block ->
+            scrollTo(exerciseHeaderTag(block.id))
+            compose.onNode(hasContentDescription(app.getString(R.string.exercise_header_all_done)) and
+                hasAnyAncestor(hasTestTag(exerciseHeaderTag(block.id)))).assertExists()
+        }
+        compose.onNodeWithTag(WORKOUT_LIST_TAG).performScrollToNode(hasText(app.getString(R.string.next_set_all_done)))
         compose.onNodeWithText(app.getString(R.string.next_set_all_done)).assertIsDisplayed()
         compose.onNodeWithText(app.getString(R.string.next_set_finish)).performClick()
         assertEquals(1, finished)
-        assertEquals(2, compose.onAllNodesWithContentDescription(app.getString(R.string.exercise_header_all_done)).fetchSemanticsNodes().size)
     }
 
     @Test
@@ -136,14 +170,21 @@ class WorkoutScreenTest {
         show(WorkoutSamples.empty(), WorkoutActions(onAddExercise = { added++ }))
         compose.onNodeWithText(app.getString(R.string.workout_empty_title)).assertIsDisplayed()
         compose.onNodeWithText(app.getString(R.string.workout_empty)).assertIsDisplayed()
-        compose.onNodeWithTag(NEXT_SET_TAG).assertDoesNotExist()
+        compose.onNodeWithText("/0").assertIsDisplayed()
+        compose.onNode(SemanticsMatcher.expectValue(
+            androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo,
+            androidx.compose.ui.semantics.ProgressBarRangeInfo(0f, 0f..1f),
+        )).assertIsDisplayed()
+        compose.onNodeWithTag(CURRENT_SET_TAG).assertDoesNotExist()
         compose.onNodeWithText(app.getString(R.string.workout_add_exercise)).performClick()
         assertEquals(1, added)
     }
 
     @Test
     fun recordBadgeIsShownOnTheSetThatBeatTheRecord() {
-        show(WorkoutSamples.typical())
+        val state = WorkoutSamples.typical()
+        show(state)
+        scrollTo(setRowTag(state.exercises[0].sets[1].id))
         compose.onNodeWithContentDescription(app.getString(R.string.record_badge)).assertIsDisplayed()
     }
 
@@ -154,12 +195,57 @@ class WorkoutScreenTest {
         val state = WorkoutSamples.typical()
         show(state, WorkoutActions(onCheck = { checked += it }, onFieldClick = { id, kind -> clicked += id to kind }))
         val set = state.exercises[0].sets[2]
-
+        scrollTo(checkTag(set.id))
         compose.onNodeWithTag(checkTag(set.id)).performClick()
+        scrollTo(fieldTag(set.id, NumberFieldKind.REPS))
         compose.onNodeWithTag(fieldTag(set.id, NumberFieldKind.REPS)).performClick()
-
         assertEquals(listOf(set.id), checked)
         assertEquals(listOf(set.id to NumberFieldKind.REPS), clicked)
+    }
+
+    @Test
+    fun selectingAnotherRowReplacesTheExpandedSetAndCanCollapseIt() {
+        val state = WorkoutSamples.typical()
+        show(state)
+        val doneSet = state.exercises[0].sets[0]
+        selectSet(doneSet.id)
+        scrollTo(fieldTag(doneSet.id, NumberFieldKind.WEIGHT))
+        compose.onNodeWithTag(fieldTag(doneSet.id, NumberFieldKind.WEIGHT)).assertIsDisplayed()
+        compose.onNodeWithTag(fieldTag(state.nextSet!!.setId, NumberFieldKind.WEIGHT)).assertDoesNotExist()
+        scrollTo(checkTag(doneSet.id))
+        compose.onNodeWithText(app.getString(R.string.workout_set_uncomplete)).assertIsDisplayed()
+        scrollTo(CURRENT_SET_TAG)
+        compose.onNodeWithContentDescription(app.getString(R.string.workout_set_collapse, 1)).performClick()
+        compose.onNodeWithTag(CURRENT_SET_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun panelStepButtonsReportTheFieldAndDirection() {
+        val steps = mutableListOf<Triple<Long, NumberFieldKind, Int>>()
+        val state = WorkoutSamples.typical()
+        show(state, WorkoutActions(onAdjust = { id, kind, direction -> steps += Triple(id, kind, direction) }))
+        val id = state.nextSet!!.setId
+        scrollTo(fieldTag(id, NumberFieldKind.WEIGHT))
+        compose.onNodeWithContentDescription("무게 늘리기").performClick()
+        scrollTo(fieldTag(id, NumberFieldKind.REPS))
+        compose.onNodeWithContentDescription("횟수 줄이기").performClick()
+        assertEquals(listOf(Triple(id, NumberFieldKind.WEIGHT, 1), Triple(id, NumberFieldKind.REPS, -1)), steps)
+    }
+
+    @Test
+    fun nextExerciseBarScrollsWithoutChangingTheSelectedSet() {
+        val selected = mutableListOf<Long>()
+        val state = WorkoutSamples.typical()
+        show(state, WorkoutActions(onSelectSet = { selected += it }))
+        compose.onNodeWithText(app.getString(R.string.workout_next_exercise)).performClick()
+        compose.onNodeWithTag(exerciseHeaderTag(state.exercises[1].id)).assertIsDisplayed()
+        assertEquals(emptyList<Long>(), selected)
+    }
+
+    @Test
+    fun nextExerciseBarIsHiddenWhileResting() {
+        show(WorkoutSamples.typical(), restActive = true)
+        compose.onNodeWithText(app.getString(R.string.workout_next_exercise)).assertDoesNotExist()
     }
 
     @Test
@@ -220,6 +306,8 @@ class WorkoutScreenTest {
         assertEquals("12회는 직접 고친 값이다", setOf(NumberFieldKind.WEIGHT), state.exercises[0].sets[1].suggested)
         assertFalse(state.exercises[0].sets[1].completed)
         show(state)
+        selectSet(state.exercises[0].sets[1].id)
+        scrollTo(fieldTag(state.exercises[0].sets[1].id, NumberFieldKind.REPS))
         compose.onNodeWithContentDescription("벤치 프레스 2세트 횟수, 12").assertIsDisplayed()
         val doneRow = block(2, "덤벨 플라이", listOf(done(14.0, 12)))
         assertTrue(WorkoutSamples.state(workout(doneRow)).exercises[0].sets[0].completed)

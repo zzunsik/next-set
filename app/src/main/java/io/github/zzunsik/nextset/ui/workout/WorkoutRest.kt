@@ -1,5 +1,12 @@
 package io.github.zzunsik.nextset.ui.workout
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.slideInVertically
@@ -66,10 +73,11 @@ internal fun remainingSecondsText(remainingMillis: Long): String =
 
 /** 휴식 바와 알림에 적는 다음 세트. "벤치 프레스 60kg × 10". 값이 없으면 종목 이름만이다. */
 @Composable
-internal fun restNextSetText(next: NextSetUi?): String? {
+internal fun restNextSetText(next: NextSetUi?, includeExercise: Boolean = true): String? {
     next ?: return null
-    val value = shortSetText(next.recordType, next.value) ?: return next.exerciseName
-    return stringResource(R.string.rest_next_set_value, next.exerciseName, value)
+    val label = (if (includeExercise) next.exerciseName + " " else "") + stringResource(R.string.workout_set_count, next.setNumber)
+    val value = shortSetText(next.recordType, next.value) ?: return label
+    return stringResource(R.string.workout_rest_next_value, label, value)
 }
 
 /** 종목 머리의 "휴식 2:00"(docs/DESIGN.md `ExerciseHeader`). 누르면 이 종목의 휴식 시간을 고친다. */
@@ -85,7 +93,7 @@ internal fun RestTimeButton(seconds: Int, exerciseName: String, onClick: () -> U
     ) {
         Text(
             text = stringResource(R.string.rest_time_button, durationText(seconds)),
-            style = NextSetTheme.typography.label,
+            style = NextSetTheme.typography.bodyStrong,
             color = NextSetTheme.colors.accentText,
             maxLines = 1,
         )
@@ -142,13 +150,8 @@ fun WorkoutRestBar(
 
 private const val TICK_MILLIS = 200L
 
-/**
- * 휴식 타이머 하단 바(docs/DESIGN.md `RestTimerBar`, REST-02). 윗변의 진행 막대, 윗줄의 남은 시간과 다음 세트와 '알림 켜기',
- * 아랫줄의 조절 버튼 셋. 숫자판이 열리면([compact]) 남은 시간과 조절 버튼만 한 줄로 남는다.
- *
- * @param nextSet "벤치 프레스 60kg × 10". "다음"은 여기서 붙인다.
- * @param enabled 끝나 "0:00"을 보이는 동안에는 버튼을 누를 수 없다.
- */
+/** 휴식의 보라 면. 시간 계산과 신호는 그대로 두고 진행 막대 대신 남은 숫자로 알린다. */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun RestTimerBar(
     remainingMillis: Long,
@@ -166,152 +169,59 @@ fun RestTimerBar(
 ) {
     val colors = NextSetTheme.colors
     val spacing = NextSetTheme.spacing
-    Column(modifier = modifier.fillMaxWidth().background(colors.surface)) {
-        ProgressLine(progress)
-        if (compact) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = spacing.lg),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(spacing.sm),
-            ) {
-                RemainingTime(remainingMillis)
-                AdjustButtons(enabled, canIncrease, onDecrease, onIncrease, onSkip)
-            }
-        } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = NextSetTheme.sizes.minTouchTarget)
-                    .padding(start = spacing.lg, end = spacing.xs),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(spacing.md),
-            ) {
-                RemainingTime(remainingMillis)
-                if (nextSet != null) {
-                    Text(
-                        text = stringResource(R.string.rest_next_set, nextSet),
-                        style = NextSetTheme.typography.caption,
-                        color = colors.text2,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                } else {
-                    Spacer(Modifier.weight(1f))
+    val large = LocalDensity.current.fontScale >= 1.3f
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = NextSetTheme.radius.cardSize, topEnd = NextSetTheme.radius.cardSize))
+        .background(colors.accent).padding(top = spacing.sm)) {
+        if (!compact) {
+            Row(Modifier.fillMaxWidth().heightIn(min = NextSetTheme.sizes.minTouchTarget).padding(horizontal = spacing.lg),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
+                Column {
+                    Text(stringResource(R.string.workout_rest_label), style = NextSetTheme.typography.label, color = colors.onAccent)
+                    if (large) RemainingTime(remainingMillis)
                 }
-                if (showNotificationButton) {
-                    TextButton(
-                        onClick = onEnableNotifications,
-                        modifier = Modifier.heightIn(min = NextSetTheme.sizes.minTouchTarget),
-                        shape = NextSetTheme.radius.full,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.notifications_enable),
-                            style = NextSetTheme.typography.label,
-                            color = colors.accentText,
-                            maxLines = 1,
-                        )
-                    }
+                if (nextSet != null) Text(stringResource(R.string.rest_next_set, nextSet), style = NextSetTheme.typography.label,
+                    color = colors.onAccent, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                else Spacer(Modifier.weight(1f))
+                if (showNotificationButton) TextButton(onEnableNotifications, Modifier.heightIn(min = NextSetTheme.sizes.minTouchTarget),
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.onAccent), shape = NextSetTheme.radius.full) {
+                    Text(stringResource(R.string.notifications_enable), style = NextSetTheme.typography.bodyStrong)
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = spacing.sm),
-                horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-            ) {
-                AdjustButtons(enabled, canIncrease, onDecrease, onIncrease, onSkip)
-            }
-            // 숫자판이 닫혀 있으면 바가 화면 맨 아래라 내비게이션 바만큼 띄운다. 숫자판이 열리면 숫자판이 띄운다.
-            Spacer(Modifier.navigationBarsPadding())
         }
+        Row(Modifier.fillMaxWidth().padding(horizontal = spacing.lg, vertical = spacing.sm),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
+            if (compact || !large) RemainingTime(remainingMillis)
+            AdjustButtons(enabled, canIncrease, onDecrease, onIncrease, onSkip)
+        }
+        if (!compact) Spacer(Modifier.navigationBarsPadding())
     }
 }
-
-/** 진행 막대. 바의 윗변을 따라 4dp, 남은 비율만큼 `accent`, 나머지는 `line`. 장식이라 읽지 않는다. */
-@Composable
-private fun ProgressLine(progress: Float) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(PROGRESS_HEIGHT)
-            .background(NextSetTheme.colors.line)
-            .clearAndSetSemantics {},
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(progress.coerceIn(0f, 1f))
-                .height(PROGRESS_HEIGHT)
-                .background(NextSetTheme.colors.accent),
-        )
-    }
-}
-
-private val PROGRESS_HEIGHT = 4.dp
 
 @Composable
 private fun RemainingTime(remainingMillis: Long) {
     val text = remainingSecondsText(remainingMillis)
     val description = stringResource(R.string.rest_remaining_description, text)
-    Text(
-        text = text,
-        style = NextSetTheme.typography.headline,
-        color = NextSetTheme.colors.text,
-        maxLines = 1,
+    Text(text, style = NextSetTheme.typography.headline, color = NextSetTheme.colors.onAccent, maxLines = 1,
         modifier = Modifier.semantics { contentDescription = description },
-    )
+        autoSize = TextAutoSize.StepBased(minFontSize = 28.sp, maxFontSize = NextSetTheme.typography.headline.fontSize))
 }
 
 @Composable
-private fun RowScope.AdjustButtons(
-    enabled: Boolean,
-    canIncrease: Boolean,
-    onDecrease: () -> Unit,
-    onIncrease: () -> Unit,
-    onSkip: () -> Unit,
-) {
-    AdjustButton(
-        text = stringResource(R.string.rest_decrease, RestTimerRules.STEP_SECONDS),
-        description = stringResource(R.string.rest_decrease_description, RestTimerRules.STEP_SECONDS),
-        enabled = enabled,
-        onClick = onDecrease,
-    )
-    AdjustButton(
-        text = stringResource(R.string.rest_increase, RestTimerRules.STEP_SECONDS),
-        description = stringResource(R.string.rest_increase_description, RestTimerRules.STEP_SECONDS),
-        enabled = enabled && canIncrease,
-        onClick = onIncrease,
-    )
-    AdjustButton(
-        text = stringResource(R.string.rest_skip),
-        description = stringResource(R.string.rest_skip_description),
-        enabled = enabled,
-        onClick = onSkip,
-    )
+private fun RowScope.AdjustButtons(enabled: Boolean, canIncrease: Boolean, onDecrease: () -> Unit, onIncrease: () -> Unit, onSkip: () -> Unit) {
+    AdjustButton(stringResource(R.string.rest_decrease, RestTimerRules.STEP_SECONDS), stringResource(R.string.rest_decrease_description, RestTimerRules.STEP_SECONDS), enabled, false, onDecrease)
+    AdjustButton(stringResource(R.string.rest_increase, RestTimerRules.STEP_SECONDS), stringResource(R.string.rest_increase_description, RestTimerRules.STEP_SECONDS), enabled && canIncrease, false, onIncrease)
+    AdjustButton(stringResource(R.string.rest_skip), stringResource(R.string.rest_skip_description), enabled, true, onSkip)
 }
 
-/** 조절 버튼. 폭을 똑같이 나눠 쓰고 높이는 48dp다. 아이콘 없이 값을 글자로 적는다. */
 @Composable
-private fun RowScope.AdjustButton(text: String, description: String, enabled: Boolean, onClick: () -> Unit) {
-    TextButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier
-            .weight(1f)
-            .heightIn(min = NextSetTheme.sizes.buttonHeight)
-            .semantics { contentDescription = description },
-        shape = NextSetTheme.radius.full,
-        contentPadding = PaddingValues(horizontal = NextSetTheme.spacing.xs),
-    ) {
-        // 셋이 폭을 똑같이 나눠 쓴다. 글자를 키워 한 줄에 들어가지 않으면 `caption` 크기까지 줄이고, 그래도 넘치면 두 줄로 쓴다.
-        Text(
-            text = text,
-            style = NextSetTheme.typography.label,
-            maxLines = 2,
-            textAlign = TextAlign.Center,
-            autoSize = TextAutoSize.StepBased(
-                minFontSize = NextSetTheme.typography.caption.fontSize,
-                maxFontSize = NextSetTheme.typography.label.fontSize,
-            ),
-        )
+private fun RowScope.AdjustButton(text: String, description: String, enabled: Boolean, primary: Boolean, onClick: () -> Unit) {
+    val colors = NextSetTheme.colors
+    Button(onClick, Modifier.weight(1f).heightIn(min = NextSetTheme.sizes.minTouchTarget).semantics { contentDescription = description },
+        enabled = enabled, shape = NextSetTheme.radius.full, contentPadding = PaddingValues(horizontal = NextSetTheme.spacing.xs),
+        colors = ButtonDefaults.buttonColors(containerColor = if (primary) colors.onAccent else colors.accentDim,
+            contentColor = if (primary) colors.ink else colors.onAccent)) {
+        Text(text, style = NextSetTheme.typography.bodyStrong, maxLines = 2, textAlign = TextAlign.Center,
+            autoSize = TextAutoSize.StepBased(minFontSize = NextSetTheme.typography.caption.fontSize, maxFontSize = NextSetTheme.typography.bodyStrong.fontSize))
     }
 }
 
@@ -328,8 +238,9 @@ internal fun WorkoutRestBarHost(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val rest by restTimer.state.collectAsStateWithLifecycle()
-    val nextText = restNextSetText(state.nextSet)
     val restSetId = rest?.takeIf { it.workoutId == workoutId }?.setId
+    val completedBlockId = restSetId?.let { state.findSet(it)?.first?.id }
+    val nextText = restNextSetText(state.nextSet, state.nextSet?.workoutExerciseId != completedBlockId)
     LaunchedEffect(nextText, restSetId) {
         if (restSetId != null) restTimer.setNextSet(nextText)
     }

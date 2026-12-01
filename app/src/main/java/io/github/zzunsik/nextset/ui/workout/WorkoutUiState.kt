@@ -52,7 +52,7 @@ data class ExerciseBlockUi(
     fun restSecondsOr(defaultRestSeconds: Int): Int = restSecondsFor(restSeconds, defaultRestSeconds)
 }
 
-/** 다음 세트 표시(docs/DESIGN.md `NextSetDisplay`). 값은 세트 행에 든 값과 같다. */
+/** 실제 다음 세트. 펼친 세트의 기본 선택과 휴식 바가 쓰며 값은 세트 행에 든 값과 같다. */
 data class NextSetUi(
     val workoutExerciseId: Long,
     val setId: Long,
@@ -113,9 +113,15 @@ data class WorkoutUiState(
     val dialog: WorkoutDialog? = null,
     /** 설정의 기본 휴식 시간(SET-01). 휴식 시간을 정하지 않은 종목이 쓴다. */
     val defaultRestSeconds: Int = Settings.DEFAULT_REST_SECONDS,
+    /** 사용자가 펼친 세트. 기본 상태에서는 다음 세트를 따른다. 화면 안에서만 유지한다(LOG-17). */
+    val expandedSetId: Long? = null,
+    val followNextSet: Boolean = true,
 ) {
     /** 모든 세트를 끝냈다. 다음 세트 자리에 운동 끝내기를 내세운다. */
     val allDone: Boolean get() = exercises.isNotEmpty() && nextSet == null && exercises.any { it.sets.isNotEmpty() }
+
+    val expandedSet: Pair<ExerciseBlockUi, SetRowUi>?
+        get() = (numberPad?.focused?.id?.setId ?: if (followNextSet) nextSet?.setId else expandedSetId)?.let(::findSet)
 
     fun findSet(setId: Long): Pair<ExerciseBlockUi, SetRowUi>? {
         exercises.forEach { block -> block.sets.firstOrNull { it.id == setId }?.let { return block to it } }
@@ -131,8 +137,7 @@ fun SetValue.amountOf(kind: NumberFieldKind): Int? = when (kind) {
 }
 
 /**
- * 저장된 운동에서 화면 상태를 만든다. 숫자판이 열려 있으면 편집 중인 값을 행과 다음 세트 표시에 겹쳐 보인다.
- * 그래서 칸에서 값을 고치면 다음 세트 표시도 바로 바뀐다(docs/DESIGN.md `NextSetDisplay`).
+ * 저장된 운동에서 화면 상태를 만든다. 숫자판 편집 값은 행과 펼친 세트, 다음 세트 정보가 함께 쓴다.
  *
  * @param previousSets 운동 기록 종목마다 직전 기록(LOG-03).
  */
