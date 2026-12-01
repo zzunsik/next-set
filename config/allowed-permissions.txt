@@ -1,0 +1,13 @@
+# 앱이 요청하는 권한의 허용 목록(DATA-02). 병합된 매니페스트의 권한이 이 목록과 정확히 같아야 한다.
+# 단위 테스트(ManifestPermissionTest)가 디버그 매니페스트를, CI와 릴리스 워크플로(scripts/permissions.mjs)가
+# 릴리스 매니페스트와 APK를 이 파일과 견준다. 권한을 더하거나 빼려면 이 파일을 함께 고치고 PR에 이유를 적는다.
+# 근거: 휴식 타이머와 세트 타이머는 docs/rest-timer.md "권한과 매니페스트 선언", 인터넷은 새 버전 확인(UPD-03)에만 쓴다.
+android.permission.FOREGROUND_SERVICE
+android.permission.FOREGROUND_SERVICE_SPECIAL_USE
+android.permission.INTERNET
+android.permission.POST_NOTIFICATIONS
+android.permission.POST_PROMOTED_NOTIFICATIONS
+android.permission.VIBRATE
+android.permission.WAKE_LOCK
+# androidx.core가 넣는 앱 전용 권한(docs/architecture.md "빌드 전제와 인터넷 권한 확인").
+io.github.zzunsik.nextset.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION

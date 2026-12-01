@@ -494,7 +494,6 @@ minSdk 26부터 targetSdk 37까지, 이 기능에 닿는 변화만 적었다.
 
 | 권한 | 이유 |
 |---|---|
-| `INTERNET` | DATA-02 |
 | `SCHEDULE_EXACT_ALARM`, `USE_EXACT_ALARM` | 타이머가 서비스 안에서 돈다. '알람 및 리마인더' 권한은 받지 않기로 했다 |
 | `RECEIVE_BOOT_COMPLETED` | 재부팅 뒤 휴식을 되살리지 않는다 |
 | `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | 배터리 최적화 예외를 요청하지 않는다 |
@@ -644,7 +643,7 @@ API 26 에뮬레이터
 
 - 승격 조건은 이미 다 맞으므로 알림을 바꿔 얻을 것이 없다. `ProgressStyle`로 바꾸거나 `setShortCriticalText()`를 넣어도 플랫폼 판정은 같다(추론). `setShortCriticalText()`는 크로노미터보다 우선하므로 넣지 않는다(위 "상태바 칩에 카운트다운 띄우기").
 - 삼성 고유의 알림 extras(`android.ongoingActivityNoti.*`)와 매니페스트 메타데이터로 실시간 알림을 만드는 방법이 제3자 글에 있으나, 삼성 허용 목록에 들어야 동작한다고 한다(제3자: [akexorcist][akex-now-bar]). 공식 문서가 없고 삼성에 신청해야 하므로 쓰지 않는다.
-- 새 권한은 필요 없다. `INTERNET`도 필요 없다.
+- 새 권한은 필요 없다. 알림을 바꾸는 데 `INTERNET`도 쓰지 않는다(인터넷 권한은 새 버전 확인에만 쓴다, DATA-02).
 
 설정 화면 안내
 

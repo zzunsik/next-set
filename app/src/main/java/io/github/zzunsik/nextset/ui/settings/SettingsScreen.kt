@@ -27,7 +27,7 @@ import io.github.zzunsik.nextset.ui.theme.NextSetTheme
 import io.github.zzunsik.nextset.ui.theme.ThemeMode as UiThemeMode
 
 /** 설정 화면에서 열리는 대화상자. */
-enum class SettingsDialog { DefaultRest, Theme, SetTimerAlert }
+enum class SettingsDialog { DefaultRest, Theme, SetTimerAlert, UpdateAuto }
 
 /**
  * 설정 화면(docs/DESIGN.md "설정").
@@ -51,6 +51,8 @@ fun SettingsScreen(
     notificationsOff: Boolean = false,
     onEnableNotifications: () -> Unit = {},
     onSetTimerAlertChange: (Int) -> Unit = {},
+    onUpdateCheckEnabledChange: (Boolean) -> Unit = {},
+    onCheckUpdate: (() -> Unit)? = null,
 ) {
     var dialog by rememberSaveable { mutableStateOf(initialDialog) }
     val notReady = stringResource(R.string.settings_not_ready)
@@ -106,6 +108,21 @@ fun SettingsScreen(
                     caption = stringResource(R.string.settings_source_code_caption),
                     onClick = onOpenSourceCode,
                 )
+                if (onCheckUpdate != null) {
+                    RowDivider()
+                    SettingsRow(
+                        title = stringResource(R.string.settings_update_auto),
+                        caption = state?.let { updateAutoLabel(it.updateCheckEnabled) },
+                        onClick = { dialog = SettingsDialog.UpdateAuto },
+                    )
+                    RowDivider()
+                    val checking = state?.checkingUpdate == true
+                    SettingsRow(
+                        title = stringResource(R.string.settings_update_check),
+                        caption = if (checking) stringResource(R.string.settings_update_checking) else null,
+                        onClick = if (checking) null else onCheckUpdate,
+                    )
+                }
             }
             Text(
                 text = stringResource(R.string.settings_version, versionName),
@@ -143,9 +160,22 @@ fun SettingsScreen(
             onSelect = onSetTimerAlertChange,
             onDismiss = { dialog = null },
         )
+        SettingsDialog.UpdateAuto -> OptionDialog(
+            title = stringResource(R.string.settings_update_auto),
+            note = stringResource(R.string.settings_update_auto_note),
+            options = listOf(true, false),
+            selected = state?.updateCheckEnabled,
+            label = { updateAutoLabel(it) },
+            onSelect = onUpdateCheckEnabledChange,
+            onDismiss = { dialog = null },
+        )
         null -> Unit
     }
 }
+
+@Composable
+internal fun updateAutoLabel(enabled: Boolean): String =
+    stringResource(if (enabled) R.string.settings_update_auto_on else R.string.settings_update_auto_off)
 
 /** 휴식 시간을 "2분", "45초", "1분 30초"로 적는다. */
 @Composable

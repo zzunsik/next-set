@@ -34,6 +34,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // 앱을 열 때 새 버전을 확인한다(UPD-01). 화면을 다시 만들 때(회전 등)는 다시 부르지 않는다.
+        if (savedInstanceState == null) container.checkForUpdateIfDue()
         setContent {
             val themeMode by appThemeViewModel.themeMode.collectAsStateWithLifecycle()
             // 저장한 화면 모드를 읽기 전에는 그리지 않는다. 그동안은 창 바탕(시스템 설정을 따르는 XML 테마)이 보인다.
@@ -49,6 +51,8 @@ class MainActivity : ComponentActivity() {
                     backupRepository = container.backupRepository,
                     restTimer = container.restTimer,
                     setTimer = container.setTimer,
+                    installedVersionName = container.versionName,
+                    updateChecker = container.updateChecker,
                 )
             }
         }

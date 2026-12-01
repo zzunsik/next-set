@@ -1,6 +1,7 @@
 package io.github.zzunsik.nextset.domain.model
 
 import io.github.zzunsik.nextset.domain.rule.SetTimerAlert
+import java.time.Instant
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
@@ -12,6 +13,14 @@ data class Settings(
     val notificationPromptDeclined: Boolean = false,
     /** 세트 타이머의 남은 시간 알림 시점(초, SET-04). 0은 끄기다. */
     val setTimerAlertSeconds: Int = SetTimerAlert.DEFAULT_SECONDS,
+    /** 앱을 열 때 새 버전을 확인한다(UPD-02). */
+    val updateCheckEnabled: Boolean = true,
+    /** 마지막으로 새 버전 확인에 성공한 시각(UPD-01). */
+    val updateCheckedAt: Instant? = null,
+    /** 마지막 확인에서 읽은 최신 정식판의 `versionName`(UPD-04). */
+    val latestReleaseVersion: String? = null,
+    /** "이 버전 건너뛰기"로 고른 `versionName`(UPD-05). */
+    val skippedReleaseVersion: String? = null,
 ) {
     companion object {
         const val DEFAULT_REST_SECONDS = 120

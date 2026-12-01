@@ -141,7 +141,7 @@ v1은 GitHub Releases에 서명한 APK를 올려 배포한다(REL-01). 태그를
   - `release`(`contents: write`): Release를 만드는 job에만 쓰기 권한을 준다.
 - 서명 시크릿이 없으면 무엇이 빠졌는지 적고 바로 실패한다.
 - 키스토어를 시크릿에서 풀어 작업 폴더 밖(`RUNNER_TEMP`)에 두고, 환경 변수로 Gradle `signingConfigs`에 넘겨 `assembleRelease`로 서명한다. 비밀번호를 출력하지 않고, 설정 캐시와 Gradle 캐시를 쓰지 않으며, 마지막에 키스토어를 지운다(실패해도 지운다). 아티팩트는 올리지 않는다.
-- 릴리스 매니페스트와 APK에 `android.permission.INTERNET`이 없는지 보고, 만든 APK를 `aapt2 dump badging`으로 읽어 `versionName`이 태그에서 `v`를 뺀 값인지, `versionCode`가 아래 규칙으로 계산한 값인지 본다. 서명은 `apksigner verify --print-certs`로 확인한다.
+- 릴리스 매니페스트와 APK가 요청하는 권한이 `config/allowed-permissions.txt`와 정확히 같은지 보고(`scripts/permissions.mjs`, #131), 만든 APK를 `aapt2 dump badging`으로 읽어 `versionName`이 태그에서 `v`를 뺀 값인지, `versionCode`가 아래 규칙으로 계산한 값인지 본다. 서명은 `apksigner verify --print-certs`로 확인한다.
 - 서명한 APK에 빌드 출처 증명(Artifact attestation, SLSA provenance)을 단다(`actions/attest-build-provenance`, #112). 받은 사람은 `gh attestation verify next-set-<태그>.apk -R zzunsik/next-set --signer-workflow zzunsik/next-set/.github/workflows/release.yml`로 이 저장소의 공개 소스에서 이 워크플로가 만든 파일인지 확인한다. 증명에 필요한 `id-token: write`, `attestations: write`는 `release` job에만 준다. 증명이 실패하면 Release를 만들지 않는다.
 - APK(`next-set-<태그>.apk`)와 SHA-256 체크섬(`next-set-<태그>.apk.sha256`)을 올려 Release를 만든다. 초안을 거치지 않고 바로 공개한다(#112 소유자 결정, 2026-11-21). 시험판(`-rc.N`)은 Pre-release로 표시한다(`--prerelease`). 릴리스 노트는 아래 "릴리스 노트"대로 저장소의 원본 파일로 만든다.
 - 서명 키를 풀기 전에 Gradle 배포판·플러그인·의존성을 먼저 받는다(`help :app:dependencies`). 이 job은 캐시를 쓰지 않아 매번 네트워크에서 받으므로, 받기가 실패하면 30초·60초 뒤 두 번 더 시도한다(#110). 이 단계에는 시크릿을 넘기지 않고, 받은 파일은 job이 끝나면 러너와 함께 사라진다.
@@ -222,7 +222,8 @@ GitHub 설정으로 강제하는 것들입니다. 설정을 바꾸면 이 절도
 - 라이브러리와 패키지 구조는 `docs/architecture.md`가 정한다. 그 문서에 없는 라이브러리를 더하려면 문서를 먼저 고친다.
   - 주석 처리기는 KSP만 쓴다. AGP 9의 내장 Kotlin에서는 `kotlin-kapt`를 쓸 수 없다.
   - 의존성 주입 라이브러리를 쓰지 않는다. 객체는 `AppContainer`에서 만들어 넘긴다.
-  - 인터넷 권한을 끌어오는 라이브러리를 넣지 않는다(DATA-02). `ManifestPermissionTest`가 디버그 매니페스트를, CI의 "Release manifest has no INTERNET permission" 단계가 릴리스 매니페스트를 본다.
+  - 앱이 요청하는 권한은 `config/allowed-permissions.txt`와 정확히 같아야 한다(DATA-02). `ManifestPermissionTest`가 디버그 매니페스트를, CI의 "Release manifest permissions match the allow-list" 단계와 릴리스 워크플로가 릴리스 매니페스트와 APK를 같은 목록으로 본다(`scripts/permissions.mjs`). 권한을 더하거나 빼려면 그 파일을 함께 고치고 PR에 이유를 적는다. 다른 권한을 끌어오는 라이브러리를 넣지 않는다.
+  - 인터넷 권한은 새 버전 확인에만 쓴다(DATA-02, #131). 네트워크에 접속하는 코드는 `data/update/GitHubReleaseRepository.kt` 하나에 두고, `NetworkAccessTest`가 다른 파일의 접속 코드(`java.net`의 연결, `openConnection`, HTTP 라이브러리)를 찾는다. HTTP 라이브러리를 넣지 않는다.
 - 계층 사이 의존 방향(`ui → domain ← data`)은 `LayerDependencyTest`가 import를 읽어 검사한다. `domain`은 `android.`, `androidx.`, `ui`, `data`를, `ui`는 `data`를 import하지 않는다.
 - Room 스키마 JSON은 빌드할 때 `app/schemas/`에 나온다. 엔티티를 바꿨으면 바뀐 JSON을 같은 커밋에 넣는다.
 - 데이터베이스 드라이버는 `BundledSQLiteDriver`다. JVM 테스트에는 `sqlite-bundled-jvm`이 들어 있어야 한다. 없으면 `UnsatisfiedLinkError: no sqliteJni`로 실패한다.

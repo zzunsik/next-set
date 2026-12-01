@@ -96,16 +96,14 @@ jobs:
           fi
 
       # 단위 테스트(ManifestPermissionTest)는 디버그 매니페스트를 본다. 릴리스는 여기서 본다(DATA-02).
-      - name: Release manifest has no INTERNET permission
+      # 요청 권한이 config/allowed-permissions.txt와 정확히 같아야 한다. 인터넷은 새 버전 확인에만 쓴다(#131).
+      - name: Release manifest permissions match the allow-list
         run: |
+          node --test scripts/permissions.test.mjs
           ./gradlew processReleaseMainManifest --console=plain
           manifest=app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
           test -f "$manifest" || { echo "병합된 릴리스 매니페스트를 찾지 못했습니다: $manifest"; exit 1; }
-          grep 'uses-permission' "$manifest" || true
-          if grep -q '"android.permission.INTERNET"' "$manifest"; then
-            echo "릴리스 매니페스트에 INTERNET 권한이 있습니다."
-            exit 1
-          fi
+          node scripts/permissions.mjs manifest "$manifest"
 
       # 릴리스 빌드는 R8로 코드를 줄인다(docs/architecture.md "코드 축소(R8)"). 규칙이 모자라 R8이 실패하면
       # 태그를 단 뒤가 아니라 PR에서 알도록 서명 없이 빌드해 본다. 서명은 release.yml만 한다.

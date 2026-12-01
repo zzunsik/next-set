@@ -2,6 +2,7 @@ package io.github.zzunsik.nextset.domain.repository
 
 import io.github.zzunsik.nextset.domain.model.Settings
 import io.github.zzunsik.nextset.domain.model.ThemeMode
+import java.time.Instant
 import kotlinx.coroutines.flow.Flow
 
 interface SettingsRepository {
@@ -20,4 +21,13 @@ interface SettingsRepository {
 
     /** SET-04. 고를 수 있는 값(끄기, 5초, 10초, 15초, 30초)이 아니면 [IllegalArgumentException]. */
     suspend fun setSetTimerAlertSeconds(seconds: Int)
+
+    /** 앱을 열 때 새 버전을 확인할지(UPD-02). */
+    suspend fun setUpdateCheckEnabled(enabled: Boolean)
+
+    /** 새 버전 확인에 성공한 시각과 읽은 최신 정식판의 `versionName`을 남긴다(UPD-01, UPD-04). */
+    suspend fun recordUpdateCheck(at: Instant, latestVersionName: String)
+
+    /** [versionName]을 다시 알리지 않는다(UPD-05). */
+    suspend fun skipReleaseVersion(versionName: String)
 }

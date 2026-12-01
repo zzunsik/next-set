@@ -58,4 +58,25 @@ class SettingsPersistenceTest {
             assertEquals(225, db.settings.observeSettings().first().defaultRestSeconds)
         }
     }
+
+    @Test
+    fun updateCheckStateIsKeptAfterReopeningTheDatabase() = runTest {
+        val at = java.time.Instant.parse("2026-12-01T09:00:00Z")
+        TestDb(NextSetDatabase.build(context)).use { db ->
+            // 처음 값은 자동 확인 켬이고 확인한 적이 없다(UPD-02).
+            val first = db.settings.observeSettings().first()
+            assertEquals(true, first.updateCheckEnabled)
+            assertEquals(null, first.updateCheckedAt)
+            db.settings.setUpdateCheckEnabled(false)
+            db.settings.recordUpdateCheck(at, "0.2.0")
+            db.settings.skipReleaseVersion("0.2.0")
+        }
+        TestDb(NextSetDatabase.build(context)).use { db ->
+            val settings = db.settings.observeSettings().first()
+            assertEquals(false, settings.updateCheckEnabled)
+            assertEquals(at, settings.updateCheckedAt)
+            assertEquals("0.2.0", settings.latestReleaseVersion)
+            assertEquals("0.2.0", settings.skippedReleaseVersion)
+        }
+    }
 }

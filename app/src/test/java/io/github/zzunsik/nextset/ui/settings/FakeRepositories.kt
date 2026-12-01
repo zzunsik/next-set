@@ -6,6 +6,7 @@ import io.github.zzunsik.nextset.domain.model.ThemeMode
 import io.github.zzunsik.nextset.domain.repository.LicenseRepository
 import io.github.zzunsik.nextset.domain.repository.SettingsRepository
 import io.github.zzunsik.nextset.domain.rule.SetTimerAlert
+import java.time.Instant
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -32,6 +33,13 @@ class FakeSettingsRepository(initial: Settings? = Settings()) : SettingsReposito
         require(SetTimerAlert.isValid(seconds))
         update { it.copy(setTimerAlertSeconds = seconds) }
     }
+
+    override suspend fun setUpdateCheckEnabled(enabled: Boolean) = update { it.copy(updateCheckEnabled = enabled) }
+
+    override suspend fun recordUpdateCheck(at: Instant, latestVersionName: String) =
+        update { it.copy(updateCheckedAt = at, latestReleaseVersion = latestVersionName) }
+
+    override suspend fun skipReleaseVersion(versionName: String) = update { it.copy(skippedReleaseVersion = versionName) }
 
     private fun update(change: (Settings) -> Settings) {
         settings.value = change(settings.value ?: Settings())

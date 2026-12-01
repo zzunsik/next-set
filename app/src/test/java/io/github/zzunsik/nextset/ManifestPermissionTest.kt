@@ -1,26 +1,38 @@
 package io.github.zzunsik.nextset
 
-import android.Manifest
 import android.content.pm.PackageManager
-import org.junit.Assert.assertFalse
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
 /**
- * 앱은 인터넷 권한을 요청하지 않는다(DATA-02).
- * Robolectric은 병합된 매니페스트를 읽으므로 의존성이 권한을 끌어오면 이 테스트가 실패한다.
- * 릴리스 빌드의 매니페스트는 CI가 따로 검사한다.
+ * 앱이 요청하는 권한은 `config/allowed-permissions.txt`와 정확히 같다(DATA-02).
+ * 인터넷은 새 버전 확인에만 쓴다(#131). 의존성이 다른 권한을 끌어오거나 권한이 빠지면 실패한다.
+ * Robolectric은 병합된 매니페스트를 읽는다. 릴리스 빌드의 매니페스트와 APK는 CI가 같은 목록으로 따로 검사한다.
  */
 @RunWith(RobolectricTestRunner::class)
 class ManifestPermissionTest {
     @Test
-    fun doesNotRequestInternetPermission() {
+    fun requestsExactlyTheAllowedPermissions() {
         val app = RuntimeEnvironment.getApplication()
         val info = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS)
-        val requested = info.requestedPermissions.orEmpty().toList()
+        val requested = info.requestedPermissions.orEmpty().toSortedSet()
 
-        assertFalse("요청 권한: $requested", Manifest.permission.INTERNET in requested)
+        assertEquals(allowedPermissions().toSortedSet(), requested)
+    }
+
+    @Test
+    fun allowListContainsInternetOnlyForUpdateCheck() {
+        assertTrue(android.Manifest.permission.INTERNET in allowedPermissions())
+    }
+
+    private fun allowedPermissions(): List<String> {
+        val file = File("../config/allowed-permissions.txt")
+        assertTrue("허용 목록을 찾지 못했다: ${file.absolutePath}", file.isFile)
+        return file.readLines().map(String::trim).filter { it.isNotEmpty() && !it.startsWith("#") }
     }
 }

@@ -101,6 +101,25 @@
     <string name="settings_source_code_url" translatable="false">https://github.com/zzunsik/next-set</string>
     <string name="settings_source_code_caption" translatable="false">github.com/zzunsik/next-set</string>
     <string name="settings_open_link_failed">주소를 열 브라우저를 찾지 못했어요. 브라우저 앱을 켠 뒤 다시 눌러 주세요.</string>
+    <!-- 새 버전 알림(UPD-01~UPD-06, #131) -->
+    <string name="update_release_url" translatable="false">https://github.com/zzunsik/next-set/releases/tag/v%1$s</string>
+    <string name="update_notice_title">새 버전 %1$s%2$s 나왔어요.</string>
+    <string name="update_notice_caption">눌러서 받는 곳을 열어요.</string>
+    <string name="update_dialog_title">새 버전 %1$s</string>
+    <string name="update_dialog_text">릴리스 페이지에서 새 버전을 받아 설치해요. 기록은 그대로 남지만, 설치하기 전에 설정 &gt; 백업에서 백업 파일을 내보내 두세요.</string>
+    <string name="update_dialog_open">받으러 가기</string>
+    <string name="update_dialog_skip">이 버전 건너뛰기</string>
+    <string name="update_dialog_close">닫기</string>
+    <string name="settings_update_auto">새 버전 자동 확인</string>
+    <string name="settings_update_auto_note">켜 두면 앱을 열 때 하루에 한 번 GitHub에서 새 버전이 있는지 확인해요. 기록과 설정은 보내지 않아요.</string>
+    <string name="settings_update_auto_on">켜기</string>
+    <string name="settings_update_auto_off">끄기</string>
+    <string name="settings_update_check">새 버전 확인</string>
+    <string name="settings_update_checking">확인하는 중이에요.</string>
+    <string name="settings_update_available">새 버전 %1$s%2$s 있어요.</string>
+    <string name="settings_update_available_action">보기</string>
+    <string name="settings_update_latest">지금 버전이 최신이에요.</string>
+    <string name="settings_update_failed">새 버전을 확인하지 못했어요. 인터넷 연결을 확인한 뒤 다시 눌러 주세요.</string>
     <string name="settings_version">버전 %1$s</string>
 
     <!-- 백업(docs/DESIGN.md "백업", DATA-03, DATA-04) -->
