@@ -1,5 +1,8 @@
 package io.github.zzunsik.nextset.ui.workout
 
+import androidx.compose.foundation.BorderStroke
+import io.github.zzunsik.nextset.domain.model.RecordType
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -148,6 +151,9 @@ internal fun CurrentSetPanel(
                 }
             }
         }
+        if (block.recordType == RecordType.DURATION && !row.completed) {
+            SetTimerControl(block, row, state.setTimer?.takeIf { it.setId == row.id }, actions, foreground, control, controlInk)
+        }
         val actionDescription = stringResource(if (row.completed) R.string.workout_set_uncomplete_description else R.string.set_done_label, block.name, number)
         val actionModifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).testTag(checkTag(row.id))
             .semantics { contentDescription = actionDescription }
@@ -166,6 +172,75 @@ internal fun CurrentSetPanel(
         }
     }
 }
+
+/**
+ * 시간 종목 세트의 타이머(LOG-18). 세지 않을 때는 시작 버튼이고 입력 칸이 비었으면 누를 수 없다.
+ * 세는 동안에는 남은 시간과 멈춤 버튼을 둔다. 남은 시간은 [WorkoutActions.setTimerNow]로 끝나는 시각에서 빼서 구한다.
+ */
+@Composable
+private fun SetTimerControl(
+    block: ExerciseBlockUi,
+    row: SetRowUi,
+    timer: SetTimerUi?,
+    actions: WorkoutActions,
+    foreground: Color,
+    control: Color,
+    controlInk: Color,
+) {
+    val number = row.position + 1
+    val spacing = NextSetTheme.spacing
+    if (timer == null) {
+        val description = stringResource(R.string.workout_set_timer_start_description, block.name, number)
+        val enabled = (row.value.durationSeconds ?: 0) > 0
+        OutlinedButton(
+            onClick = { actions.onSetTimerStart(row.id) },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag(setTimerTag(row.id))
+                .semantics { contentDescription = description },
+            enabled = enabled,
+            shape = NextSetTheme.radius.full,
+            border = BorderStroke(1.5.dp, if (enabled) foreground else foreground.copy(alpha = DISABLED_BORDER_ALPHA)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = foreground),
+        ) {
+            Icon(painterResource(R.drawable.ic_rest_timer), null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(spacing.sm))
+            Text(stringResource(R.string.workout_set_timer_start), style = NextSetTheme.typography.heading)
+        }
+    } else {
+        var remaining by remember(timer) { mutableLongStateOf((timer.endsAt - actions.setTimerNow()).coerceAtLeast(0)) }
+        LaunchedEffect(timer) {
+            while (true) {
+                remaining = (timer.endsAt - actions.setTimerNow()).coerceAtLeast(0)
+                delay(SET_TIMER_TICK_MILLIS)
+            }
+        }
+        val stop = stringResource(R.string.workout_set_timer_stop_description, block.name, number)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
+            Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+                Text(stringResource(R.string.workout_set_timer_remaining), style = NextSetTheme.typography.caption, color = foreground)
+                Text(remainingSecondsText(remaining), style = NextSetTheme.typography.numeralRow, color = foreground,
+                    modifier = Modifier.testTag(SET_TIMER_REMAINING_TAG))
+            }
+            Button(
+                onClick = actions.onSetTimerStop,
+                modifier = Modifier.heightIn(min = 52.dp).testTag(setTimerTag(row.id)).semantics { contentDescription = stop },
+                shape = NextSetTheme.radius.full,
+                colors = ButtonDefaults.buttonColors(containerColor = control, contentColor = controlInk),
+            ) {
+                Text(stringResource(R.string.workout_set_timer_stop), style = NextSetTheme.typography.heading)
+            }
+        }
+    }
+}
+
+internal fun setTimerTag(setId: Long) = "setTimer-$setId"
+
+internal const val SET_TIMER_REMAINING_TAG = "setTimerRemaining"
+
+/** 누를 수 없는 시작 버튼의 테두리. Material의 비활성 내용 불투명도와 같다. */
+private const val DISABLED_BORDER_ALPHA = 0.38f
+
+/** 남은 시간을 다시 그리는 간격. 초 단위로 보이므로 1초보다 짧게 둔다. */
+private const val SET_TIMER_TICK_MILLIS = 200L
 
 @Composable
 private fun StepButton(kind: NumberFieldKind, direction: Int, background: Color, foreground: Color, onClick: () -> Unit) {

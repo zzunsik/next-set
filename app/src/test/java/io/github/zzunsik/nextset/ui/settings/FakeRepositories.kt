@@ -5,6 +5,7 @@ import io.github.zzunsik.nextset.domain.model.Settings
 import io.github.zzunsik.nextset.domain.model.ThemeMode
 import io.github.zzunsik.nextset.domain.repository.LicenseRepository
 import io.github.zzunsik.nextset.domain.repository.SettingsRepository
+import io.github.zzunsik.nextset.domain.rule.SetTimerAlert
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -26,6 +27,11 @@ class FakeSettingsRepository(initial: Settings? = Settings()) : SettingsReposito
 
     override suspend fun setNotificationPromptDeclined(declined: Boolean) =
         update { it.copy(notificationPromptDeclined = declined) }
+
+    override suspend fun setSetTimerAlertSeconds(seconds: Int) {
+        require(SetTimerAlert.isValid(seconds))
+        update { it.copy(setTimerAlertSeconds = seconds) }
+    }
 
     private fun update(change: (Settings) -> Settings) {
         settings.value = change(settings.value ?: Settings())

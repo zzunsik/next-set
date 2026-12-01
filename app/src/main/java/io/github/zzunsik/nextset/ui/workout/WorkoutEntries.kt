@@ -13,6 +13,7 @@ import io.github.zzunsik.nextset.domain.repository.RoutineRepository
 import io.github.zzunsik.nextset.domain.repository.SettingsRepository
 import io.github.zzunsik.nextset.domain.repository.WorkoutRepository
 import io.github.zzunsik.nextset.domain.rest.RestTimer
+import io.github.zzunsik.nextset.domain.rest.SetTimer
 import io.github.zzunsik.nextset.ui.navigation.ExercisePickerKey
 import io.github.zzunsik.nextset.ui.navigation.ExercisePickerMode
 import io.github.zzunsik.nextset.ui.navigation.NavResults
@@ -41,6 +42,7 @@ fun EntryProviderScope<NavKey>.workoutEntries(
     settingsRepository: SettingsRepository? = null,
     exerciseRepository: ExerciseRepository? = null,
     restTimer: RestTimer? = null,
+    setTimer: SetTimer? = null,
 ) {
     entry<WorkoutKey> { key ->
         val viewModel = viewModel {
@@ -50,6 +52,7 @@ fun EntryProviderScope<NavKey>.workoutEntries(
                 workoutId = key.workoutId,
                 settingsRepository = settingsRepository,
                 exerciseRepository = exerciseRepository,
+                setTimer = setTimer,
             )
         }
         results.ResultEffect(pickedExercisesKey(ADD_EXERCISE_RESULT)) { ids -> viewModel.onExercisesPicked(ids) }
@@ -70,12 +73,14 @@ fun EntryProviderScope<NavKey>.workoutEntries(
                 }
             },
             onSetUncompleted = { event -> restTimer?.stopForSet(event.setId) },
+            setTimerNow = { setTimer?.now() ?: 0L },
             restTimerBar = {
                 if (restTimer != null) WorkoutRestBarHost(restTimer, viewModel, key.workoutId, settingsRepository)
             },
             onExit = { destination ->
-                // 운동을 끝냈거나 버렸다. 휴식과 알림을 정리한다.
+                // 운동을 끝냈거나 버렸다. 휴식과 세트 타이머, 알림을 정리한다.
                 restTimer?.cancel()
+                setTimer?.cancel()
                 // 두 번 불려도 이 화면만 바꾼다.
                 when (destination) {
                     is WorkoutExit.Finished -> backStack.replace(key, WorkoutSummaryKey(destination.workoutId))

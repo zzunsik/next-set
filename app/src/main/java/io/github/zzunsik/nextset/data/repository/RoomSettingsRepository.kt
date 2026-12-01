@@ -8,6 +8,7 @@ import io.github.zzunsik.nextset.data.db.Tables
 import io.github.zzunsik.nextset.domain.model.Settings
 import io.github.zzunsik.nextset.domain.model.ThemeMode
 import io.github.zzunsik.nextset.domain.repository.SettingsRepository
+import io.github.zzunsik.nextset.domain.rule.SetTimerAlert
 import kotlinx.coroutines.flow.Flow
 
 internal class RoomSettingsRepository(private val database: NextSetDatabase) : SettingsRepository {
@@ -28,6 +29,11 @@ internal class RoomSettingsRepository(private val database: NextSetDatabase) : S
     override suspend fun setNotificationPromptDeclined(declined: Boolean) =
         update { it.copy(notificationPromptDeclined = declined) }
 
+    override suspend fun setSetTimerAlertSeconds(seconds: Int) {
+        require(SetTimerAlert.isValid(seconds)) { "세트 타이머 알림 $seconds 초는 고를 수 없는 값이다" }
+        update { it.copy(setTimerAlertSeconds = seconds) }
+    }
+
     private suspend fun update(change: (AppSettingsEntity) -> AppSettingsEntity) {
         database.withWriteTransaction { settingsDao.upsert(change(settingsDao.getOrDefault())) }
     }
@@ -45,4 +51,5 @@ private fun AppSettingsEntity.toModel() = Settings(
     themeMode = themeMode,
     pinnedRoutineId = pinnedRoutineId,
     notificationPromptDeclined = notificationPromptDeclined,
+    setTimerAlertSeconds = setTimerAlertSeconds,
 )

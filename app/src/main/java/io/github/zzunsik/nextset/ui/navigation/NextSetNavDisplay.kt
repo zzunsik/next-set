@@ -19,6 +19,7 @@ import io.github.zzunsik.nextset.domain.repository.RoutineRepository
 import io.github.zzunsik.nextset.domain.repository.SettingsRepository
 import io.github.zzunsik.nextset.domain.repository.WorkoutRepository
 import io.github.zzunsik.nextset.domain.rest.RestTimer
+import io.github.zzunsik.nextset.domain.rest.SetTimer
 import io.github.zzunsik.nextset.ui.exercise.exerciseEntries
 import io.github.zzunsik.nextset.ui.history.historyEntries
 import io.github.zzunsik.nextset.ui.home.HomeRoute
@@ -45,6 +46,7 @@ fun NextSetNavDisplay(
     backupRepository: BackupRepository,
     modifier: Modifier = Modifier,
     restTimer: RestTimer? = null,
+    setTimer: SetTimer? = null,
 ) {
     val backStack = rememberNavBackStack(HomeKey)
     val results = remember { NavResults() }
@@ -61,7 +63,7 @@ fun NextSetNavDisplay(
                 onOpenHistory = { backStack.navigate(HomeKey, HistoryKey) },
             )
         }
-        workoutEntries(backStack, results, workoutRepository, routineRepository, settingsRepository, exerciseRepository, restTimer)
+        workoutEntries(backStack, results, workoutRepository, routineRepository, settingsRepository, exerciseRepository, restTimer, setTimer)
         historyEntries(backStack, results, workoutRepository, routineRepository)
         routineEntries(backStack, results, routineRepository, exerciseRepository, settingsRepository)
         settingsEntries(

@@ -531,10 +531,12 @@ erDiagram
 | `builtin_seed_version` | INTEGER | 아니오 | 마지막으로 반영한 내장 종목 판 번호. 기본 0 |
 | `notification_prompt_declined` | INTEGER | 아니오 | 알림 켜기 안내를 거절했으면 1. 기본 0 |
 | `last_backup_exported_at` | INTEGER | 예 | 마지막으로 백업 파일을 내보낸 시각. 내보낸 적이 없으면 비어 있다(#29) |
+| `set_timer_alert_seconds` | INTEGER | 아니오 | 세트 타이머의 남은 시간 알림 시점(SET-04). 0은 끄기, 기본 10. 스키마 버전 2에서 더했다(#114) |
 
 - 행이 없으면 저장소 구현이 기본값을 돌려준다. 처음 쓸 때 행을 만든다.
 - 기본 휴식 시간의 초깃값은 120초(2분)다(협의). 늘리고 줄이는 폭 15초는 화면이 갖는 값이라 저장하지 않는다.
 - `notification_prompt_declined`는 휴식 바의 '알림 켜기'를 눌러 뜬 시스템 창에서 알림을 거절했는지다(협의). 1이면 버튼을 숨기고 설정 화면에서만 안내한다. 언제 1로 바꾸는지는 휴식 타이머 설계(#16)가 정한다.
+- `set_timer_alert_seconds`는 이 기기의 설정으로 두고 백업에 넣지 않는다. 백업 형식 버전을 올리지 않으려고 미뤘다(#114). 백업을 가져와도 그 기기의 값을 그대로 둔다.
 - `builtin_seed_version`, `notification_prompt_declined`, `last_backup_exported_at`은 기기 상태다. 백업에 넣지 않는다. 백업을 가져와도 `notification_prompt_declined`와 `last_backup_exported_at`은 그 기기의 값을 그대로 두고, `builtin_seed_version`은 가져온 뒤 내장 종목을 다시 반영하며 새로 쓴다.
 
 ### 삭제 전파
@@ -1042,6 +1044,8 @@ fun nextRoutine(routines: List<Routine>, lastRoutineId: Long?): Routine? {
 4. 데이터를 지우고 다시 만드는 설정(`fallbackToDestructiveMigration`)을 쓰지 않는다. 마이그레이션이 없으면 앱이 열리지 않는 편이 기록이 조용히 사라지는 것보다 낫다.
 5. 첫 릴리스 태그를 달기 전까지는 버전 1을 고쳐 쓴다. 설치한 사용자가 없기 때문이다. 첫 릴리스부터 위 규칙을 적용한다.
 6. 열을 더하는 것처럼 단순한 변경은 자동 마이그레이션(`@AutoMigration`)을 쓰고, 데이터를 옮겨야 하면 손으로 쓴다. 둘 다 같은 테스트를 거친다.
+
+버전 1은 첫 릴리스(v0.1.0)에 들어갔다. 버전 2는 `app_settings.set_timer_alert_seconds`(기본 10)를 더하는 자동 마이그레이션이다(#114). `MigrationTest`가 1에서 2로 가는 테스트를 갖는다.
 
 1차 검토 뒤에 더한 열 셋(`exercise.sub_part`, `workout_exercise.record_type`, `app_settings.notification_prompt_declined`)은 5번에 따라 버전 1에 넣는다. 마이그레이션은 쓰지 않는다. 릴리스 뒤에 `record_type` 같은 사본 열을 더하게 되면 손으로 쓴 마이그레이션에서 원본 열의 값으로 채운다.
 

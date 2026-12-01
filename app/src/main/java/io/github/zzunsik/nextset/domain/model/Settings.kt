@@ -1,5 +1,7 @@
 package io.github.zzunsik.nextset.domain.model
 
+import io.github.zzunsik.nextset.domain.rule.SetTimerAlert
+
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 data class Settings(
@@ -8,6 +10,8 @@ data class Settings(
     /** 직접 고른 맨 위 루틴(HOME-03). */
     val pinnedRoutineId: Long? = null,
     val notificationPromptDeclined: Boolean = false,
+    /** 세트 타이머의 남은 시간 알림 시점(초, SET-04). 0은 끄기다. */
+    val setTimerAlertSeconds: Int = SetTimerAlert.DEFAULT_SECONDS,
 ) {
     companion object {
         const val DEFAULT_REST_SECONDS = 120

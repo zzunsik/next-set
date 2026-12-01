@@ -101,6 +101,9 @@ sealed interface WorkoutDialog {
     data class RestTime(val exerciseId: String, val name: String, val restSeconds: Int?) : WorkoutDialog
 }
 
+/** 세고 있는 세트 타이머. [endsAt]은 [SetTimer.now]와 같은 시계의 끝나는 시각이다. */
+data class SetTimerUi(val setId: Long, val endsAt: Long, val totalMillis: Long)
+
 data class WorkoutUiState(
     val loading: Boolean = true,
     /** 시작할 때의 루틴 이름. 빈 운동이면 null이다. */
@@ -116,6 +119,8 @@ data class WorkoutUiState(
     /** 사용자가 펼친 세트. 기본 상태에서는 다음 세트를 따른다. 화면 안에서만 유지한다(LOG-17). */
     val expandedSetId: Long? = null,
     val followNextSet: Boolean = true,
+    /** 이 운동에서 세고 있는 세트 타이머(LOG-18). 없으면 null이다. */
+    val setTimer: SetTimerUi? = null,
 ) {
     /** 모든 세트를 끝냈다. 다음 세트 자리에 운동 끝내기를 내세운다. */
     val allDone: Boolean get() = exercises.isNotEmpty() && nextSet == null && exercises.any { it.sets.isNotEmpty() }

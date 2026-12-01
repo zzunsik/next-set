@@ -12,12 +12,16 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import io.github.zzunsik.nextset.domain.rest.RestCue
 import io.github.zzunsik.nextset.domain.rest.RingerMode
+import io.github.zzunsik.nextset.domain.rest.SetTimerCue
 import io.github.zzunsik.nextset.domain.rest.SignalOutput
 import io.github.zzunsik.nextset.domain.rest.signalOutputFor
 
 /** 소리를 내는 곳. 테스트는 낸 소리를 적어 두는 가짜를 넘긴다. */
 fun interface TonePlayer {
     fun play(cue: RestCue)
+
+    /** 세트 타이머의 신호(LOG-19). */
+    fun playSetTimer(cue: SetTimerCue) {}
 
     /** 휴식이 끝나 더 낼 소리가 없다. */
     fun release() {}
@@ -56,6 +60,15 @@ class RestSignaler(
         }
     }
 
+    /** 세트 타이머의 신호(LOG-19). 소리·진동·무음·방해 금지 판정은 휴식 신호(REST-05)와 같다. */
+    fun signal(cue: SetTimerCue) {
+        when (output()) {
+            SignalOutput.SOUND -> tones.playSetTimer(cue)
+            SignalOutput.VIBRATION -> vibrate(vibrationOf(cue))
+            SignalOutput.NONE -> Unit
+        }
+    }
+
     /** `INTERRUPTION_FILTER_UNKNOWN`(읽지 못함)과 `ALL`은 꺼진 것으로 본다. */
     private fun doNotDisturb(): Boolean = when (notificationManager?.currentInterruptionFilter) {
         NotificationManager.INTERRUPTION_FILTER_PRIORITY,
@@ -71,9 +84,10 @@ class RestSignaler(
         else -> RingerMode.NORMAL
     }
 
-    private fun vibrate(cue: RestCue) {
+    private fun vibrate(cue: RestCue) = vibrate(vibrationOf(cue))
+
+    private fun vibrate(effect: VibrationEffect) {
         val vibrator = vibrator?.takeIf { it.hasVibrator() } ?: return
-        val effect = vibrationOf(cue)
         // 백그라운드 앱의 진동은 용도를 알림으로 밝혀야 울린다(docs/rest-timer.md "진동").
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_NOTIFICATION))
@@ -95,6 +109,15 @@ class RestSignaler(
             RestCue.COUNTDOWN -> VibrationEffect.createOneShot(80, VibrationEffect.DEFAULT_AMPLITUDE)
             RestCue.END -> VibrationEffect.createWaveform(END_VIBRATION, -1)
         }
+
+        /** 세트 타이머의 진동. 남은 시간 알림은 짧게 두 번이라 휴식의 신호와 구분된다. 끝은 휴식의 끝과 같다. */
+        fun vibrationOf(cue: SetTimerCue): VibrationEffect = when (cue) {
+            SetTimerCue.ALERT -> VibrationEffect.createWaveform(SET_TIMER_ALERT_VIBRATION, -1)
+            SetTimerCue.END -> VibrationEffect.createWaveform(END_VIBRATION, -1)
+        }
+
+        /** 세트 타이머 알림의 진동: 쉼 0ms, 120ms 울림, 100ms 쉼, 120ms 울림. */
+        val SET_TIMER_ALERT_VIBRATION = longArrayOf(0, 120, 100, 120)
 
         /** 끝의 진동: 쉼 0ms, 400ms 울림, 150ms 쉼, 400ms 울림. */
         val END_VIBRATION = longArrayOf(0, 400, 150, 400)
@@ -118,6 +141,19 @@ class ToneGeneratorPlayer : TonePlayer {
             RestCue.WARNING -> tone.startTone(ToneGenerator.TONE_PROP_BEEP, 200)
             RestCue.COUNTDOWN -> tone.startTone(ToneGenerator.TONE_PROP_BEEP, 100)
             RestCue.END -> tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 600)
+        }
+    }
+
+    /** 남은 시간 알림은 높이가 다른 짧은 소리 두 번(TONE_PROP_ACK)이라 휴식의 신호와 구분된다. 끝은 휴식의 끝과 같다. */
+    override fun playSetTimer(cue: SetTimerCue) {
+        val tone = generator ?: try {
+            ToneGenerator(AudioManager.STREAM_NOTIFICATION, VOLUME).also { generator = it }
+        } catch (_: RuntimeException) {
+            return
+        }
+        when (cue) {
+            SetTimerCue.ALERT -> tone.startTone(ToneGenerator.TONE_PROP_ACK, 300)
+            SetTimerCue.END -> tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 600)
         }
     }
 

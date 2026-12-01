@@ -45,6 +45,8 @@ fun WorkoutRoute(
     restTimerBar: @Composable () -> Unit = {},
     restActive: Boolean = false,
     clock: () -> Instant = Instant::now,
+    /** 세트 타이머의 시계([io.github.zzunsik.nextset.domain.rest.SetTimer.now]). */
+    setTimerNow: () -> Long = { 0L },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -145,6 +147,9 @@ fun WorkoutRoute(
             onRemoveExercise = viewModel::onRemoveExerciseRequest,
             onRestTime = viewModel::onRestTimeRequest,
             onRestTimeChange = viewModel::onRestTimeChange,
+            onSetTimerStart = viewModel::onSetTimerStart,
+            onSetTimerStop = viewModel::onSetTimerStop,
+            setTimerNow = setTimerNow,
         ),
     )
 }
