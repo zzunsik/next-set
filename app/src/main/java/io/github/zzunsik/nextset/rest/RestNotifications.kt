@@ -14,6 +14,7 @@ import io.github.zzunsik.nextset.MainActivity
 import io.github.zzunsik.nextset.R
 import io.github.zzunsik.nextset.domain.rest.RestTimerRules
 import io.github.zzunsik.nextset.domain.rest.RestTimerState
+import io.github.zzunsik.nextset.domain.rest.SetTimerState
 
 /**
  * 휴식 알림(REST-07, REST-08). 휴식 중 알림 하나와 휴식 끝 알림 하나다(docs/rest-timer.md "Live Updates").
@@ -76,6 +77,29 @@ class RestNotifications(private val context: Context) {
                 .addAction(0, context.getString(R.string.rest_skip), action(RestTimerActionReceiver.ACTION_SKIP))
         }
         return builder.build()
+    }
+
+    /**
+     * 세트 타이머가 도는 동안의 알림(LOG-18). 휴식 중 알림과 같은 자리(같은 ID와 채널)를 쓰고 남은 시간만 보인다.
+     * 휴식이 시작되면 서비스가 휴식 중 알림으로 바꾼다.
+     */
+    fun ongoingSetTimer(state: SetTimerState, nowElapsed: Long, nowWall: Long): Notification {
+        ensureChannels()
+        return NotificationCompat.Builder(context, CHANNEL_ONGOING)
+            .setSmallIcon(R.drawable.ic_rest_timer)
+            .setContentTitle(context.getString(R.string.set_timer_notification_title))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setContentIntent(openAppIntent())
+            .setWhen(nowWall + state.remainingMillis(nowElapsed))
+            .setShowWhen(true)
+            .setUsesChronometer(true)
+            .setChronometerCountDown(true)
+            .build()
     }
 
     /** 휴식 중 알림을 고친다. 서비스가 이미 같은 ID로 띄워 둔 알림이다. */

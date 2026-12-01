@@ -21,12 +21,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import io.github.zzunsik.nextset.ui.component.GroupedCard
 import io.github.zzunsik.nextset.R
 import io.github.zzunsik.nextset.domain.model.ThemeMode
+import io.github.zzunsik.nextset.domain.rule.SetTimerAlert
 import io.github.zzunsik.nextset.domain.rule.defaultRestChoices
 import io.github.zzunsik.nextset.ui.theme.NextSetTheme
 import io.github.zzunsik.nextset.ui.theme.ThemeMode as UiThemeMode
 
 /** 설정 화면에서 열리는 대화상자. */
-enum class SettingsDialog { DefaultRest, Theme }
+enum class SettingsDialog { DefaultRest, Theme, SetTimerAlert }
 
 /**
  * 설정 화면(docs/DESIGN.md "설정").
@@ -49,6 +50,7 @@ fun SettingsScreen(
     initialDialog: SettingsDialog? = null,
     notificationsOff: Boolean = false,
     onEnableNotifications: () -> Unit = {},
+    onSetTimerAlertChange: (Int) -> Unit = {},
 ) {
     var dialog by rememberSaveable { mutableStateOf(initialDialog) }
     val notReady = stringResource(R.string.settings_not_ready)
@@ -73,6 +75,12 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_theme_mode),
                     caption = state?.let { themeModeLabel(it.themeMode) },
                     onClick = { dialog = SettingsDialog.Theme },
+                )
+                RowDivider()
+                SettingsRow(
+                    title = stringResource(R.string.settings_set_timer_alert),
+                    caption = state?.let { setTimerAlertLabel(it.setTimerAlertSeconds) },
+                    onClick = { dialog = SettingsDialog.SetTimerAlert },
                 )
                 RowDivider()
                 if (notificationsOff) {
@@ -126,6 +134,15 @@ fun SettingsScreen(
             onSelect = onThemeModeChange,
             onDismiss = { dialog = null },
         )
+        SettingsDialog.SetTimerAlert -> OptionDialog(
+            title = stringResource(R.string.settings_set_timer_alert),
+            note = stringResource(R.string.settings_set_timer_alert_note),
+            options = SetTimerAlert.choices,
+            selected = state?.setTimerAlertSeconds,
+            label = { setTimerAlertLabel(it) },
+            onSelect = onSetTimerAlertChange,
+            onDismiss = { dialog = null },
+        )
         null -> Unit
     }
 }
@@ -141,6 +158,11 @@ internal fun restDurationText(seconds: Int): String {
         else -> stringResource(R.string.rest_minutes_seconds, minutes, rest)
     }
 }
+
+/** 세트 타이머 알림 시점을 "끄기", "10초 전"으로 적는다. */
+@Composable
+internal fun setTimerAlertLabel(seconds: Int): String =
+    if (seconds == SetTimerAlert.OFF) stringResource(R.string.set_timer_alert_off) else stringResource(R.string.set_timer_alert_seconds, seconds)
 
 @Composable
 internal fun themeModeLabel(mode: ThemeMode): String = stringResource(

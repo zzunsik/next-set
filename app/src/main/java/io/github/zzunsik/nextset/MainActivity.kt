@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
                     routineRepository = container.routineRepository,
                     backupRepository = container.backupRepository,
                     restTimer = container.restTimer,
+                    setTimer = container.setTimer,
                 )
             }
         }

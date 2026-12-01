@@ -480,7 +480,7 @@ minSdk 26부터 targetSdk 37까지, 이 기능에 닿는 변화만 적었다.
         android:foregroundServiceType="specialUse">
         <property
             android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-            android:value="Workout rest timer that plays countdown cues while the app is in the background" />
+            android:value="Workout rest timer and timed-set timer that play countdown cues while the app is in the background" />
     </service>
     <receiver
         android:name=".rest.RestTimerActionReceiver"
@@ -661,6 +661,18 @@ Robolectric에서 알게 된 것
 - `Settings > Lock screen and AOD > Now bar > View more`(잠금 화면 설정의 Now bar)의 앱 목록에 이 앱이 있는지, 있으면 켰을 때 상태 표시줄이나 Now bar에 남은 시간이 보이는지.
 - `설정 > 애플리케이션 > (이 앱) > 알림`에 실시간 알림이나 승격 관련 스위치가 있는지.
 - 개발자 옵션에 "모든 앱의 실시간 알림"과 비슷한 항목이 있는지, 켰을 때 칩이 보이는지(개발자 옵션은 일반 사용자 안내에 쓰지 않는다. 원인을 가르는 데만 쓴다).
+
+## 세트 타이머(#114)
+
+시간 종목의 세트 타이머(LOG-18, LOG-19)는 휴식 타이머의 장치를 함께 쓴다. 새 권한은 없다.
+
+- 같은 포그라운드 서비스(`RestTimerService`, `specialUse`)가 휴식 중이거나 세트 타이머가 도는 동안 떠 있다. 둘 다 없으면 스스로 멈춘다. 매니페스트의 `PROPERTY_SPECIAL_USE_FGS_SUBTYPE` 설명에 세트 타이머를 더했다.
+- 서비스는 시작 버튼을 누를 때(앱이 보일 때) 띄운다. 휴식이 없으면 같은 알림 자리(ID와 채널)에 "세트 타이머"와 남은 시간 카운트다운만 보인다. 버튼은 없다. 세트 타이머가 0이 되어 휴식이 시작되면 휴식 중 알림으로 바뀐다.
+- wake lock의 제한 시간은 휴식의 10분과 세트 시간 가운데 긴 쪽에 1분을 더한다. 세트 시간은 숫자판의 최대(59:59)를 넘지 않는다.
+- 신호 시각은 휴식과 같은 방식으로 끝나는 시각에서 매번 다시 계산한다(`SetTimerEngine`). 남은 시간 알림 하나와 끝 신호 하나다.
+- 소리·진동·무음·방해 금지 판정은 REST-05와 같다. 남은 시간 알림은 높이가 다른 짧은 소리 두 번(`ToneGenerator.TONE_PROP_ACK`)과 짧은 진동 두 번(120ms, 쉼 100ms, 120ms)이라 휴식의 신호와 다르다. 끝 신호는 휴식의 끝과 같다. 소리 장치는 휴식과 따로 쥐고 타이머가 없어지면 놓는다.
+- 0이 되면 끝 신호를 내고 저장소에서 그 세트를 완료한 뒤 휴식을 시작한다(`SetTimerCompletion`). 화면이 없어도 같은 길로 완료한다. 휴식 규칙은 화면에서 완료할 때와 같다.
+- 상태는 저장하지 않는다. 세는 도중 프로세스가 죽으면 타이머는 없어지고 세트는 미완료로 남는다. 앱을 다시 열어도 되살리지 않는다(#114 결정).
 
 ## 확인하지 못한 것
 

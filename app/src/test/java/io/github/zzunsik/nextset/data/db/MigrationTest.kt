@@ -77,6 +77,25 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun migratesFrom1To2WithTheDefaultSetTimerAlert() = runTest {
+        helper.createDatabase(1).apply {
+            SAMPLE_ROWS.forEach(::execSQL)
+            close()
+        }
+        // 2: app_settings.set_timer_alert_seconds를 더한다(#114). 기존 행은 처음 값 10초를 받는다.
+        val migrated = helper.runMigrationsAndValidate(2, NextSetDatabase.MIGRATIONS.toList())
+        try {
+            val row = migrated.prepare("SELECT default_rest_seconds, set_timer_alert_seconds FROM app_settings WHERE id = 1").use { statement ->
+                assertTrue(statement.step())
+                statement.getLong(0) to statement.getLong(1)
+            }
+            assertEquals(120L to 10L, row)
+        } finally {
+            migrated.close()
+        }
+    }
+
     private suspend fun wrInDao(database: NextSetDatabase): Int? =
         database.workoutDao().bestWeightReps("sample", WorkoutDao.NO_SET)?.weightG
 

@@ -1,6 +1,7 @@
 package io.github.zzunsik.nextset.data.db
 
 import android.content.Context
+import androidx.room3.AutoMigration
 import androidx.room3.Database
 import androidx.room3.Room
 import androidx.room3.RoomDatabase
@@ -18,7 +19,7 @@ import kotlinx.coroutines.flow.map
  * 드라이버는 기기와 JVM 테스트가 같은 SQLite를 쓰도록 [BundledSQLiteDriver]로 고정한다
  * (docs/architecture.md "데이터베이스").
  *
- * 첫 릴리스 전이라 버전 1을 고쳐 쓴다. 첫 릴리스부터는 엔티티를 바꾸면 버전을 올리고
+ * 버전 1은 첫 릴리스(v0.1.0)에 들어갔다. 엔티티를 바꾸면 버전을 올리고
  * [MIGRATIONS]나 `autoMigrations`에 더하고 마이그레이션 테스트를 넣는다(docs/architecture.md "스키마 버전 관리").
  */
 @Database(
@@ -33,6 +34,10 @@ import kotlinx.coroutines.flow.map
     ],
     version = NextSetDatabase.VERSION,
     exportSchema = true,
+    autoMigrations = [
+        // 2: app_settings.set_timer_alert_seconds(#114).
+        AutoMigration(from = 1, to = 2),
+    ],
 )
 abstract class NextSetDatabase : RoomDatabase() {
     internal abstract fun exerciseDao(): ExerciseDao
@@ -58,9 +63,9 @@ abstract class NextSetDatabase : RoomDatabase() {
         const val FILE_NAME = "next-set.db"
 
         /** 스키마 버전. 바꾸면 `app/schemas/`에 새 JSON이 생긴다. */
-        const val VERSION = 1
+        const val VERSION = 2
 
-        /** 손으로 쓴 마이그레이션. 버전 1뿐이라 아직 없다. */
+        /** 손으로 쓴 마이그레이션. 1에서 2는 열 하나를 더해 자동 마이그레이션으로 한다. */
         val MIGRATIONS: Array<Migration> = emptyArray()
 
         fun build(context: Context): NextSetDatabase = build(context, context.getDatabasePath(FILE_NAME).absolutePath)

@@ -1,5 +1,6 @@
 package io.github.zzunsik.nextset.rest
 
+import android.app.Notification
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -13,6 +14,8 @@ import android.util.Log
 import androidx.core.app.ServiceCompat
 import io.github.zzunsik.nextset.NextSetApplication
 import io.github.zzunsik.nextset.domain.rest.RestTimerRules
+import io.github.zzunsik.nextset.domain.rest.RestTimerState
+import io.github.zzunsik.nextset.domain.rest.SetTimerState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -22,10 +25,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
- * 휴식 동안만 도는 포그라운드 서비스(종류 `specialUse`, docs/rest-timer.md "구현 방식").
+ * 휴식과 세트 타이머가 도는 동안만 떠 있는 포그라운드 서비스(종류 `specialUse`, docs/rest-timer.md "구현 방식", "세트 타이머").
  *
- * 앱이 화면에 없어도 프로세스가 살아 있게 하고(REST-06), 화면이 꺼져도 CPU가 돌도록 부분 wake lock을 잡고,
- * 휴식 중 알림을 띄운다(REST-07). 신호는 [RestTimerController]가 낸다. 휴식이 끝나거나 없어지면 스스로 멈춘다.
+ * 앱이 화면에 없어도 프로세스가 살아 있게 하고(REST-06, LOG-18), 화면이 꺼져도 CPU가 돌도록 부분 wake lock을 잡고,
+ * 휴식 중 알림을 띄운다(REST-07). 휴식이 없고 세트 타이머만 돌면 세트 타이머의 남은 시간을 같은 자리에 띄운다.
+ * 신호는 [RestTimerController]와 [SetTimerController]가 낸다. 둘 다 끝나거나 없어지면 스스로 멈춘다.
  * 시스템이 다시 만들지 않는다(START_NOT_STICKY). 다시 만든 서비스가 소리를 낼 권한을 받는지 문서로 확인하지 못했기 때문이다.
  *
  * 멈추기로 한 뒤에는 휴식 중 알림을 다시 올리지 않는다. 상태를 보던 작업을 먼저 끊고, 포그라운드를 내린 뒤 알림을 직접 지운다(#69).
@@ -42,6 +46,7 @@ class RestTimerService : Service() {
     private var stopped = false
 
     private val controller get() = (application as NextSetApplication).container.restTimer
+    private val setTimer get() = (application as NextSetApplication).container.setTimer
     private val notifications by lazy { RestNotifications(this) }
 
     override fun onCreate() {
@@ -56,37 +61,45 @@ class RestTimerService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
         stopped = false
-        val state = controller.state.value
-        // startForegroundService() 뒤 5초 안에 불러야 한다. 휴식이 이미 끝났어도 부른 뒤 멈춘다.
+        // startForegroundService() 뒤 5초 안에 불러야 한다. 휴식과 세트 타이머가 이미 끝났어도 부른 뒤 멈춘다.
         ServiceCompat.startForeground(
             this,
             RestNotifications.ONGOING_ID,
-            notifications.ongoing(state, SystemClock.elapsedRealtime(), System.currentTimeMillis()),
+            ongoing(controller.state.value, setTimer.state.value),
             restServiceType(Build.VERSION.SDK_INT),
         )
         if (job == null) {
             job = scope.launch {
                 var first = true
-                combine(controller.state, controller.notificationRefreshes) { current, _ -> current }.collect { current ->
+                combine(controller.state, setTimer.state, controller.notificationRefreshes) { rest, set, _ -> rest to set }.collect { (current, set) ->
                     if (stopped) return@collect
-                    if (current == null || current.finished) {
+                    val resting = current != null && !current.finished
+                    // 세트 타이머가 0이 되어 세트를 완료하는 동안(finished)에도 떠 있는다. 이어서 휴식이 시작된다.
+                    if (!resting && set == null) {
                         stop()
                         return@collect
                     }
-                    // 놓지 못하는 경우에 대비해 제한 시간을 둔다. 남은 시간은 10분을 넘지 않는다.
+                    // 놓지 못하는 경우에 대비해 제한 시간을 둔다. 휴식의 남은 시간은 10분, 세트 타이머는 세트 시간을 넘지 않는다.
                     if (!wakeLock.isHeld) Log.d(TAG, "wake lock 잡음")
-                    wakeLock.acquire(RestTimerRules.MAX_REMAINING_MILLIS + WAKE_LOCK_MARGIN_MILLIS)
+                    wakeLock.acquire(maxOf(RestTimerRules.MAX_REMAINING_MILLIS, set?.totalMillis ?: 0) + WAKE_LOCK_MARGIN_MILLIS)
                     // 처음 값은 방금 startForeground()로 올린 알림과 같다. 같은 알림을 곧바로 한 번 더 보내지 않는다.
-                    if (!first && !controller.ongoingDismissed) {
-                        notifications.updateOngoing(
-                            notifications.ongoing(current, SystemClock.elapsedRealtime(), System.currentTimeMillis()),
-                        )
-                    }
+                    if (!first && !controller.ongoingDismissed) notifications.updateOngoing(ongoing(current, set))
                     first = false
                 }
             }
         }
         return START_NOT_STICKY
+    }
+
+    /** 휴식 중이면 휴식 중 알림, 아니면 세트 타이머 알림이다. */
+    private fun ongoing(rest: RestTimerState?, set: SetTimerState?): Notification {
+        val elapsed = SystemClock.elapsedRealtime()
+        val wall = System.currentTimeMillis()
+        return if ((rest == null || rest.finished) && set != null && !set.finished) {
+            notifications.ongoingSetTimer(set, elapsed, wall)
+        } else {
+            notifications.ongoing(rest, elapsed, wall)
+        }
     }
 
     private fun stop() {
@@ -112,7 +125,9 @@ class RestTimerService : Service() {
         val app = application as NextSetApplication
         Handler(Looper.getMainLooper()).postDelayed({
             val rest = app.container.restTimer.state.value
-            if (!running && (rest == null || rest.finished)) RestNotifications(app).clearLeftoverOngoing()
+            if (!running && (rest == null || rest.finished) && app.container.setTimer.state.value == null) {
+                RestNotifications(app).clearLeftoverOngoing()
+            }
         }, LEFTOVER_CHECK_DELAY_MILLIS)
         Log.d(TAG, "서비스 끝")
         super.onDestroy()

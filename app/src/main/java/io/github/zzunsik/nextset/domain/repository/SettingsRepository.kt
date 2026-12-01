@@ -17,4 +17,7 @@ interface SettingsRepository {
     suspend fun setPinnedRoutine(routineId: Long?)
 
     suspend fun setNotificationPromptDeclined(declined: Boolean)
+
+    /** SET-04. 고를 수 있는 값(끄기, 5초, 10초, 15초, 30초)이 아니면 [IllegalArgumentException]. */
+    suspend fun setSetTimerAlertSeconds(seconds: Int)
 }

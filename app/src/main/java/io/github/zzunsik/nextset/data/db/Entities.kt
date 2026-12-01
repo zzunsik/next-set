@@ -170,6 +170,8 @@ internal data class AppSettingsEntity(
     val notificationPromptDeclined: Boolean = false,
     /** 마지막으로 백업 파일을 내보낸 시각(UTC 밀리초). 이 기기의 상태라 백업에 넣지 않는다. */
     @ColumnInfo(name = "last_backup_exported_at") val lastBackupExportedAt: Long? = null,
+    /** 세트 타이머의 남은 시간 알림 시점(초). 0은 끄기다. 이 기기의 설정이라 백업에 넣지 않는다(#114). */
+    @ColumnInfo(name = "set_timer_alert_seconds", defaultValue = "10") val setTimerAlertSeconds: Int = 10,
 ) {
     companion object {
         const val SINGLE_ROW_ID = 1

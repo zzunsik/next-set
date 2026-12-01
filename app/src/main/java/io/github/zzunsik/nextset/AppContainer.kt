@@ -20,6 +20,10 @@ import io.github.zzunsik.nextset.domain.repository.WorkoutRepository
 import io.github.zzunsik.nextset.domain.rest.RestTimerEngine
 import io.github.zzunsik.nextset.rest.AndroidRestTimerEffects
 import io.github.zzunsik.nextset.rest.RestTimerController
+import io.github.zzunsik.nextset.domain.rest.SetTimerEngine
+import io.github.zzunsik.nextset.rest.AndroidSetTimerEffects
+import io.github.zzunsik.nextset.rest.SetTimerCompletion
+import io.github.zzunsik.nextset.rest.SetTimerController
 import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -74,6 +78,19 @@ class AppContainer(context: Context) {
             engine = RestTimerEngine(SystemClock::elapsedRealtime),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
             effects = AndroidRestTimerEffects(appContext),
+        )
+    }
+
+    /**
+     * 시간 종목의 세트 타이머(LOG-18, LOG-19). 앱에 하나다. 상태를 저장하지 않으므로 프로세스가 끝나면 타이머도 없어진다.
+     * 0이 되면 세트를 완료하고 휴식 타이머를 시작한다.
+     */
+    val setTimer: SetTimerController by lazy {
+        SetTimerController(
+            engine = SetTimerEngine(SystemClock::elapsedRealtime),
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            effects = AndroidSetTimerEffects(appContext),
+            complete = SetTimerCompletion(workoutRepository, settingsRepository, restTimer)::invoke,
         )
     }
 

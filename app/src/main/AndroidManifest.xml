@@ -34,7 +34,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Workout rest timer that plays countdown cues while the app is in the background" />
+                android:value="Workout rest timer and timed-set timer that play countdown cues while the app is in the background" />
         </service>
         <receiver
             android:name=".rest.RestTimerActionReceiver"

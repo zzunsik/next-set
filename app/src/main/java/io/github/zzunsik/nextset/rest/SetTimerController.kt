@@ -1,0 +1,74 @@
+package io.github.zzunsik.nextset.rest
+
+import io.github.zzunsik.nextset.domain.rest.SetTimer
+import io.github.zzunsik.nextset.domain.rest.SetTimerCue
+import io.github.zzunsik.nextset.domain.rest.SetTimerEngine
+import io.github.zzunsik.nextset.domain.rest.SetTimerFinished
+import io.github.zzunsik.nextset.domain.rest.SetTimerState
+import io.github.zzunsik.nextset.domain.rule.setTimerAlertSeconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.launch
+
+/** 세트 타이머가 바깥에 시키는 일. 앱에서는 서비스와 소리 장치이고 테스트는 기록만 한다. */
+interface SetTimerEffects {
+    /** 타이머가 시작됐다. 휴식 타이머의 포그라운드 서비스를 띄운다. 띄우지 못해도 앱 안의 타이머는 돈다. */
+    fun startService()
+
+    fun signal(cue: SetTimerCue)
+
+    /** 타이머가 없어졌다(끝, 멈춤, 취소). 소리 장치를 놓는다. */
+    fun released()
+}
+
+/**
+ * 앱에 하나 있는 세트 타이머(LOG-18, LOG-19). 상태와 신호 시각은 [SetTimerEngine]이 갖고, 여기서는 바깥 일을 잇는다.
+ *
+ * 신호는 [scope]에서 낸다. 앱이 화면에 없을 때는 휴식 타이머의 포그라운드 서비스가 프로세스를 살려 둔다.
+ * 0이 되면 [complete]가 세트를 완료하고 휴식을 시작한다. 화면이 없어도 같은 길로 완료한다.
+ */
+class SetTimerController(
+    private val engine: SetTimerEngine,
+    private val scope: CoroutineScope,
+    private val effects: SetTimerEffects,
+    private val complete: suspend (SetTimerState) -> SetTimerFinished?,
+) : SetTimer {
+    override val state: StateFlow<SetTimerState?> = engine.state
+
+    private val finishedEvents = MutableSharedFlow<SetTimerFinished>(extraBufferCapacity = 8)
+
+    override val finished: SharedFlow<SetTimerFinished> = finishedEvents.asSharedFlow()
+
+    init {
+        scope.launch {
+            var previous: SetTimerState? = null
+            engine.state.collect { current ->
+                if (previous != null && current == null) effects.released()
+                previous = current
+            }
+        }
+        scope.launch {
+            engine.runCues(
+                signal = { effects.signal(it) },
+                onFinished = { done -> complete(done)?.let { finishedEvents.emit(it) } },
+            )
+        }
+    }
+
+    override fun now(): Long = engine.now()
+
+    /** 세트 시간이 알림 시점보다 짧거나 같으면 남은 시간 알림 없이 센다(LOG-19). */
+    override fun start(workoutId: Long, setId: Long, seconds: Int, alertSeconds: Int) {
+        engine.start(workoutId, setId, seconds, setTimerAlertSeconds(seconds, alertSeconds))
+        effects.startService()
+    }
+
+    override fun stop(): SetTimerState? = engine.stop()
+
+    override fun stopForSet(setId: Long) = engine.stopForSet(setId)
+
+    override fun cancel() = engine.cancel()
+}

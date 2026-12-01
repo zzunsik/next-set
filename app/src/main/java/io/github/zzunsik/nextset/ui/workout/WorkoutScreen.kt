@@ -63,6 +63,10 @@ data class WorkoutActions(
     val onRemoveExercise: (workoutExerciseId: Long) -> Unit = {},
     val onRestTime: (workoutExerciseId: Long) -> Unit = {},
     val onRestTimeChange: (exerciseId: String, seconds: Int?) -> Unit = { _, _ -> },
+    val onSetTimerStart: (setId: Long) -> Unit = {},
+    val onSetTimerStop: () -> Unit = {},
+    /** 세트 타이머의 남은 시간을 셀 때 쓰는 시계. [SetTimerUi.endsAt]과 같은 시계다. */
+    val setTimerNow: () -> Long = { 0L },
 )
 
 
