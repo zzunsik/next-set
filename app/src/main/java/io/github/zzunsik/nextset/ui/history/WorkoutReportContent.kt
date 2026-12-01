@@ -1,5 +1,6 @@
 package io.github.zzunsik.nextset.ui.history
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +38,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import io.github.zzunsik.nextset.R
 import io.github.zzunsik.nextset.domain.model.RecordType
 import io.github.zzunsik.nextset.ui.component.NumberEntry
@@ -58,6 +60,8 @@ data class ReportEditActions(
     val onDeleteLastSet: (workoutExerciseId: Long) -> Unit = {},
     val onExerciseNote: (workoutExerciseId: Long) -> Unit = {},
     val onRemoveExercise: (workoutExerciseId: Long) -> Unit = {},
+    /** 읽기 전용에서 종목 이름을 누르면 종목별 기록을 연다(HIST-12). 없으면 이름이 누르는 요소가 아니다. */
+    val onOpenExercise: ((exerciseId: String) -> Unit)? = null,
 )
 
 /**
@@ -115,12 +119,30 @@ private fun ReportExerciseHeader(block: ReportExerciseUi, editing: Boolean, acti
                 .padding(start = spacing.lg, end = spacing.xs, top = spacing.sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = block.name,
-                style = NextSetTheme.typography.heading,
-                color = colors.text,
-                modifier = Modifier.weight(1f).semantics { heading() },
-            )
+            val open = actions.onOpenExercise?.takeUnless { editing }
+            if (open != null) {
+                // 이름 끝에 화살표를 붙여 누를 수 있음을 알린다(docs/DESIGN.md `ExerciseHeader`의 읽기 전용).
+                val openLabel = stringResource(R.string.exercise_history_open)
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = NextSetTheme.sizes.minTouchTarget)
+                        .clickable(onClickLabel = openLabel) { open(block.exerciseId) }
+                        .semantics { heading() },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                ) {
+                    Text(text = block.name, style = NextSetTheme.typography.heading, color = colors.text, modifier = Modifier.weight(1f, fill = false))
+                    Icon(painterResource(R.drawable.ic_arrow_forward), contentDescription = null, tint = colors.text3, modifier = Modifier.size(16.dp))
+                }
+            } else {
+                Text(
+                    text = block.name,
+                    style = NextSetTheme.typography.heading,
+                    color = colors.text,
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                )
+            }
             // 읽기 전용에는 더보기 버튼이 없다(docs/DESIGN.md `ExerciseHeader`).
             if (editing) {
                 Box {

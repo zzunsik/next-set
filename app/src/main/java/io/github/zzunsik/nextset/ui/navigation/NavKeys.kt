@@ -45,6 +45,10 @@ data class ExerciseFormKey(
 @Serializable
 data object HistoryKey : NavKey
 
+/** 종목별 기록(docs/DESIGN.md "종목별 기록", HIST-10~HIST-13). */
+@Serializable
+data class ExerciseHistoryKey(val exerciseId: String) : NavKey
+
 /** 설정(docs/DESIGN.md "설정"). 하단 내비게이션의 "설정" 탭이다. */
 @Serializable
 data object SettingsKey : NavKey

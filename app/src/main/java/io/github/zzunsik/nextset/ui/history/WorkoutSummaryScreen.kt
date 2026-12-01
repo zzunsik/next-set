@@ -49,6 +49,7 @@ fun WorkoutSummaryScreen(
     onNoteChange: (String) -> Unit,
     onConfirm: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenExercise: ((exerciseId: String) -> Unit)? = null,
     zone: ZoneId = ZoneId.systemDefault(),
     today: LocalDate = LocalDate.now(zone),
 ) {
@@ -68,7 +69,7 @@ fun WorkoutSummaryScreen(
                 item(key = "conclusion") { SummaryConclusion(report, zone, today) }
                 reportRecordPanel(report)
                 reportVolumes(report)
-                reportExercises(report, editing = false, numberPad = null, actions = ReportEditActions())
+                reportExercises(report, editing = false, numberPad = null, actions = ReportEditActions(onOpenExercise = onOpenExercise))
                 noteRow(noteText, onNoteChange)
                 bottomSpace()
             }

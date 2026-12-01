@@ -1,5 +1,9 @@
 package io.github.zzunsik.nextset.ui.history
 
+import io.github.zzunsik.nextset.domain.repository.ExerciseRepository
+import io.github.zzunsik.nextset.ui.navigation.ExerciseFormKey
+import io.github.zzunsik.nextset.ui.navigation.ExerciseHistoryKey
+
 import io.github.zzunsik.nextset.ui.navigation.navigate
 import io.github.zzunsik.nextset.ui.navigation.close
 import androidx.activity.compose.BackHandler
@@ -48,6 +52,7 @@ fun EntryProviderScope<NavKey>.historyEntries(
     results: NavResults,
     workoutRepository: WorkoutRepository,
     routineRepository: RoutineRepository,
+    exerciseRepository: ExerciseRepository,
     zone: ZoneId = ZoneId.systemDefault(),
 ) {
     /** [key] 화면이 맨 위에 있을 때만 닫는다. 두 번 불려도 한 화면만 닫힌다. */
@@ -63,6 +68,21 @@ fun EntryProviderScope<NavKey>.historyEntries(
             noteText = viewModel.noteText,
             onNoteChange = viewModel::onNoteChange,
             onConfirm = { close(key) },
+            onOpenExercise = { id -> backStack.navigate(key, ExerciseHistoryKey(id)) },
+        )
+    }
+    entry<ExerciseHistoryKey> { key ->
+        val viewModel = viewModel { ExerciseHistoryViewModel(exerciseRepository, workoutRepository, key.exerciseId, zone = zone) }
+        val state by viewModel.uiState.collectAsStateWithLifecycle()
+        // 종목이 지워져 보여 줄 것이 없으면 닫는다.
+        LaunchedEffect(state.loading, state.exercise == null) {
+            if (!state.loading && state.exercise == null) close(key)
+        }
+        ExerciseHistoryScreen(
+            state = state,
+            onBack = { close(key) },
+            onEdit = { backStack.navigate(key, ExerciseFormKey(exerciseId = key.exerciseId)) },
+            onOpenWorkout = { id -> backStack.navigate(key, HistoryDetailKey(id)) },
         )
     }
     entry<HistoryKey> {
@@ -156,6 +176,7 @@ fun EntryProviderScope<NavKey>.historyEntries(
                     onDeleteLastSet = viewModel::onDeleteLastSet,
                     onExerciseNote = viewModel::onExerciseNoteRequest,
                     onRemoveExercise = viewModel::onRemoveExerciseRequest,
+                    onOpenExercise = { id -> backStack.navigate(key, ExerciseHistoryKey(id)) },
                 ),
             ),
         )

@@ -58,7 +58,7 @@ class ExercisePickerScreenshotTest {
             onToggle = {},
             onConfirm = {},
             onNewExercise = {},
-            onEditExercise = {},
+            onOpenExercise = {},
         )
     }
 

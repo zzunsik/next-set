@@ -253,7 +253,7 @@ private fun HistoryRow(row: HistoryRowUi, state: HistoryUiState, onClick: () -> 
 
 /** 날짜 칸. 일 "26"(`heading`)과 요일 "목"(`caption`). 낭독기에는 날짜 전체("11월 26일 (목)")를 읽힌다. */
 @Composable
-private fun DateCell(date: LocalDate, showYear: Boolean) {
+internal fun DateCell(date: LocalDate, showYear: Boolean) {
     val colors = NextSetTheme.colors
     val description = dateText(date, showYear = showYear)
     val weekday = stringArrayResource(R.array.weekdays_short)[date.dayOfWeek.value - 1]
