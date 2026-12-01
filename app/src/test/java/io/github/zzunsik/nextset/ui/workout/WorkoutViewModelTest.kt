@@ -164,7 +164,9 @@ class WorkoutViewModelTest {
         repeat(3) { vm.onAdjust(timeId, NumberFieldKind.DURATION, 1) }
         val updated = vm.awaitState { it.findSet(timeId)?.second?.value?.durationSeconds == 20 }
         assertEquals(20, updated.numberPad?.entry?.amount)
-        assertEquals(20, stored(id).exercises[1].sets.first().value.durationSeconds)
+        // 숫자판 값은 화면에 바로 보이고 저장은 쓰기 순서대로 뒤따른다. 저장된 값은 저장이 끝나기를 기다려 본다.
+        val saved = await(db.workouts.observeWorkout(id)) { it!!.exercises[1].sets.first().value.durationSeconds == 20 }!!
+        assertEquals(20, saved.exercises[1].sets.first().value.durationSeconds)
     }
 
     @Test
