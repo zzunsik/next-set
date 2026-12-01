@@ -119,6 +119,26 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun migratesFrom3To4WithNoWhatsNewSeen() = runTest {
+        helper.createDatabase(1).apply {
+            SAMPLE_ROWS.forEach(::execSQL)
+            close()
+        }
+        helper.runMigrationsAndValidate(3, NextSetDatabase.MIGRATIONS.toList()).close()
+        // 4: app_settings.whats_new_seen_version(#147). 기존 행은 비어 있어 업데이트한 사용자에게 새 기능 카드가 보인다.
+        val migrated = helper.runMigrationsAndValidate(4, NextSetDatabase.MIGRATIONS.toList())
+        try {
+            val row = migrated.prepare("SELECT whats_new_seen_version, update_check_enabled FROM app_settings WHERE id = 1").use { statement ->
+                assertTrue(statement.step())
+                listOf(statement.isNull(0), statement.getLong(1))
+            }
+            assertEquals(listOf<Any>(true, 1L), row)
+        } finally {
+            migrated.close()
+        }
+    }
+
     private suspend fun wrInDao(database: NextSetDatabase): Int? =
         database.workoutDao().bestWeightReps("sample", WorkoutDao.NO_SET)?.weightG
 

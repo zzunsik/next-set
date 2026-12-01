@@ -30,4 +30,7 @@ interface SettingsRepository {
 
     /** [versionName]을 다시 알리지 않는다(UPD-05). */
     suspend fun skipReleaseVersion(versionName: String)
+
+    /** 새 기능 카드를 [versionName]까지 봤다고 남긴다(WN-02). */
+    suspend fun markWhatsNewSeen(versionName: String)
 }

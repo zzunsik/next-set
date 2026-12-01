@@ -21,6 +21,8 @@ data class Settings(
     val latestReleaseVersion: String? = null,
     /** "이 버전 건너뛰기"로 고른 `versionName`(UPD-05). */
     val skippedReleaseVersion: String? = null,
+    /** 새 기능 카드를 본(닫은) 마지막 `versionName`(WN-02). */
+    val whatsNewSeenVersion: String? = null,
 ) {
     companion object {
         const val DEFAULT_REST_SECONDS = 120

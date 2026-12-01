@@ -103,6 +103,15 @@
     <string name="settings_open_link_failed">주소를 열 브라우저를 찾지 못했어요. 브라우저 앱을 켠 뒤 다시 눌러 주세요.</string>
     <!-- 새 버전 알림(UPD-01~UPD-06, #131) -->
     <string name="update_release_url" translatable="false">https://github.com/zzunsik/next-set/releases/tag/v%1$s</string>
+    <string name="whats_new_title">%1$s에서 바뀐 것</string>
+    <string name="whats_new_close">새 기능 안내 닫기</string>
+    <string name="whats_new_more">자세히 보기</string>
+    <string-array name="whats_new_0_2_0">
+        <item>화면을 새 디자인으로 바꿨어요.</item>
+        <item>시간 종목에 세트 타이머가 생겼어요.</item>
+        <item>종목 이름을 누르면 그 종목의 기록과 흐름을 봐요.</item>
+        <item>새 버전이 나오면 홈에서 알려 드려요.</item>
+    </string-array>
     <string name="update_notice_title">새 버전 %1$s%2$s 나왔어요.</string>
     <string name="update_notice_caption">눌러서 받는 곳을 열어요.</string>
     <string name="update_dialog_title">새 버전 %1$s</string>

@@ -41,6 +41,8 @@ class FakeSettingsRepository(initial: Settings? = Settings()) : SettingsReposito
 
     override suspend fun skipReleaseVersion(versionName: String) = update { it.copy(skippedReleaseVersion = versionName) }
 
+    override suspend fun markWhatsNewSeen(versionName: String) = update { it.copy(whatsNewSeenVersion = versionName) }
+
     private fun update(change: (Settings) -> Settings) {
         settings.value = change(settings.value ?: Settings())
     }
