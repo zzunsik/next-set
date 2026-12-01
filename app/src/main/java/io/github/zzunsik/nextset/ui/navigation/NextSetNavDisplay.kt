@@ -49,6 +49,7 @@ fun NextSetNavDisplay(
     restTimer: RestTimer? = null,
     setTimer: SetTimer? = null,
     installedVersionName: String? = null,
+    isFreshInstall: Boolean = false,
     updateChecker: UpdateChecker? = null,
 ) {
     val backStack = rememberNavBackStack(HomeKey)
@@ -57,7 +58,7 @@ fun NextSetNavDisplay(
         entry<HomeKey> {
             val newRoutineName = stringResource(R.string.routine_new)
             val viewModel = viewModel {
-                HomeViewModel(workoutRepository, routineRepository, settingsRepository, newRoutineName, installedVersionName = installedVersionName)
+                HomeViewModel(workoutRepository, routineRepository, settingsRepository, newRoutineName, installedVersionName = installedVersionName, isFreshInstall = isFreshInstall)
             }
             HomeRoute(
                 viewModel = viewModel,

@@ -53,6 +53,7 @@ import io.github.zzunsik.nextset.ui.settings.ScreenTitleBar
 import io.github.zzunsik.nextset.ui.theme.NextSetTheme
 import io.github.zzunsik.nextset.ui.update.UpdateDialog
 import io.github.zzunsik.nextset.ui.update.UpdateNotice
+import io.github.zzunsik.nextset.ui.update.WhatsNewCardFor
 import io.github.zzunsik.nextset.ui.update.rememberReleasePageOpener
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -86,6 +87,8 @@ data class HomeActions(
     val onOpenHistory: () -> Unit = {},
     /** "이 버전 건너뛰기"(UPD-05). */
     val onSkipUpdate: (String) -> Unit = {},
+    /** 새 기능 카드의 닫기(WN-02). */
+    val onDismissWhatsNew: () -> Unit = {},
 )
 
 /**
@@ -127,6 +130,7 @@ fun HomeRoute(
             onDismissDialog = viewModel::dismissDialog,
             onOpenHistory = onOpenHistory,
             onSkipUpdate = viewModel::skipUpdate,
+            onDismissWhatsNew = viewModel::dismissWhatsNew,
         ),
     )
 }
@@ -182,6 +186,16 @@ fun HomeScreen(
                 .fillMaxSize()
                 .testTag(HOME_LIST_TAG),
         ) {
+            state.whatsNew?.let { version ->
+                item(key = "whatsNew") {
+                    WhatsNewCardFor(
+                        version = version,
+                        onClose = actions.onDismissWhatsNew,
+                        onMore = { if (!openReleasePage(version)) scope.launch { snackbarHostState.showSnackbar(openLinkFailed) } },
+                        modifier = Modifier.padding(start = spacing.lg, end = spacing.lg, top = spacing.sm),
+                    )
+                }
+            }
             state.update?.let { version ->
                 item(key = "update") {
                     UpdateNotice(

@@ -42,6 +42,8 @@ internal class RoomSettingsRepository(private val database: NextSetDatabase) : S
 
     override suspend fun skipReleaseVersion(versionName: String) = update { it.copy(skippedReleaseVersion = versionName) }
 
+    override suspend fun markWhatsNewSeen(versionName: String) = update { it.copy(whatsNewSeenVersion = versionName) }
+
     private suspend fun update(change: (AppSettingsEntity) -> AppSettingsEntity) {
         database.withWriteTransaction { settingsDao.upsert(change(settingsDao.getOrDefault())) }
     }
@@ -64,4 +66,5 @@ private fun AppSettingsEntity.toModel() = Settings(
     updateCheckedAt = updateCheckedAt?.let(Instant::ofEpochMilli),
     latestReleaseVersion = latestReleaseVersion,
     skippedReleaseVersion = skippedReleaseVersion,
+    whatsNewSeenVersion = whatsNewSeenVersion,
 )

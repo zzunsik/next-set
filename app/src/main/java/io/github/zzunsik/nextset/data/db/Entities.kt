@@ -180,6 +180,8 @@ internal data class AppSettingsEntity(
     @ColumnInfo(name = "latest_release_version") val latestReleaseVersion: String? = null,
     /** "이 버전 건너뛰기"로 고른 versionName. */
     @ColumnInfo(name = "skipped_release_version") val skippedReleaseVersion: String? = null,
+    /** 새 기능 카드를 본(닫은) 마지막 versionName(WN-02). 이 기기의 상태라 백업에 넣지 않는다(#147). */
+    @ColumnInfo(name = "whats_new_seen_version") val whatsNewSeenVersion: String? = null,
 ) {
     companion object {
         const val SINGLE_ROW_ID = 1
