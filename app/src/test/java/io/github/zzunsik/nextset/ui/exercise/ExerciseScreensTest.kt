@@ -5,7 +5,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
-import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
@@ -53,7 +52,7 @@ class ExerciseScreensTest {
         onToggle: (String) -> Unit = {},
         onConfirm: () -> Unit = {},
         onNewExercise: (String) -> Unit = {},
-        onEditExercise: (String) -> Unit = {},
+        onOpenExercise: (String) -> Unit = {},
     ) {
         compose.setContent {
             NextSetTheme {
@@ -66,7 +65,7 @@ class ExerciseScreensTest {
                     onToggle = onToggle,
                     onConfirm = onConfirm,
                     onNewExercise = onNewExercise,
-                    onEditExercise = onEditExercise,
+                    onOpenExercise = onOpenExercise,
                 )
             }
         }
@@ -114,13 +113,13 @@ class ExerciseScreensTest {
     }
 
     @Test
-    fun manageModeEditsOnlyCustomExercises() {
-        val edited = mutableListOf<String>()
-        setPicker(pickerState(mode = ExercisePickerMode.Manage), onEditExercise = { edited += it })
+    fun manageModeOpensTheHistoryOfEveryExercise() {
+        val opened = mutableListOf<String>()
+        setPicker(pickerState(mode = ExercisePickerMode.Manage), onOpenExercise = { opened += it })
         compose.onNodeWithText(string(R.string.exercise_manage_title)).assertIsDisplayed()
-        compose.onNodeWithText(benchPress.nameKo).assertHasNoClickAction()
-        compose.onNodeWithText(customSledPush.nameKo).assertHasClickAction().performClick()
-        assertEquals(listOf(customSledPush.id), edited)
+        compose.onNodeWithText(benchPress.nameKo).performClick()
+        compose.onNodeWithText(customSledPush.nameKo).performClick()
+        assertEquals(listOf(benchPress.id, customSledPush.id), opened)
     }
 
     private fun setForm(state: ExerciseFormUiState, onDelete: () -> Unit = {}, onSave: () -> Unit = {}) {

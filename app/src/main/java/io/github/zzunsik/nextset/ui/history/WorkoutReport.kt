@@ -29,6 +29,8 @@ data class ReportSetUi(
 /** 종목 블록 하나. 세트는 적을 당시의 기록 방식([recordType])대로 보인다(docs/DESIGN.md "기록 상세·수정"). */
 data class ReportExerciseUi(
     val id: Long,
+    /** 종목 식별자. 종목 이름을 누르면 종목별 기록을 연다(HIST-12). */
+    val exerciseId: String,
     val name: String,
     val recordType: RecordType,
     val note: String?,
@@ -91,6 +93,7 @@ fun buildWorkoutReport(
         if (sets.isEmpty() && !includeIncomplete) return@mapNotNull null
         ReportExerciseUi(
             id = exercise.id,
+            exerciseId = exercise.exercise.id,
             name = exercise.exercise.nameKo,
             recordType = exercise.recordType,
             note = exercise.note,

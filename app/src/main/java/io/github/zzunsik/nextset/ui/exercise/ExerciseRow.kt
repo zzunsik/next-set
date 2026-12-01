@@ -33,8 +33,8 @@ sealed interface ExerciseRowMode {
     /** 고르기. 끝에 체크 상자가 있고 행을 누르면 선택이 켜지고 꺼진다. */
     data class Pick(val selected: Boolean, val onToggle: () -> Unit) : ExerciseRowMode
 
-    /** 관리. 끝 요소가 없다. [onEdit]이 있으면(직접 추가한 종목) 행을 눌러 종목 수정을 연다. */
-    data class Manage(val onEdit: (() -> Unit)?) : ExerciseRowMode
+    /** 관리. 끝에 오른쪽 화살표가 있고 행을 누르면 종목별 기록을 연다(HIST-12). */
+    data class Manage(val onOpen: () -> Unit) : ExerciseRowMode
 }
 
 /**
@@ -55,9 +55,8 @@ fun ExerciseRow(
             role = Role.Checkbox,
             onValueChange = { mode.onToggle() },
         )
-        is ExerciseRowMode.Manage -> mode.onEdit?.let { onEdit ->
-            Modifier.clickable(onClickLabel = stringResource(R.string.exercise_edit_action), onClick = onEdit)
-        } ?: Modifier
+        is ExerciseRowMode.Manage ->
+            Modifier.clickable(onClickLabel = stringResource(R.string.exercise_history_open), onClick = mode.onOpen)
     }
     Row(
         modifier = modifier
@@ -74,6 +73,9 @@ fun ExerciseRow(
         ) {
             Text(text = exercise.nameKo, style = NextSetTheme.typography.bodyStrong, color = colors.text)
             Text(text = exercise.detailText(), style = NextSetTheme.typography.caption, color = colors.text2)
+        }
+        if (mode is ExerciseRowMode.Manage) {
+            Icon(painterResource(R.drawable.ic_arrow_forward), contentDescription = null, tint = colors.text3, modifier = Modifier.size(20.dp))
         }
         if (mode is ExerciseRowMode.Pick) {
             // 누르는 것은 행 전체다. 체크 상자는 모양만 그린다.

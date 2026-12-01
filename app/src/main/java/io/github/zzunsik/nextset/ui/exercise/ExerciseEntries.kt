@@ -1,5 +1,7 @@
 package io.github.zzunsik.nextset.ui.exercise
 
+import io.github.zzunsik.nextset.ui.navigation.ExerciseHistoryKey
+
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
@@ -43,7 +45,7 @@ fun EntryProviderScope<NavKey>.exerciseEntries(
                 }
             },
             onNewExercise = { name -> backStack.navigate(key, ExerciseFormKey(initialName = name)) },
-            onEditExercise = { id -> backStack.navigate(key, ExerciseFormKey(exerciseId = id)) },
+            onOpenExercise = { id -> backStack.navigate(key, ExerciseHistoryKey(id)) },
         )
     }
     entry<ExerciseFormKey> { key ->

@@ -80,7 +80,7 @@ private fun numberWithUnits(parts: List<Pair<String, Boolean>>, numberStyle: Tex
 
 /** 최고 기록 면의 값. "65kg × 5", "12회", "1:00". 좁은 자리의 표기라 무게와 횟수의 횟수 단위는 뗀다. */
 @Composable
-private fun recordValueText(type: RecordType, value: SetValue, style: TextStyle): AnnotatedString {
+internal fun recordValueText(type: RecordType, value: SetValue, style: TextStyle): AnnotatedString {
     val kg = stringResource(R.string.unit_kg)
     val reps = stringResource(R.string.unit_reps)
     val times = stringResource(R.string.unit_times)

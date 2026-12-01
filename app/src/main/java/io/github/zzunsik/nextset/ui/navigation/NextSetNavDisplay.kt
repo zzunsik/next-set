@@ -71,7 +71,7 @@ fun NextSetNavDisplay(
             )
         }
         workoutEntries(backStack, results, workoutRepository, routineRepository, settingsRepository, exerciseRepository, restTimer, setTimer)
-        historyEntries(backStack, results, workoutRepository, routineRepository)
+        historyEntries(backStack, results, workoutRepository, routineRepository, exerciseRepository)
         routineEntries(backStack, results, routineRepository, exerciseRepository, settingsRepository)
         settingsEntries(
             backStack = backStack,

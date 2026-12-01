@@ -108,7 +108,7 @@ class SelectChipReflowTest {
                     onToggle = {},
                     onConfirm = {},
                     onNewExercise = {},
-                    onEditExercise = {},
+                    onOpenExercise = {},
                 )
             }
         }
