@@ -118,7 +118,7 @@ v1은 GitHub Releases에 서명한 APK를 올려 배포한다(REL-01). 태그를
 
 ### 절차
 
-1. `develop`에서 `app/build.gradle.kts`의 `appVersionName`을 이번 버전으로 올리는 PR을 보내 합친다(아래 "버전").
+1. `develop`에서 `app/build.gradle.kts`의 `appVersionName`을 이번 버전으로 올리고 릴리스 노트 원본 `docs/releases/v<버전>.md`를 넣는 PR을 보내 합친다(아래 "버전", "릴리스 노트").
 2. `develop`에서 `main`으로 릴리스 PR을 보내 머지 커밋으로 합친다. `ci-passed`가 통과해야 한다.
 3. 그 머지 커밋에 태그를 달아 올린다. 태그는 `v` + `appVersionName`이다. 머지하면 `main` push로 CI가 다시 도는데, 그 머지 커밋의 `ci-passed`가 성공해야 릴리스가 만들어진다(아래 "워크플로가 하는 일").
 
@@ -142,9 +142,20 @@ v1은 GitHub Releases에 서명한 APK를 올려 배포한다(REL-01). 태그를
 - 서명 시크릿이 없으면 무엇이 빠졌는지 적고 바로 실패한다.
 - 키스토어를 시크릿에서 풀어 작업 폴더 밖(`RUNNER_TEMP`)에 두고, 환경 변수로 Gradle `signingConfigs`에 넘겨 `assembleRelease`로 서명한다. 비밀번호를 출력하지 않고, 설정 캐시와 Gradle 캐시를 쓰지 않으며, 마지막에 키스토어를 지운다(실패해도 지운다). 아티팩트는 올리지 않는다.
 - 릴리스 매니페스트와 APK에 `android.permission.INTERNET`이 없는지 보고, 만든 APK를 `aapt2 dump badging`으로 읽어 `versionName`이 태그에서 `v`를 뺀 값인지, `versionCode`가 아래 규칙으로 계산한 값인지 본다. 서명은 `apksigner verify --print-certs`로 확인한다.
-- APK(`next-set-<태그>.apk`)와 SHA-256 체크섬(`next-set-<태그>.apk.sha256`)을 올려 Release를 만든다. 시험판(`-rc.N`)은 Pre-release로 표시한다(`--prerelease`). 릴리스 노트는 GitHub이 앞 태그 뒤에 합친 PR 목록으로 만든다(`--generate-notes`). 고칠 것이 있으면 Release 화면에서 손으로 고친다.
+- APK(`next-set-<태그>.apk`)와 SHA-256 체크섬(`next-set-<태그>.apk.sha256`)을 올려 Release를 만든다. 시험판(`-rc.N`)은 Pre-release로 표시한다(`--prerelease`). 릴리스 노트는 아래 "릴리스 노트"대로 저장소의 원본 파일로 만든다.
 - 시크릿이 빠졌거나 일시적인 오류로 실패했으면 고친 뒤 그 실행을 다시 돌린다(Re-run jobs). 코드를 고쳐야 하면 태그를 옮기지 말고 고친 뒤 다음 버전으로 새 태그를 단다. 실패한 태그는 Release 없이 남는다.
 - PR CI(`ci.yml`의 "Release version rule")도 서명 없이 만든 릴리스 APK의 버전이 규칙에 맞는지 보고 `scripts/release-version.test.mjs`를 돌린다. 버전 계산은 `app/build.gradle.kts`와 이 스크립트 두 곳에 있어서, 둘이 어긋나면 PR에서 실패한다.
+
+### 릴리스 노트
+
+릴리스 노트는 저장소에 원본을 두고 워크플로가 그것을 본문으로 쓴다(#109).
+
+- 원본: `docs/releases/<태그>.md`(예: `docs/releases/v0.2.0.md`). 시험판(`v0.2.0-rc.1`)은 그 태그의 파일이 없으면 정식판 파일(`v0.2.0.md`)을 쓴다.
+- 쓸 내용: 첫 제목(`# 다음 세트 v0.2.0 — …`), 한 줄 소개, `## 설치`(APK 받는 곳, `Source code` zip은 설치 파일이 아님, 디버그 빌드에서 넘어올 때 주의, 체크섬·서명 지문), 주요 기능 또는 이번에 바뀐 기능, 고친 버그, `## 알려진 한계`. `docs/releases/v0.1.0.md`가 본보기다.
+- 체크섬과 서명 인증서 지문은 손으로 적지 않는다. `{{APK_SHA256}}`과 `{{CERT_SHA256}}` 자리표시를 두면 워크플로가 만든 APK의 값으로 채운다.
+- 워크플로의 `verify` job이 빌드 전에 원본을 확인한다. 파일이 없거나 첫 제목, `## 설치`, `## 알려진 한계`, 두 자리표시 가운데 하나라도 빠지면 무엇이 빠졌는지 적고 실패한다.
+- GitHub이 앞 릴리스 뒤에 합친 PR로 만든 목록(generate-notes)은 "병합된 PR 전체 목록" 접은 절로 본문 뒤에 붙는다.
+- 조립 규칙은 `scripts/release-notes.mjs` 한 곳에 있다. `v*`가 아닌 태그로는 워크플로가 돌지 않으므로 노트 모양은 `scripts/release-notes.test.mjs`(PR CI의 "Release version rule" 단계)로 확인한다. 이 테스트는 저장소의 노트 원본 형식도 본다. 원본을 미리 보려면 `node scripts/release-notes.mjs check v0.2.0`.
 
 ### 버전
 
