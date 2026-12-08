@@ -257,6 +257,8 @@
     <!-- 상단 바의 경과 시간. 한 시간을 넘으면 시간과 분(docs/DESIGN.md "숫자와 단위") -->
     <string name="workout_elapsed_minutes">%1$d분째</string>
     <string name="workout_elapsed_hours_minutes">%1$d시간 %2$d분째</string>
+    <string name="workout_elapsed_clock_description">운동 시간 %1$d분 %2$d초</string>
+    <string name="workout_elapsed_clock_description_hours">운동 시간 %1$d시간 %2$d분 %3$d초</string>
     <string name="workout_finish">끝내기</string>
     <string name="workout_more">운동 메뉴</string>
     <string name="workout_note">운동 메모</string>

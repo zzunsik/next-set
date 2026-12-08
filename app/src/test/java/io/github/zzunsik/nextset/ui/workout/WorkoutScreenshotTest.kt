@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
 import io.github.zzunsik.nextset.R
 import org.robolectric.RuntimeEnvironment
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -33,12 +34,15 @@ class WorkoutScreenshotTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun capture(state: WorkoutUiState = WorkoutSamples.typical(), showFinish: Boolean = false) {
+    private fun capture(state: WorkoutUiState = WorkoutSamples.typical(), showFinish: Boolean = false, scrolled: Boolean = false) {
         compose.setContent {
             NextSetTheme { WorkoutScreen(state = state, now = WorkoutSamples.now, actions = WorkoutActions()) }
         }
         if (showFinish) compose.onNodeWithTag(WORKOUT_LIST_TAG)
             .performScrollToNode(hasText(RuntimeEnvironment.getApplication().getString(R.string.next_set_finish)))
+        // 목록 끝까지 내려 진행 표시가 가려지면 상단 바에 경과 시간이 보인다(#160).
+        if (scrolled) compose.onNodeWithTag(WORKOUT_LIST_TAG)
+            .performScrollToNode(hasTestTag(setRowTag(state.exercises.last().sets.last().id)))
         compose.assertAccessible()
         compose.onRoot().captureRoboImage()
     }
@@ -100,6 +104,22 @@ class WorkoutScreenshotTest {
     @Test
     @Config(qualifiers = "+night", fontScale = LARGE_FONT_SCALE)
     fun allDoneEndDarkLarge() = capture(WorkoutSamples.allDone(), showFinish = true)
+
+    /** 종목이 여섯인 운동을 끝까지 내렸다. 상단 바의 루틴 이름 아래에 경과 시간이 보인다(#160). */
+    @Test
+    fun scrolled() = capture(WorkoutSamples.many(), scrolled = true)
+
+    @Test
+    @Config(fontScale = LARGE_FONT_SCALE)
+    fun scrolledLargeFont() = capture(WorkoutSamples.many(), scrolled = true)
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun scrolledDark() = capture(WorkoutSamples.many(), scrolled = true)
+
+    @Test
+    @Config(qualifiers = "+night", fontScale = LARGE_FONT_SCALE)
+    fun scrolledDarkLargeFont() = capture(WorkoutSamples.many(), scrolled = true)
 
     /** 다음 세트의 횟수 칸을 골라 숫자판이 열렸다. 선택한 숫자가 숫자판 위에 보인다. */
     @Test

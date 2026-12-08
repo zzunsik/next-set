@@ -14,6 +14,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
@@ -73,6 +76,8 @@ data class WorkoutActions(
 
 const val WORKOUT_LIST_TAG = "workoutList"
 const val CURRENT_SET_TAG = "currentSet"
+/** 진행 표시가 화면 밖으로 나가면 상단 바에 보이는 경과 시간(#160). */
+const val TOP_BAR_ELAPSED_TAG = "topBarElapsed"
 
 /** 진행 표시 하나 뒤에 종목 머리, 세트들, 세트 추가가 이어진다. */
 internal fun WorkoutUiState.listIndexOf(setId: Long): Int? {
@@ -118,7 +123,11 @@ fun WorkoutScreen(
     val currentIndex = state.exercises.indexOfFirst { it.id == currentBlock?.id }
     val nextExercise = state.exercises.getOrNull(currentIndex + 1).takeIf { currentIndex >= 0 }
     Column(modifier.fillMaxSize().background(colors.bg)) {
-        WorkoutTopBar(state, actions)
+        // 진행 표시(목록의 첫 항목)가 위로 조금이라도 가려지면 상단 바에 경과 시간을 보인다(#160).
+        val progressHidden by remember(listState) {
+            derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
+        }
+        WorkoutTopBar(state, now, showElapsed = !state.loading && progressHidden, actions)
         if (state.loading) return@Column
         NumberPadScaffold(
             numberPad = state.numberPad.padSpec,
@@ -160,35 +169,92 @@ private fun KeepFocusedPanelComposed(state: WorkoutUiState, listState: LazyListS
     }
 }
 
+/**
+ * 상단 바. 뒤로 가기, 루틴 이름, "끝내기", 더보기를 한 줄에 둔다.
+ *
+ * [showElapsed]이면 루틴 이름 아래 줄에 경과 시간을 보인다(#160). 바의 높이는 경과 시간과 상관없이
+ * 버튼과 루틴 이름으로만 정해서, 시간이 나타나고 사라져도 아래 목록이 들썩이지 않는다.
+ * 이름과 시간 두 줄이 바에 들어가면(글자 100%) 두 줄을 바의 가운데에 두고, 넘치면(글자를 키웠을 때)
+ * 이름을 바의 위에 붙이고 시간이 목록 위로 걸쳐 그려진다. 이때 넘친 높이만큼 화면 폭 전체에 바탕 띠를 깔아
+ * 시간 옆으로 목록 글자가 조각나 보이지 않게 한다.
+ */
 @Composable
-private fun WorkoutTopBar(state: WorkoutUiState, actions: WorkoutActions) {
+private fun WorkoutTopBar(state: WorkoutUiState, now: Instant, showElapsed: Boolean, actions: WorkoutActions) {
     val colors = NextSetTheme.colors
     val spacing = NextSetTheme.spacing
     var menu by remember { mutableStateOf(false) }
-    Row(Modifier.zIndex(1f).fillMaxWidth().statusBarsPadding().padding(horizontal = spacing.xs),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
-        IconButton(actions.onBack, Modifier.size(NextSetTheme.sizes.minTouchTarget).background(colors.surface, CircleShape)) {
-            Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.navigate_back), tint = colors.text)
-        }
-        Text(state.routineName ?: stringResource(R.string.workout_empty_title), style = NextSetTheme.typography.heading,
-            color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).semantics { heading() })
-        OutlinedButton(actions.onFinish, enabled = !state.loading, modifier = Modifier.heightIn(min = NextSetTheme.sizes.minTouchTarget),
-            shape = NextSetTheme.radius.full, border = BorderStroke(1.dp, colors.text3),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text)) {
-            Text(stringResource(R.string.workout_finish), style = NextSetTheme.typography.bodyStrong)
-        }
-        Box {
-            IconButton({ menu = true }, Modifier.size(NextSetTheme.sizes.minTouchTarget)) {
-                Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.workout_more), tint = colors.text)
+    Layout(
+        content = {
+            IconButton(actions.onBack, Modifier.size(NextSetTheme.sizes.minTouchTarget).background(colors.surface, CircleShape)) {
+                Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.navigate_back), tint = colors.text)
             }
-            DropdownMenu(menu, { menu = false }) {
-                MenuItem(R.string.workout_note) { menu = false; actions.onWorkoutNote() }
-                if (state.exercises.size > 1) MenuItem(R.string.workout_reorder) { menu = false; actions.onReorder() }
-                MenuItem(R.string.workout_discard, true) { menu = false; actions.onDiscard() }
+            Text(state.routineName ?: stringResource(R.string.workout_empty_title), style = NextSetTheme.typography.heading,
+                color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() })
+            OutlinedButton(actions.onFinish, enabled = !state.loading, modifier = Modifier.heightIn(min = NextSetTheme.sizes.minTouchTarget),
+                shape = NextSetTheme.radius.full, border = BorderStroke(1.dp, colors.text3),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text)) {
+                Text(stringResource(R.string.workout_finish), style = NextSetTheme.typography.bodyStrong)
             }
+            Box {
+                IconButton({ menu = true }, Modifier.size(NextSetTheme.sizes.minTouchTarget)) {
+                    Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.workout_more), tint = colors.text)
+                }
+                DropdownMenu(menu, { menu = false }) {
+                    MenuItem(R.string.workout_note) { menu = false; actions.onWorkoutNote() }
+                    if (state.exercises.size > 1) MenuItem(R.string.workout_reorder) { menu = false; actions.onReorder() }
+                    MenuItem(R.string.workout_discard, true) { menu = false; actions.onDiscard() }
+                }
+            }
+            if (showElapsed) {
+                TopBarElapsed(state, now)
+                Box(Modifier.background(colors.bg))
+            }
+        },
+        modifier = Modifier.zIndex(1f).fillMaxWidth().statusBarsPadding().padding(horizontal = spacing.xs),
+    ) { measurables, constraints ->
+        val gap = spacing.xs.roundToPx()
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val back = measurables[0].measure(loose)
+        val finish = measurables[2].measure(loose)
+        val more = measurables[3].measure(loose)
+        val nameWidth = (constraints.maxWidth - back.width - finish.width - more.width - gap * 3).coerceAtLeast(0)
+        val name = measurables[1].measure(Constraints(minWidth = nameWidth, maxWidth = nameWidth))
+        val elapsed = measurables.getOrNull(4)?.measure(Constraints(maxWidth = nameWidth))
+        val height = maxOf(back.height, name.height, finish.height, more.height)
+        val elapsedTop = elapsed?.let { Alignment.CenterVertically.align(name.height + it.height, height).coerceAtLeast(0) } ?: 0
+        val overflow = elapsed?.let { elapsedTop + name.height + it.height - height } ?: 0
+        // 바의 좌우 여백(spacing.xs)까지 덮어 화면 폭 전체에 깐다.
+        val strip = if (overflow > 0) measurables[5].measure(Constraints.fixed(constraints.maxWidth + gap * 2, overflow)) else null
+        layout(constraints.maxWidth, height) {
+            fun Placeable.center() = Alignment.CenterVertically.align(this.height, height)
+            back.place(0, back.center())
+            val nameX = back.width + gap
+            if (elapsed == null) {
+                name.place(nameX, name.center())
+            } else {
+                strip?.place(-gap, height)
+                name.place(nameX, elapsedTop)
+                elapsed.place(nameX, elapsedTop + name.height)
+            }
+            val finishX = nameX + nameWidth + gap
+            finish.place(finishX, finish.center())
+            more.place(finishX + finish.width + gap, more.center())
         }
     }
+}
+
+/**
+ * 상단 바의 경과 시간. 1초마다 읽지 않도록 liveRegion을 주지 않고 "운동 시간 12분 34초"로 읽는다(#160).
+ * 넘치면 12sp까지 줄인다. 글자를 키워 목록 위로 걸칠 때의 바탕은 상단 바가 깐다.
+ */
+@Composable
+private fun TopBarElapsed(state: WorkoutUiState, now: Instant) {
+    val style = NextSetTheme.typography.numeralRow
+    val description = workoutElapsedClockDescription(state.startedAt, now)
+    Text(workoutElapsedClock(state.startedAt, now), style = style, color = NextSetTheme.colors.text2, maxLines = 1,
+        autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = style.fontSize),
+        modifier = Modifier.testTag(TOP_BAR_ELAPSED_TAG).clearAndSetSemantics { contentDescription = description })
 }
 
 @Composable
