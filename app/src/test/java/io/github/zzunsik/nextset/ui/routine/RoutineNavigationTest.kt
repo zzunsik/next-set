@@ -112,6 +112,8 @@ class RoutineNavigationTest {
         pickExercises(pushUp.nameKo, benchPress.nameKo)
 
         compose.onNodeWithText(pushUp.nameKo).assertIsDisplayed()
+        // 새로 더한 첫 종목(푸시업)이 펼쳐져 둘째 종목이 화면 아래로 밀린다(#154).
+        compose.onNodeWithTag(ROUTINE_EDIT_LIST_TAG).performScrollToNode(hasText(benchPress.nameKo))
         compose.onNodeWithText(benchPress.nameKo).assertIsDisplayed()
         val routine = repository.routines.value.single()
         assertEquals("가슴과 삼두", routine.name)

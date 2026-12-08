@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,14 +37,17 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.zzunsik.nextset.R
+import io.github.zzunsik.nextset.domain.model.Target
 import io.github.zzunsik.nextset.domain.rule.defaultRestChoices
 import io.github.zzunsik.nextset.ui.component.NumberEntry
 import io.github.zzunsik.nextset.ui.component.NumberInputField
 import io.github.zzunsik.nextset.ui.component.NumberPadKey
 import io.github.zzunsik.nextset.ui.component.NumberPadScaffold
+import io.github.zzunsik.nextset.ui.component.NumberPadSession
 import io.github.zzunsik.nextset.ui.component.ScreenTopBar
 import io.github.zzunsik.nextset.ui.component.padSpec
 import io.github.zzunsik.nextset.ui.settings.OptionDialog
@@ -93,7 +97,7 @@ fun RoutineExerciseScreen(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
                     SectionTitle(stringResource(R.string.routine_exercise_sets))
-                    SetCountStepper(state, onSetCountChange)
+                    SetCountStepper(state.setCount, onSetCountChange)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
                     SectionTitle(stringResource(R.string.routine_exercise_target))
@@ -102,7 +106,7 @@ fun RoutineExerciseScreen(
                         style = NextSetTheme.typography.caption,
                         color = colors.text2,
                     )
-                    TargetFields(state, onFieldClick)
+                    TargetFields(state.fields, state.target, state.numberPad, onFieldClick)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
                     SectionTitle(stringResource(R.string.routine_exercise_rest))
@@ -152,20 +156,20 @@ fun RoutineExerciseScreen(
     }
 }
 
-/** 세트 수 "− 3 +". 1에서는 "−"가 비활성이다(RTN-04). */
+/** 세트 수 "− 3 +". 1에서는 "−"가 비활성이다(RTN-04). 종목 설정과 루틴 편집의 펼친 행이 함께 쓴다. */
 @Composable
-private fun SetCountStepper(state: RoutineExerciseUiState, onSetCountChange: (Int) -> Unit) {
+internal fun SetCountStepper(setCount: Int, onSetCountChange: (Int) -> Unit) {
     val spacing = NextSetTheme.spacing
-    val count = stringResource(R.string.routine_set_count, state.setCount)
+    val count = stringResource(R.string.routine_set_count, setCount)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.md)) {
         StepButton(
             text = "−",
             description = stringResource(R.string.routine_exercise_sets_decrease),
-            enabled = state.canDecreaseSets,
+            enabled = setCount > MIN_SET_COUNT,
             onClick = { onSetCountChange(-1) },
         )
         Text(
-            text = "${state.setCount}",
+            text = "$setCount",
             style = NextSetTheme.typography.title,
             color = NextSetTheme.colors.text,
             textAlign = TextAlign.Center,
@@ -180,7 +184,7 @@ private fun SetCountStepper(state: RoutineExerciseUiState, onSetCountChange: (In
         StepButton(
             text = "+",
             description = stringResource(R.string.routine_exercise_sets_increase),
-            enabled = state.canIncreaseSets,
+            enabled = setCount < MAX_SET_COUNT,
             onClick = { onSetCountChange(1) },
         )
     }
@@ -202,29 +206,50 @@ private fun StepButton(text: String, description: String, enabled: Boolean, onCl
     }
 }
 
-/** 기록 방식에 맞춘 목표 칸(RTN-03). 값은 숫자판으로 적고, 고른 칸은 숫자판이 고친 글자를 그대로 보인다. */
+/**
+ * 기록 방식에 맞춘 목표 칸(RTN-03). 값은 숫자판으로 적고, 고른 칸은 숫자판이 고친 글자를 그대로 보인다.
+ * 종목 설정은 칸을 세로로 쌓고, 루틴 편집의 펼친 행은 자리가 되는 만큼 가로로 놓는다([inline]).
+ *
+ * @param tag 칸의 테스트 태그. 루틴 편집은 행마다 다르게 준다.
+ */
 @Composable
-private fun TargetFields(state: RoutineExerciseUiState, onFieldClick: (TargetField) -> Unit) {
+internal fun TargetFields(
+    fields: List<TargetField>,
+    target: Target,
+    numberPad: NumberPadSession<TargetField>?,
+    onFieldClick: (TargetField) -> Unit,
+    inline: Boolean = false,
+    tag: (TargetField) -> String = ::targetFieldTag,
+) {
     val spacing = NextSetTheme.spacing
-    val fields = state.fields
-    Column(verticalArrangement = Arrangement.spacedBy(spacing.md)) {
+    // 펼친 행은 `surface` 카드 안이라 칸 바탕을 한 단계 띄운다.
+    val fieldColor = if (inline) NextSetTheme.colors.surface2 else NextSetTheme.colors.surface
+    val content: @Composable () -> Unit = {
         if (TargetField.WEIGHT in fields) {
             TargetRow(stringResource(R.string.routine_target_weight_label)) {
-                TargetInput(state, TargetField.WEIGHT, stringResource(R.string.routine_target_weight_label), 72.dp, onFieldClick)
+                TargetInput(target, numberPad, TargetField.WEIGHT, stringResource(R.string.routine_target_weight_label), 72.dp, onFieldClick, tag, fieldColor)
                 UnitText(stringResource(R.string.unit_kg))
             }
         }
         if (TargetField.REPS in fields) {
             TargetRow(stringResource(R.string.routine_target_reps_label)) {
-                TargetInput(state, TargetField.REPS, stringResource(R.string.routine_target_reps_label), 64.dp, onFieldClick)
+                TargetInput(target, numberPad, TargetField.REPS, stringResource(R.string.routine_target_reps_label), 64.dp, onFieldClick, tag, fieldColor)
                 UnitText(stringResource(R.string.unit_reps))
             }
         }
         if (TargetField.DURATION in fields) {
             TargetRow(stringResource(R.string.routine_target_duration_label)) {
-                TargetInput(state, TargetField.DURATION, stringResource(R.string.routine_target_duration_label), 88.dp, onFieldClick)
+                TargetInput(target, numberPad, TargetField.DURATION, stringResource(R.string.routine_target_duration_label), 88.dp, onFieldClick, tag, fieldColor)
             }
         }
+    }
+    if (inline) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(spacing.sm),
+        ) { content() }
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(spacing.md)) { content() }
     }
 }
 
@@ -241,21 +266,24 @@ private fun TargetRow(label: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun TargetInput(
-    state: RoutineExerciseUiState,
+    target: Target,
+    pad: NumberPadSession<TargetField>?,
     field: TargetField,
     label: String,
     width: Dp,
     onFieldClick: (TargetField) -> Unit,
+    tag: (TargetField) -> String,
+    containerColor: Color,
 ) {
-    val pad = state.numberPad
     val selected = pad?.focused?.id == field
     NumberInputField(
-        value = if (selected) pad.entry.displayText else NumberEntry.displayTextOf(field.kind, state.target.amountOf(field)),
+        value = if (selected) pad.entry.displayText else NumberEntry.displayTextOf(field.kind, target.amountOf(field)),
         label = label,
         selected = selected,
         onClick = { onFieldClick(field) },
+        containerColor = containerColor,
         modifier = Modifier
-            .testTag(targetFieldTag(field))
+            .testTag(tag(field))
             // 세트 행의 칸 폭을 최소로 두고, 글자가 커지면 넓어진다. 이 화면은 옆에 자리가 남는다.
             .widthIn(min = width)
             .width(IntrinsicSize.Max),

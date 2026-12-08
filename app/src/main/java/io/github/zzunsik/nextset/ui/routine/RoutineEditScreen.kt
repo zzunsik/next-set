@@ -5,6 +5,18 @@ import androidx.compose.material3.HorizontalDivider
 import io.github.zzunsik.nextset.ui.component.groupedRowShape
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import io.github.zzunsik.nextset.ui.component.NumberPadKey
+import io.github.zzunsik.nextset.ui.component.NumberPadScaffold
+import io.github.zzunsik.nextset.ui.component.NumberPadSession
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,12 +58,21 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 /** 루틴 편집 목록의 테스트 태그. */
 const val ROUTINE_EDIT_LIST_TAG = "routineEditList"
 
+/** 루틴 편집에서 펼친 행([itemId])의 목표 칸 테스트 태그. */
+fun routineTargetFieldTag(itemId: Long, field: TargetField) = "routine-$itemId-target-${field.name}"
+
 /**
  * 루틴 편집(docs/DESIGN.md "루틴 편집"). 이름 입력 칸, 종목 목록 행(순서 바꾸기 손잡이), "종목 추가", "루틴 지우기".
  * 저장 버튼이 없다. 고친 내용은 바로 저장된다(NF-09).
  *
+ * 종목 행 끝의 펼치기 버튼을 누르면 행 아래에 세트 수(− 3 +)와 목표 칸이 열려 화면을 옮기지 않고 적는다.
+ * 목표 칸은 자체 숫자판으로 적는다(LOG-07). 휴식 시간과 "루틴에서 빼기"는 행을 눌러 여는 종목 설정에 있다.
+ *
  * @param onAddExercise 종목 고르기를 고르기로 연다. 고른 종목은 [RoutineEditViewModel.addExercises]로 들어온다.
  * @param onOpenExercise 종목 행을 눌러 종목 설정을 연다.
+ * @param onToggleExercise 행 끝의 펼치기 버튼. 행을 펼치거나 접는다.
+ * @param onSetCountChange 펼친 행의 세트 수 "−"(−1)와 "+"(+1).
+ * @param onFieldClick 펼친 행의 목표 칸을 눌렀다.
  */
 @Composable
 fun RoutineEditScreen(
@@ -64,6 +85,10 @@ fun RoutineEditScreen(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    onToggleExercise: (Long) -> Unit = {},
+    onSetCountChange: (itemId: Long, delta: Int) -> Unit = { _, _ -> },
+    onFieldClick: (itemId: Long, field: TargetField) -> Unit = { _, _ -> },
+    onNumberPadKey: (NumberPadKey) -> Unit = {},
 ) {
     val colors = NextSetTheme.colors
     val spacing = NextSetTheme.spacing
@@ -88,87 +113,113 @@ fun RoutineEditScreen(
             moveByKey(order, RoutineExercise::id, from, to)
         }
         val settingsLabel = stringResource(R.string.routine_exercise_settings_action)
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .padding(innerPadding)
-                .testTag(ROUTINE_EDIT_LIST_TAG),
-        ) {
-            item(key = "name") {
-                Column(
-                    modifier = Modifier.padding(horizontal = spacing.lg, vertical = spacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(spacing.sm),
-                ) {
-                    SectionTitle(stringResource(R.string.routine_name))
-                    TextInputField(
-                        value = state.name,
-                        onValueChange = onNameChange,
-                        placeholder = stringResource(R.string.routine_name_hint),
+        // 목표 칸을 누르면 이름 칸의 포커스를 거둬 시스템 키보드와 숫자판이 함께 뜨지 않게 한다.
+        val focusManager = LocalFocusManager.current
+        NumberPadScaffold(
+            numberPad = state.numberPadSpec,
+            onNumberPadKey = onNumberPadKey,
+            modifier = Modifier.padding(innerPadding),
+        ) { padPadding ->
+            LazyColumn(
+                state = listState,
+                contentPadding = padPadding,
+                modifier = Modifier.testTag(ROUTINE_EDIT_LIST_TAG),
+            ) {
+                item(key = "name") {
+                    Column(
+                        modifier = Modifier.padding(horizontal = spacing.lg, vertical = spacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(spacing.sm),
+                    ) {
+                        SectionTitle(stringResource(R.string.routine_name))
+                        TextInputField(
+                            value = state.name,
+                            onValueChange = onNameChange,
+                            placeholder = stringResource(R.string.routine_name_hint),
+                        )
+                    }
+                }
+                item(key = "exercisesTitle") {
+                    SectionTitle(
+                        text = stringResource(R.string.routine_exercises),
+                        modifier = Modifier.padding(start = spacing.lg, end = spacing.lg, top = spacing.xl, bottom = spacing.sm),
                     )
                 }
-            }
-            item(key = "exercisesTitle") {
-                SectionTitle(
-                    text = stringResource(R.string.routine_exercises),
-                    modifier = Modifier.padding(start = spacing.lg, end = spacing.lg, top = spacing.xl, bottom = spacing.sm),
-                )
-            }
-            val exercises = order.value
-            if (exercises.isEmpty()) {
-                item(key = "empty") {
-                    Text(
-                        text = stringResource(R.string.routine_no_exercises),
-                        style = NextSetTheme.typography.body,
-                        color = colors.text2,
-                        modifier = Modifier.padding(horizontal = spacing.lg, vertical = spacing.md),
-                    )
+                val exercises = order.value
+                if (exercises.isEmpty()) {
+                    item(key = "empty") {
+                        Text(
+                            text = stringResource(R.string.routine_no_exercises),
+                            style = NextSetTheme.typography.body,
+                            color = colors.text2,
+                            modifier = Modifier.padding(horizontal = spacing.lg, vertical = spacing.md),
+                        )
+                    }
                 }
-            }
-            items(exercises, key = RoutineExercise::id) { item ->
-                val index = exercises.indexOf(item)
-                ReorderableItem(reorderState, key = item.id) { isDragging ->
-                  Column(Modifier.padding(horizontal = spacing.lg).clip(groupedRowShape(index == 0, index == exercises.lastIndex))) {
-                    ReorderableRow(
-                        title = item.exercise.nameKo,
-                        caption = item.summaryText(),
-                        onClick = { onOpenExercise(item) },
-                        onClickLabel = settingsLabel,
-                        canMoveUp = index > 0,
-                        canMoveDown = index < exercises.lastIndex,
-                        onMove = { offset -> exercises.map { it.id }.moved(index, offset)?.let(onReorder) },
-                        onDragStopped = { onReorder(order.value.map { it.id }) },
-                        isDragging = isDragging,
-                        containerColor = colors.surface,
-                        draggingColor = colors.surface2,
-                    )
-                    if (index < exercises.lastIndex) HorizontalDivider(color = colors.line)
-                  }
+                items(exercises, key = RoutineExercise::id) { item ->
+                    val index = exercises.indexOf(item)
+                    ReorderableItem(reorderState, key = item.id) { isDragging ->
+                      Column(Modifier.padding(horizontal = spacing.lg).clip(groupedRowShape(index == 0, index == exercises.lastIndex))) {
+                        val expanded = item.id == state.expandedId
+                        ReorderableRow(
+                            title = item.exercise.nameKo,
+                            caption = item.summaryText(),
+                            onClick = { onOpenExercise(item) },
+                            onClickLabel = settingsLabel,
+                            canMoveUp = index > 0,
+                            canMoveDown = index < exercises.lastIndex,
+                            onMove = { offset -> exercises.map { it.id }.moved(index, offset)?.let(onReorder) },
+                            onDragStopped = { onReorder(order.value.map { it.id }) },
+                            isDragging = isDragging,
+                            containerColor = colors.surface,
+                            draggingColor = colors.surface2,
+                            trailing = {
+                                ExpandButton(
+                                    name = item.exercise.nameKo,
+                                    expanded = expanded,
+                                    onClick = { onToggleExercise(item.id) },
+                                )
+                            },
+                        )
+                        if (expanded) {
+                            InlineTargets(
+                                item = item,
+                                numberPad = state.numberPad,
+                                onSetCountChange = { onSetCountChange(item.id, it) },
+                                onFieldClick = { field ->
+                                    focusManager.clearFocus()
+                                    onFieldClick(item.id, field)
+                                },
+                            )
+                        }
+                        if (index < exercises.lastIndex) HorizontalDivider(color = colors.line)
+                      }
+                    }
                 }
-            }
-            item(key = "add") {
-                OutlinedButton(
-                    onClick = onAddExercise,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = spacing.lg, vertical = spacing.sm)
-                        .heightIn(min = NextSetTheme.sizes.buttonHeight),
-                    shape = NextSetTheme.radius.full,
-                    border = BorderStroke(1.dp, colors.text2),
-                ) {
-                    Text(text = stringResource(R.string.routine_add_exercise), style = NextSetTheme.typography.label)
-                }
-            }
-            if (!state.isNew) {
-                item(key = "delete") {
-                    TextButton(
-                        onClick = { confirmingDelete = true },
+                item(key = "add") {
+                    OutlinedButton(
+                        onClick = onAddExercise,
                         modifier = Modifier
-                            .padding(horizontal = spacing.sm, vertical = spacing.xl)
+                            .fillMaxWidth()
+                            .padding(horizontal = spacing.lg, vertical = spacing.sm)
                             .heightIn(min = NextSetTheme.sizes.buttonHeight),
                         shape = NextSetTheme.radius.full,
-                        colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
+                        border = BorderStroke(1.dp, colors.text2),
                     ) {
-                        Text(text = stringResource(R.string.routine_delete), style = NextSetTheme.typography.label)
+                        Text(text = stringResource(R.string.routine_add_exercise), style = NextSetTheme.typography.label)
+                    }
+                }
+                if (!state.isNew) {
+                    item(key = "delete") {
+                        TextButton(
+                            onClick = { confirmingDelete = true },
+                            modifier = Modifier
+                                .padding(horizontal = spacing.sm, vertical = spacing.xl)
+                                .heightIn(min = NextSetTheme.sizes.buttonHeight),
+                            shape = NextSetTheme.radius.full,
+                            colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
+                        ) {
+                            Text(text = stringResource(R.string.routine_delete), style = NextSetTheme.typography.label)
+                        }
                     }
                 }
             }
@@ -215,4 +266,58 @@ internal fun SectionTitle(text: String, modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .semantics { heading() },
     )
+}
+
+/** 행 끝의 펼치기 버튼. 펼치면 화살표가 위를 향한다. 누르는 영역은 48dp다(NF-10). */
+@Composable
+private fun ExpandButton(name: String, expanded: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(NextSetTheme.sizes.minTouchTarget)) {
+        Icon(
+            painter = painterResource(R.drawable.ic_expand_more),
+            contentDescription = stringResource(
+                if (expanded) R.string.routine_exercise_collapse else R.string.routine_exercise_expand,
+                name,
+            ),
+            tint = NextSetTheme.colors.text2,
+            modifier = Modifier
+                .size(NextSetTheme.sizes.icon)
+                .rotate(if (expanded) 180f else 0f),
+        )
+    }
+}
+
+/** 펼친 행의 세트 수와 목표 칸. 종목 설정과 같은 칸을 쓴다(RTN-03, RTN-04). 목표는 비워 둬도 된다. */
+@Composable
+private fun InlineTargets(
+    item: RoutineExercise,
+    numberPad: NumberPadSession<TargetField>?,
+    onSetCountChange: (Int) -> Unit,
+    onFieldClick: (TargetField) -> Unit,
+) {
+    val spacing = NextSetTheme.spacing
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(NextSetTheme.colors.surface)
+            .padding(start = spacing.lg, end = spacing.lg, bottom = spacing.lg),
+        verticalArrangement = Arrangement.spacedBy(spacing.md),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = stringResource(R.string.routine_exercise_sets),
+                style = NextSetTheme.typography.body,
+                color = NextSetTheme.colors.text,
+                modifier = Modifier.weight(1f),
+            )
+            SetCountStepper(item.setCount, onSetCountChange)
+        }
+        TargetFields(
+            fields = item.exercise.recordType.targetFields(),
+            target = item.target,
+            numberPad = numberPad,
+            onFieldClick = onFieldClick,
+            inline = true,
+            tag = { routineTargetFieldTag(item.id, it) },
+        )
+    }
 }

@@ -7,7 +7,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.zzunsik.nextset.domain.model.RoutineDetail
 import io.github.zzunsik.nextset.domain.model.RoutineExercise
+import io.github.zzunsik.nextset.domain.model.Target
 import io.github.zzunsik.nextset.domain.repository.RoutineRepository
+import io.github.zzunsik.nextset.ui.component.NumberPadEvent
+import io.github.zzunsik.nextset.ui.component.NumberPadField
+import io.github.zzunsik.nextset.ui.component.NumberPadKey
+import io.github.zzunsik.nextset.ui.component.NumberPadSession
+import io.github.zzunsik.nextset.ui.component.NumberPadSpec
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -28,10 +34,24 @@ data class RoutineEditUiState(
     val loading: Boolean = true,
     /** 루틴이 없다(다른 곳에서 지웠다). */
     val missing: Boolean = false,
-)
+    /** 펼친 종목 행([RoutineExercise.id]). 펼친 행에서 세트 수와 목표를 바로 적는다. 접혀 있으면 null. */
+    val expandedId: Long? = null,
+    /** 펼친 행의 열린 숫자판. 닫혀 있으면 null. */
+    val numberPad: NumberPadSession<TargetField>? = null,
+    /** 펼친 행 다음에 이어 적을, 함께 더한 종목이 있다. 그러면 마지막 칸의 "다음" 키가 "완료"로 바뀌지 않는다. */
+    val hasNextToFill: Boolean = false,
+) {
+    /** 숫자판의 키 구성. 함께 더한 다음 종목이 있으면 마지막 칸에서도 "다음"이다. */
+    val numberPadSpec: NumberPadSpec?
+        get() = numberPad?.let { NumberPadSpec(it.focused.kind, it.isLastField && !hasNextToFill) }
+}
 
 /**
- * 루틴 편집(RTN-01, RTN-02). 저장 버튼 없이 고칠 때마다 저장한다(NF-09). 쓰기는 부른 순서대로 한다([SerialWriter]).
+ * 루틴 편집(RTN-01~RTN-04). 저장 버튼 없이 고칠 때마다 저장한다(NF-09). 쓰기는 부른 순서대로 한다([SerialWriter]).
+ *
+ * 종목 행을 펼치면 세트 수와 목표를 그 자리에서 적는다. 종목을 더하면 새로 더한 첫 종목을 펼치고,
+ * 그 종목의 마지막 칸에서 숫자판의 "다음"을 누르면 함께 더한 다음 종목을 펼쳐 이어 적는다.
+ * 목표는 비워 둔 채 더한다. 지난 기록으로 미리 채우지 않는다(#154 결정).
  *
  * @param isNew "새 루틴"으로 막 만든 루틴이다. 이름도 종목도 없이 나가면 버린다([leave]).
  * @param newRoutineName 이름을 비웠을 때 저장할 이름("새 루틴"). 문자열 리소스에서 받는다(NF-03).
@@ -52,6 +72,16 @@ class RoutineEditViewModel(
      */
     private val name = MutableStateFlow<String?>(null)
 
+    /** 화면에서 고친 세트 수와 목표. 저장소의 Flow가 따라오기 전에도 친 값이 보이게 덮어 쓴다. 종목 설정을 열면 그 종목 것을 버린다. */
+    private data class Draft(val setCount: Int, val target: Target)
+
+    private val drafts = MutableStateFlow<Map<Long, Draft>>(emptyMap())
+    private val expandedId = MutableStateFlow<Long?>(null)
+    private val numberPad = MutableStateFlow<NumberPadSession<TargetField>?>(null)
+
+    /** 마지막으로 함께 더한 종목들(더한 순서). 앞 종목의 마지막 칸에서 "다음"을 누르면 다음 종목을 펼친다. */
+    private val fillQueue = MutableStateFlow<List<Long>>(emptyList())
+
     /** 이름 칸에 보일 글자. Compose 상태라 친 즉시 칸에 반영된다. */
     var nameText: String by mutableStateOf("")
         private set
@@ -68,13 +98,25 @@ class RoutineEditViewModel(
         }
     }
 
-    val uiState: StateFlow<RoutineEditUiState> = combine(detail, name) { detail, name ->
+    val uiState: StateFlow<RoutineEditUiState> = combine(
+        combine(detail, name, ::Pair),
+        drafts,
+        expandedId,
+        numberPad,
+        fillQueue,
+    ) { (detail, name), drafts, expanded, pad, queue ->
+        val exercises = detail?.exercises.orEmpty().map { item ->
+            drafts[item.id]?.let { item.copy(setCount = it.setCount, target = it.target) } ?: item
+        }
         RoutineEditUiState(
             isNew = isNew,
             name = name.orEmpty(),
-            exercises = detail?.exercises.orEmpty(),
+            exercises = exercises,
             loading = name == null,
             missing = name != null && detail == null,
+            expandedId = expanded,
+            numberPad = pad,
+            hasNextToFill = nextToFill(expanded, queue, exercises) != null,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), RoutineEditUiState(isNew = isNew))
 
@@ -85,12 +127,74 @@ class RoutineEditViewModel(
         writes.enqueue { repository.renameRoutine(routineId, value.trim().ifEmpty { newRoutineName }) }
     }
 
-    /** 종목 고르기에서 고른 종목을 고른 순서대로 끝에 더한다(RTN-02). 세트 수는 [DEFAULT_SET_COUNT], 목표는 비운다. */
+    /**
+     * 종목 고르기에서 고른 종목을 고른 순서대로 끝에 더한다(RTN-02). 세트 수는 [DEFAULT_SET_COUNT], 목표는 비운다.
+     * 더한 뒤 새로 더한 첫 종목을 펼친다.
+     */
     fun addExercises(exerciseIds: List<String>) {
         if (exerciseIds.isEmpty()) return
         writes.enqueue {
-            exerciseIds.forEach { repository.addRoutineExercise(routineId, it, DEFAULT_SET_COUNT) }
+            val added = exerciseIds.map { repository.addRoutineExercise(routineId, it, DEFAULT_SET_COUNT) }
+            numberPad.value = null
+            fillQueue.value = added
+            expandedId.value = added.first()
         }
+    }
+
+    /** 종목 행을 펼치거나 접는다. 다른 행을 펼치면 앞 행은 접힌다. 열린 숫자판은 닫는다. */
+    fun onToggleExercise(itemId: Long) {
+        numberPad.value = null
+        expandedId.value = if (expandedId.value == itemId) null else itemId
+    }
+
+    /** 펼친 행의 세트 수를 [delta]만큼 바꾼다. 1 아래나 [MAX_SET_COUNT] 위로는 가지 않는다(RTN-04). */
+    fun onSetCountChange(itemId: Long, delta: Int) {
+        val item = itemOf(itemId) ?: return
+        val next = (item.setCount + delta).coerceIn(MIN_SET_COUNT, MAX_SET_COUNT)
+        if (next != item.setCount) save(itemId, Draft(next, item.target))
+    }
+
+    /** 펼친 행의 목표 칸을 눌렀다. 숫자판을 열거나, 열려 있으면 그 칸으로 옮긴다. */
+    fun onFieldClick(itemId: Long, field: TargetField) {
+        val item = itemOf(itemId) ?: return
+        if (expandedId.value != itemId) return
+        val fields = item.exercise.recordType.targetFields()
+        val index = fields.indexOf(field).takeIf { it >= 0 } ?: return
+        val open = numberPad.value
+        numberPad.value = if (open != null && open.fields.map { it.id } == fields) open.focus(index) else openPad(item, index)
+    }
+
+    /**
+     * 숫자판 키. 값이 바뀌면 저장한다. "숫자판 닫기"는 숫자판만 닫는다. 마지막 칸의 "다음"은 함께 더한 다음 종목이 있으면
+     * 그 종목을 펼쳐 첫 칸부터 이어 적고, 없으면 숫자판만 닫는다("완료", docs/DESIGN.md `NumberPad`).
+     */
+    fun onNumberPadKey(key: NumberPadKey) {
+        val session = numberPad.value ?: return
+        val itemId = expandedId.value ?: return
+        val item = itemOf(itemId) ?: return
+        val result = session.press(key)
+        var target = item.target
+        result.events.forEach { event ->
+            if (event is NumberPadEvent.ValueChanged) target = target.with(event.id, event.amount)
+        }
+        if (target != item.target) save(itemId, Draft(item.setCount, target))
+        val next = if (NumberPadEvent.Finished in result.events) {
+            nextToFill(itemId, fillQueue.value, uiState.value.exercises)
+        } else {
+            null
+        }
+        if (next != null) {
+            expandedId.value = next.id
+            numberPad.value = openPad(next, 0)
+        } else {
+            numberPad.value = result.session
+        }
+    }
+
+    /** 종목 설정 화면을 연다. 숫자판을 닫고, 그 화면이 고친 값을 보이도록 이 화면이 들고 있던 값을 버린다. */
+    fun onOpenExercise(itemId: Long) {
+        numberPad.value = null
+        drafts.value -= itemId
     }
 
     /** 종목 순서를 [orderedIds]로 바꾼다(RTN-02). */
@@ -131,7 +235,25 @@ class RoutineEditViewModel(
         }
     }
 
+    private fun itemOf(itemId: Long): RoutineExercise? = uiState.value.exercises.find { it.id == itemId }
+
+    private fun openPad(item: RoutineExercise, index: Int): NumberPadSession<TargetField> {
+        val fields = item.exercise.recordType.targetFields()
+        return NumberPadSession.open(fields.map { NumberPadField(it, it.kind, item.target.amountOf(it)) }, index)
+    }
+
+    private fun save(itemId: Long, draft: Draft) {
+        drafts.value += itemId to draft
+        writes.enqueue { repository.updateRoutineExercise(itemId, draft.setCount, draft.target) }
+    }
+
     private companion object {
         const val STOP_TIMEOUT_MS = 5_000L
+
+        /** [expanded] 다음에 이어 적을, 함께 더한 종목. [queue]에 없는 행을 펼쳤거나 마지막이면 null. */
+        fun nextToFill(expanded: Long?, queue: List<Long>, exercises: List<RoutineExercise>): RoutineExercise? {
+            val index = queue.indexOf(expanded ?: return null).takeIf { it >= 0 } ?: return null
+            return queue.drop(index + 1).firstNotNullOfOrNull { id -> exercises.find { it.id == id } }
+        }
     }
 }

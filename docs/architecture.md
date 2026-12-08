@@ -1139,8 +1139,8 @@ CI에서 빌드한 뒤 `git status --porcelain app/schemas`가 비어 있는지 
 | HOME-06 | `workout`(`finished_at` 비움) | DAO, 화면 상태 | |
 | RTN-01 | `routine` | 저장소 | 삭제 전파는 외래 키 |
 | RTN-02 | `routine_exercise` | 저장소 | |
-| RTN-03 | `routine_exercise.set_count`, `target_*` | 저장소, `domain` 검증 | |
-| RTN-04 | `routine_exercise` | `domain` 검증 | 세트 수 1 이상, 목표는 null 허용 |
+| RTN-03 | `routine_exercise.set_count`, `target_*` | 저장소, `domain` 검증 | 루틴 편집의 펼친 행과 종목 설정이 같은 열을 고친다(#154). 루틴 편집은 친 값을 화면 상태에 덮어 두고 쓰기를 차례로 보낸다. 종목 설정으로 가면 그 종목의 덮은 값을 버려 종목 설정이 고친 값을 보인다 |
+| RTN-04 | `routine_exercise` | `domain` 검증 | 세트 수 1 이상, 목표는 null 허용. 종목을 더할 때 목표는 비운다(지난 기록으로 채우지 않는다, #154) |
 | RTN-05 | `routine.position` | 저장소 | |
 | LOG-01 | `workout_exercise`, `workout_set` | 화면 | |
 | LOG-02 | `workout_set` | 화면, DAO | 직전 기록 열은 질의로 구한다 |
