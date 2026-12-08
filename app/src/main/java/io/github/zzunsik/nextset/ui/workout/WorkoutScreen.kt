@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -176,7 +175,8 @@ private fun KeepFocusedPanelComposed(state: WorkoutUiState, listState: LazyListS
  * [showElapsed]이면 루틴 이름 아래 줄에 경과 시간을 보인다(#160). 바의 높이는 경과 시간과 상관없이
  * 버튼과 루틴 이름으로만 정해서, 시간이 나타나고 사라져도 아래 목록이 들썩이지 않는다.
  * 이름과 시간 두 줄이 바에 들어가면(글자 100%) 두 줄을 바의 가운데에 두고, 넘치면(글자를 키웠을 때)
- * 이름을 바의 위에 붙이고 시간이 목록 위로 걸쳐 그려진다.
+ * 이름을 바의 위에 붙이고 시간이 목록 위로 걸쳐 그려진다. 이때 넘친 높이만큼 화면 폭 전체에 바탕 띠를 깔아
+ * 시간 옆으로 목록 글자가 조각나 보이지 않게 한다.
  */
 @Composable
 private fun WorkoutTopBar(state: WorkoutUiState, now: Instant, showElapsed: Boolean, actions: WorkoutActions) {
@@ -206,7 +206,10 @@ private fun WorkoutTopBar(state: WorkoutUiState, now: Instant, showElapsed: Bool
                     MenuItem(R.string.workout_discard, true) { menu = false; actions.onDiscard() }
                 }
             }
-            if (showElapsed) TopBarElapsed(state, now)
+            if (showElapsed) {
+                TopBarElapsed(state, now)
+                Box(Modifier.background(colors.bg))
+            }
         },
         modifier = Modifier.zIndex(1f).fillMaxWidth().statusBarsPadding().padding(horizontal = spacing.xs),
     ) { measurables, constraints ->
@@ -219,6 +222,10 @@ private fun WorkoutTopBar(state: WorkoutUiState, now: Instant, showElapsed: Bool
         val name = measurables[1].measure(Constraints(minWidth = nameWidth, maxWidth = nameWidth))
         val elapsed = measurables.getOrNull(4)?.measure(Constraints(maxWidth = nameWidth))
         val height = maxOf(back.height, name.height, finish.height, more.height)
+        val elapsedTop = elapsed?.let { Alignment.CenterVertically.align(name.height + it.height, height).coerceAtLeast(0) } ?: 0
+        val overflow = elapsed?.let { elapsedTop + name.height + it.height - height } ?: 0
+        // 바의 좌우 여백(spacing.xs)까지 덮어 화면 폭 전체에 깐다.
+        val strip = if (overflow > 0) measurables[5].measure(Constraints.fixed(constraints.maxWidth + gap * 2, overflow)) else null
         layout(constraints.maxWidth, height) {
             fun Placeable.center() = Alignment.CenterVertically.align(this.height, height)
             back.place(0, back.center())
@@ -226,9 +233,9 @@ private fun WorkoutTopBar(state: WorkoutUiState, now: Instant, showElapsed: Bool
             if (elapsed == null) {
                 name.place(nameX, name.center())
             } else {
-                val top = Alignment.CenterVertically.align(name.height + elapsed.height, height).coerceAtLeast(0)
-                name.place(nameX, top)
-                elapsed.place(nameX, top + name.height)
+                strip?.place(-gap, height)
+                name.place(nameX, elapsedTop)
+                elapsed.place(nameX, elapsedTop + name.height)
             }
             val finishX = nameX + nameWidth + gap
             finish.place(finishX, finish.center())
@@ -239,7 +246,7 @@ private fun WorkoutTopBar(state: WorkoutUiState, now: Instant, showElapsed: Bool
 
 /**
  * 상단 바의 경과 시간. 1초마다 읽지 않도록 liveRegion을 주지 않고 "운동 시간 12분 34초"로 읽는다(#160).
- * 글자를 키우면 목록 위로 걸칠 수 있어 바와 같은 바탕을 깐다. 넘치면 12sp까지 줄인다.
+ * 넘치면 12sp까지 줄인다. 글자를 키워 목록 위로 걸칠 때의 바탕은 상단 바가 깐다.
  */
 @Composable
 private fun TopBarElapsed(state: WorkoutUiState, now: Instant) {
@@ -247,8 +254,7 @@ private fun TopBarElapsed(state: WorkoutUiState, now: Instant) {
     val description = workoutElapsedClockDescription(state.startedAt, now)
     Text(workoutElapsedClock(state.startedAt, now), style = style, color = NextSetTheme.colors.text2, maxLines = 1,
         autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = style.fontSize),
-        modifier = Modifier.testTag(TOP_BAR_ELAPSED_TAG).clearAndSetSemantics { contentDescription = description }
-            .background(NextSetTheme.colors.bg, RoundedCornerShape(bottomEnd = NextSetTheme.spacing.sm)).padding(end = NextSetTheme.spacing.sm))
+        modifier = Modifier.testTag(TOP_BAR_ELAPSED_TAG).clearAndSetSemantics { contentDescription = description })
 }
 
 @Composable
