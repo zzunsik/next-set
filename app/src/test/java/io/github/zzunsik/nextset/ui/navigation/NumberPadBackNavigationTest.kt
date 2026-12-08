@@ -146,7 +146,9 @@ class NumberPadBackNavigationTest {
         compose.onNodeWithText(text(R.string.report_edit_done)).assertExists()
 
         // 홈으로 돌아가 기록 화면의 화면 상태를 정리한다. 남겨 두면 데이터베이스를 닫은 뒤에도 읽으려 한다.
+        // 기록 상세를 나가는 일은 저장소 쓰기 뒤에 끝난다. 기록 목록이 보일 때까지 기다린다.
         systemBack()
+        waitFor(hasText(text(R.string.history_add_past)))
         compose.onNodeWithText(text(R.string.nav_home)).performClick()
         waitFor(hasTestTag(HOME_LIST_TAG))
     }
