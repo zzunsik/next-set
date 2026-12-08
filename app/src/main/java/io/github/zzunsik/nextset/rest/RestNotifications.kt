@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.Intent
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import android.view.View
+import android.widget.RemoteViews
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -19,8 +21,8 @@ import io.github.zzunsik.nextset.domain.rest.SetTimerState
 /**
  * 휴식 알림(REST-07, REST-08). 휴식 중 알림 하나와 휴식 끝 알림 하나다(docs/rest-timer.md "Live Updates").
  *
- * 휴식 중 알림은 남은 시간을 시스템이 세는 카운트다운으로 보여 주고 승격(Live Updates)을 요청한다. 앱은 알림을 1초마다 고치지 않는다.
- * 승격 여부는 기기가 정하고, 승격되지 않으면 같은 알림이 일반 알림으로 보인다. 알림 권한이 없으면 아무것도 보이지 않는다.
+ * 휴식 중 알림은 남은 시간을 시스템이 세는 큰 카운트다운(커스텀 뷰)으로 보여 준다. 앱은 알림을 1초마다 고치지 않는다.
+ * 커스텀 뷰 때문에 승격(Live Updates)되지 않고 일반 알림으로 보인다(#155). 알림 권한이 없으면 아무것도 보이지 않는다.
  */
 class RestNotifications(private val context: Context) {
     private val manager = NotificationManagerCompat.from(context)
@@ -49,45 +51,56 @@ class RestNotifications(private val context: Context) {
     fun enabled(): Boolean = manager.areNotificationsEnabled()
 
     /**
-     * 휴식 중 알림. [nowElapsed]와 [nowWall]은 같은 순간의 단조 시계와 벽시계다. 카운트다운은 벽시계의 끝나는 시각까지 센다.
+     * 휴식 중 알림. [nowElapsed]와 [nowWall]은 같은 순간의 단조 시계와 벽시계다.
+     *
+     * 남은 시간은 커스텀 뷰의 큰 카운트다운(`Chronometer`)으로 접힌·펼친 알림 모두에 보이고, 다음 세트는 그 아래 줄이다(#155).
+     * 시스템이 세므로 앱은 알림을 1초마다 고치지 않는다. 휴식이 끝나 "0:00"을 보이는 동안([RestTimerState.finished])은
+     * 카운트다운을 0에 멈추고 버튼을 뺀다.
      */
     fun ongoing(state: RestTimerState?, nowElapsed: Long, nowWall: Long): Notification {
-        ensureChannels()
-        val builder = NotificationCompat.Builder(context, CHANNEL_ONGOING)
-            .setSmallIcon(R.drawable.ic_rest_timer)
-            .setContentTitle(context.getString(R.string.rest_notification_title))
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setSilent(true)
-            .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .setContentIntent(openAppIntent())
+        val title = context.getString(R.string.rest_notification_title)
+        val detail = state?.nextSet?.let { context.getString(R.string.rest_next_set, it) }
+        val remaining = state?.takeUnless { it.finished }?.remainingMillis(nowElapsed)
+        val builder = timerBuilder(title, detail, if (state == null) null else remaining ?: 0L, nowElapsed, nowWall)
             .setDeleteIntent(RestTimerActionReceiver.pendingIntent(context, RestTimerActionReceiver.ACTION_DISMISSED))
-            .setRequestPromotedOngoing(true)
-        if (state != null) {
-            state.nextSet?.let { builder.setContentText(context.getString(R.string.rest_next_set, it)) }
-            builder
-                .setWhen(nowWall + state.remainingMillis(nowElapsed))
-                .setShowWhen(true)
-                .setUsesChronometer(true)
-                .setChronometerCountDown(true)
-                .addAction(0, context.getString(R.string.rest_decrease, RestTimerRules.STEP_SECONDS), action(RestTimerActionReceiver.ACTION_DECREASE))
-                .addAction(0, context.getString(R.string.rest_increase, RestTimerRules.STEP_SECONDS), action(RestTimerActionReceiver.ACTION_INCREASE))
-                .addAction(0, context.getString(R.string.rest_skip), action(RestTimerActionReceiver.ACTION_SKIP))
-        }
+        if (state != null && !state.finished) restActions().forEach(builder::addAction)
         return builder.build()
     }
 
     /**
-     * 세트 타이머가 도는 동안의 알림(LOG-18). 휴식 중 알림과 같은 자리(같은 ID와 채널)를 쓰고 남은 시간만 보인다.
+     * 세트 타이머가 도는 동안의 알림(LOG-18). 휴식 중 알림과 같은 자리(같은 ID와 채널), 같은 모양이고 남은 시간만 보인다.
      * 휴식이 시작되면 서비스가 휴식 중 알림으로 바꾼다.
      */
-    fun ongoingSetTimer(state: SetTimerState, nowElapsed: Long, nowWall: Long): Notification {
+    fun ongoingSetTimer(state: SetTimerState, nowElapsed: Long, nowWall: Long): Notification =
+        timerBuilder(context.getString(R.string.set_timer_notification_title), null, state.remainingMillis(nowElapsed), nowElapsed, nowWall)
+            .build()
+
+    /** 휴식 중 알림의 버튼. 순서대로 놓인다. 버튼을 더할 때는 여기에 더한다. */
+    private fun restActions(): List<NotificationCompat.Action> = listOf(
+        NotificationCompat.Action(0, context.getString(R.string.rest_decrease, RestTimerRules.STEP_SECONDS), action(RestTimerActionReceiver.ACTION_DECREASE)),
+        NotificationCompat.Action(0, context.getString(R.string.rest_increase, RestTimerRules.STEP_SECONDS), action(RestTimerActionReceiver.ACTION_INCREASE)),
+        NotificationCompat.Action(0, context.getString(R.string.rest_skip), action(RestTimerActionReceiver.ACTION_SKIP)),
+    )
+
+    /**
+     * 휴식 중 알림과 세트 타이머 알림의 공통 틀. [remainingMillis]가 null이면 남은 시간을 보이지 않는다.
+     *
+     * 커스텀 뷰가 있으면 Android의 Live Updates 승격 조건("`RemoteViews` 없음")에 맞지 않아 승격되지 않는다.
+     * 남은 시간이 잘 보이는 것을 승격(상태바 칩)보다 앞에 두었다(#155, docs/rest-timer.md "알림 모양").
+     * 승격 요청과 제목·본문·머리줄의 카운트다운은 그대로 둔다. 커스텀 뷰를 그리지 않는 곳(일부 잠금 화면, 연결한 시계 등)에서는
+     * 표준 알림처럼 보이게 하려는 것이다(추론).
+     */
+    private fun timerBuilder(
+        title: String,
+        detail: String?,
+        remainingMillis: Long?,
+        nowElapsed: Long,
+        nowWall: Long,
+    ): NotificationCompat.Builder {
         ensureChannels()
-        return NotificationCompat.Builder(context, CHANNEL_ONGOING)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ONGOING)
             .setSmallIcon(R.drawable.ic_rest_timer)
-            .setContentTitle(context.getString(R.string.set_timer_notification_title))
+            .setContentTitle(title)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
@@ -95,11 +108,44 @@ class RestNotifications(private val context: Context) {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(openAppIntent())
-            .setWhen(nowWall + state.remainingMillis(nowElapsed))
-            .setShowWhen(true)
-            .setUsesChronometer(true)
-            .setChronometerCountDown(true)
-            .build()
+            .setRequestPromotedOngoing(true)
+        detail?.let(builder::setContentText)
+        if (remainingMillis != null) {
+            val running = remainingMillis > 0
+            builder
+                .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+                .setCustomContentView(timerViews(R.layout.notification_timer, title, detail, remainingMillis, nowElapsed, running))
+                .setCustomBigContentView(timerViews(R.layout.notification_timer_big, title, detail, remainingMillis, nowElapsed, running))
+            if (running) {
+                builder
+                    .setWhen(nowWall + remainingMillis)
+                    .setShowWhen(true)
+                    .setUsesChronometer(true)
+                    .setChronometerCountDown(true)
+            } else {
+                builder.setShowWhen(false)
+            }
+        }
+        return builder
+    }
+
+    /** 커스텀 뷰. 카운트다운은 단조 시계 기준으로 끝나는 시각까지 센다. [running]이 아니면 0에 멈춘다. */
+    private fun timerViews(
+        layout: Int,
+        label: String,
+        detail: String?,
+        remainingMillis: Long,
+        nowElapsed: Long,
+        running: Boolean,
+    ): RemoteViews = RemoteViews(context.packageName, layout).apply {
+        setTextViewText(R.id.timer_label, label)
+        if (detail == null) {
+            setViewVisibility(R.id.timer_detail, View.GONE)
+        } else {
+            setTextViewText(R.id.timer_detail, detail)
+        }
+        setChronometer(R.id.timer_chronometer, nowElapsed + remainingMillis.coerceAtLeast(0), null, running)
+        setChronometerCountDown(R.id.timer_chronometer, true)
     }
 
     /** 휴식 중 알림을 고친다. 서비스가 이미 같은 ID로 띄워 둔 알림이다. */

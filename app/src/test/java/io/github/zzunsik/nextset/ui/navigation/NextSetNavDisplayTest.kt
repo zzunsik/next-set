@@ -97,7 +97,7 @@ class NextSetNavDisplayTest {
         compose.onNodeWithContentDescription(app.getString(R.string.navigate_back)).performClick()
         compose.onNodeWithText("Test Font").assertIsDisplayed()
         compose.onNodeWithContentDescription(app.getString(R.string.navigate_back)).performClick()
-        compose.onNodeWithText(app.getString(R.string.settings_default_rest)).assertIsDisplayed()
+        compose.onNodeWithText(app.getString(R.string.settings_default_rest)).performScrollTo().assertIsDisplayed()
     }
 
     /** 설정의 "종목 관리"가 종목 고르기를 관리로 연다(#21). */

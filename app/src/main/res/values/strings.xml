@@ -89,6 +89,10 @@
     <string name="settings_set_timer_alert_note">시간 종목의 세트 타이머가 이만큼 남았을 때 소리나 진동으로 알려요. 끝날 때는 늘 알려요.</string>
     <string name="set_timer_alert_off">끄기</string>
     <string name="set_timer_alert_seconds">%1$d초 전</string>
+    <string name="settings_rest_end_sound">휴식 끝 소리</string>
+    <string name="settings_rest_end_sound_note">항상 울리기는 무음·진동 모드에서도 알람 음량으로 울려요. 방해 금지 모드에서는 울리지 않아요.</string>
+    <string name="rest_end_sound_follow_ringer">벨소리 모드 따르기</string>
+    <string name="rest_end_sound_always">항상 울리기</string>
     <string name="theme_mode_system">시스템 설정 따름</string>
     <string name="theme_mode_light">밝게</string>
     <string name="theme_mode_dark">어둡게</string>

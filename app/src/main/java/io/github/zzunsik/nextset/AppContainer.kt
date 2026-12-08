@@ -20,7 +20,9 @@ import io.github.zzunsik.nextset.domain.repository.RoutineRepository
 import io.github.zzunsik.nextset.domain.repository.SettingsRepository
 import io.github.zzunsik.nextset.domain.repository.WorkoutRepository
 import io.github.zzunsik.nextset.domain.rest.RestTimerEngine
+import io.github.zzunsik.nextset.domain.model.RestEndSound
 import io.github.zzunsik.nextset.rest.AndroidRestTimerEffects
+import io.github.zzunsik.nextset.rest.RestSignaler
 import io.github.zzunsik.nextset.rest.RestTimerController
 import io.github.zzunsik.nextset.domain.rest.SetTimerEngine
 import io.github.zzunsik.nextset.rest.AndroidSetTimerEffects
@@ -30,6 +32,10 @@ import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -92,6 +98,15 @@ class AppContainer(context: Context) {
     }
 
     /**
+     * 휴식 끝 소리 설정(SET-05). 신호를 낼 때 기다리지 않고 읽도록 앱 범위에서 저장소를 계속 본다.
+     * 휴식 타이머를 처음 쓸 때 읽기 시작하고, 첫 값을 읽기 전에는 처음 값(벨소리 모드 따르기)이다.
+     */
+    private val restEndSound: StateFlow<RestEndSound> by lazy {
+        settingsRepository.observeSettings().map { it.restEndSound }
+            .stateIn(appScope, SharingStarted.Eagerly, RestEndSound.FOLLOW_RINGER)
+    }
+
+    /**
      * 휴식 타이머(REST-01~REST-09). 앱에 하나다. 처음 쓸 때 남겨 둔 휴식을 되살리고 신호를 내기 시작한다.
      * 신호는 앱이 살아 있는 동안 도는 범위에서 낸다. 프로세스가 끝나면 함께 끝난다.
      */
@@ -99,7 +114,7 @@ class AppContainer(context: Context) {
         RestTimerController(
             engine = RestTimerEngine(SystemClock::elapsedRealtime),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-            effects = AndroidRestTimerEffects(appContext),
+            effects = AndroidRestTimerEffects(appContext, signaler = RestSignaler(appContext, endSound = restEndSound::value)),
         )
     }
 

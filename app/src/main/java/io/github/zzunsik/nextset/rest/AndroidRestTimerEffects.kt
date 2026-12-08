@@ -31,7 +31,7 @@ class AndroidRestTimerEffects(
 
     override fun signal(cue: RestCue) {
         // 기기에서 신호 시각과 방법을 확인할 수 있게 남긴다(adb logcat -s RestTimer).
-        Log.d(TAG, "신호 $cue ${signaler.output()}")
+        Log.d(TAG, "신호 $cue ${signaler.output(cue)}")
         signaler.signal(cue)
     }
 

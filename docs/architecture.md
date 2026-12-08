@@ -559,12 +559,14 @@ erDiagram
 | `latest_release_version` | TEXT | 예 | 마지막 확인에서 읽은 최신 정식판의 versionName(UPD-04). 버전 3 |
 | `skipped_release_version` | TEXT | 예 | "이 버전 건너뛰기"로 고른 versionName(UPD-05). 버전 3 |
 | `whats_new_seen_version` | TEXT | 예 | 새 기능 카드를 본(닫은) 마지막 versionName(WN-02). 시험판은 `-rc.N`을 뗀 값. 비어 있으면 처음 설치인지로 정한다(docs/DESIGN.md "홈"). 스키마 버전 4에서 더했다(#147) |
+| `rest_end_sound` | TEXT | 아니오 | 휴식 끝 소리(SET-05). `FOLLOW_RINGER`(기본), `ALWAYS`. 스키마 버전 5에서 더했다(#155) |
 
 - 행이 없으면 저장소 구현이 기본값을 돌려준다. 처음 쓸 때 행을 만든다.
 - 기본 휴식 시간의 초깃값은 120초(2분)다(협의). 늘리고 줄이는 폭 15초는 화면이 갖는 값이라 저장하지 않는다.
 - `notification_prompt_declined`는 휴식 바의 '알림 켜기'를 눌러 뜬 시스템 창에서 알림을 거절했는지다(협의). 1이면 버튼을 숨기고 설정 화면에서만 안내한다. 언제 1로 바꾸는지는 휴식 타이머 설계(#16)가 정한다.
 - `whats_new_seen_version`과 새 버전 확인 열 넷은 이 기기의 상태라 백업에 넣지 않고, 백업을 가져와도 그대로 둔다.
 - `set_timer_alert_seconds`는 이 기기의 설정으로 두고 백업에 넣지 않는다. 백업 형식 버전을 올리지 않으려고 미뤘다(#114). 백업을 가져와도 그 기기의 값을 그대로 둔다.
+- `rest_end_sound`도 같은 까닭으로 이 기기의 설정으로 두고 백업에 넣지 않는다(#155). 기기의 소리 환경에 딸린 값이다. 백업을 가져와도 그 기기의 값을 그대로 둔다.
 - 새 버전 확인의 네 열은 이 기기의 설정과 상태라 백업에 넣지 않는다(#131). 백업 형식 버전을 올리지 않는다. 백업을 가져와도 그 기기의 값을 그대로 둔다. 가져오기는 `app_settings`의 기존 행을 복사해 백업의 값만 바꾸므로 따로 할 일이 없다.
 - `builtin_seed_version`, `notification_prompt_declined`, `last_backup_exported_at`은 기기 상태다. 백업에 넣지 않는다. 백업을 가져와도 `notification_prompt_declined`와 `last_backup_exported_at`은 그 기기의 값을 그대로 두고, `builtin_seed_version`은 가져온 뒤 내장 종목을 다시 반영하며 새로 쓴다.
 
@@ -1074,7 +1076,7 @@ fun nextRoutine(routines: List<Routine>, lastRoutineId: Long?): Routine? {
 5. 첫 릴리스 태그를 달기 전까지는 버전 1을 고쳐 쓴다. 설치한 사용자가 없기 때문이다. 첫 릴리스부터 위 규칙을 적용한다.
 6. 열을 더하는 것처럼 단순한 변경은 자동 마이그레이션(`@AutoMigration`)을 쓰고, 데이터를 옮겨야 하면 손으로 쓴다. 둘 다 같은 테스트를 거친다.
 
-버전 1은 첫 릴리스(v0.1.0)에 들어갔다. 버전 2는 `app_settings.set_timer_alert_seconds`(기본 10)를 더하는 자동 마이그레이션이다(#114). 버전 3은 `app_settings`에 새 버전 확인의 열 넷(`update_check_enabled` 기본 1, 나머지는 비어 있음)을 더하는 자동 마이그레이션이다(#131). `MigrationTest`가 1에서 2, 2에서 3으로 가는 테스트를 갖는다.
+버전 1은 첫 릴리스(v0.1.0)에 들어갔다. 버전 2는 `app_settings.set_timer_alert_seconds`(기본 10)를 더하는 자동 마이그레이션이다(#114). 버전 3은 `app_settings`에 새 버전 확인의 열 넷(`update_check_enabled` 기본 1, 나머지는 비어 있음)을 더하는 자동 마이그레이션이다(#131). 버전 4는 `app_settings.whats_new_seen_version`(#147), 버전 5는 `app_settings.rest_end_sound`(기본 `FOLLOW_RINGER`, #155)를 더하는 자동 마이그레이션이다. `MigrationTest`가 버전마다 다음 버전으로 가는 테스트를 갖는다.
 
 1차 검토 뒤에 더한 열 셋(`exercise.sub_part`, `workout_exercise.record_type`, `app_settings.notification_prompt_declined`)은 5번에 따라 버전 1에 넣는다. 마이그레이션은 쓰지 않는다. 릴리스 뒤에 `record_type` 같은 사본 열을 더하게 되면 손으로 쓴 마이그레이션에서 원본 열의 값으로 채운다.
 
@@ -1171,6 +1173,7 @@ CI에서 빌드한 뒤 `git status --porcelain app/schemas`가 비어 있는지 
 | SET-01 | `app_settings.default_rest_seconds` | 저장소 | |
 | SET-02 | `app_settings.theme_mode` | 저장소, 화면 | `MainActivity`가 저장한 값으로 테마와 시스템 바를 정한다. API 31+에서는 `SystemNightModeSync`가 시스템 쪽 사본을 맞춰 시작 화면도 따른다 |
 | SET-03 | 없음 | `assets/licenses/`, 화면 | 위 "글꼴과 라이선스 고지" |
+| SET-05 | `app_settings.rest_end_sound` | 저장소, 화면, 타이머 | `AppContainer`가 값을 계속 읽어 `RestSignaler`의 끝 신호에 넘긴다(#155) |
 | DATA-01 | 전체 | `data` | 앱 내부 저장소의 데이터베이스 파일 하나 |
 | DATA-02 | 없음 | 빌드, 테스트 | 권한 허용 목록, 네트워크 접속 위치 테스트 |
 | DATA-03 | 전체 | `data/backup` | |

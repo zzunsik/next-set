@@ -20,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import io.github.zzunsik.nextset.ui.component.GroupedCard
 import io.github.zzunsik.nextset.R
+import io.github.zzunsik.nextset.domain.model.RestEndSound
 import io.github.zzunsik.nextset.domain.model.ThemeMode
 import io.github.zzunsik.nextset.domain.rule.SetTimerAlert
 import io.github.zzunsik.nextset.domain.rule.defaultRestChoices
@@ -27,7 +28,7 @@ import io.github.zzunsik.nextset.ui.theme.NextSetTheme
 import io.github.zzunsik.nextset.ui.theme.ThemeMode as UiThemeMode
 
 /** 설정 화면에서 열리는 대화상자. */
-enum class SettingsDialog { DefaultRest, Theme, SetTimerAlert, UpdateAuto }
+enum class SettingsDialog { DefaultRest, Theme, SetTimerAlert, RestEndSound, UpdateAuto }
 
 /**
  * 설정 화면(docs/DESIGN.md "설정").
@@ -51,6 +52,7 @@ fun SettingsScreen(
     notificationsOff: Boolean = false,
     onEnableNotifications: () -> Unit = {},
     onSetTimerAlertChange: (Int) -> Unit = {},
+    onRestEndSoundChange: (RestEndSound) -> Unit = {},
     onUpdateCheckEnabledChange: (Boolean) -> Unit = {},
     onCheckUpdate: (() -> Unit)? = null,
 ) {
@@ -83,6 +85,12 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_set_timer_alert),
                     caption = state?.let { setTimerAlertLabel(it.setTimerAlertSeconds) },
                     onClick = { dialog = SettingsDialog.SetTimerAlert },
+                )
+                RowDivider()
+                SettingsRow(
+                    title = stringResource(R.string.settings_rest_end_sound),
+                    caption = state?.let { restEndSoundLabel(it.restEndSound) },
+                    onClick = { dialog = SettingsDialog.RestEndSound },
                 )
                 RowDivider()
                 if (notificationsOff) {
@@ -160,6 +168,15 @@ fun SettingsScreen(
             onSelect = onSetTimerAlertChange,
             onDismiss = { dialog = null },
         )
+        SettingsDialog.RestEndSound -> OptionDialog(
+            title = stringResource(R.string.settings_rest_end_sound),
+            note = stringResource(R.string.settings_rest_end_sound_note),
+            options = RestEndSound.entries,
+            selected = state?.restEndSound,
+            label = { restEndSoundLabel(it) },
+            onSelect = onRestEndSoundChange,
+            onDismiss = { dialog = null },
+        )
         SettingsDialog.UpdateAuto -> OptionDialog(
             title = stringResource(R.string.settings_update_auto),
             note = stringResource(R.string.settings_update_auto_note),
@@ -193,6 +210,15 @@ internal fun restDurationText(seconds: Int): String {
 @Composable
 internal fun setTimerAlertLabel(seconds: Int): String =
     if (seconds == SetTimerAlert.OFF) stringResource(R.string.set_timer_alert_off) else stringResource(R.string.set_timer_alert_seconds, seconds)
+
+/** 휴식 끝 소리를 "벨소리 모드 따르기", "항상 울리기"로 적는다(SET-05). */
+@Composable
+internal fun restEndSoundLabel(sound: RestEndSound): String = stringResource(
+    when (sound) {
+        RestEndSound.FOLLOW_RINGER -> R.string.rest_end_sound_follow_ringer
+        RestEndSound.ALWAYS -> R.string.rest_end_sound_always
+    },
+)
 
 @Composable
 internal fun themeModeLabel(mode: ThemeMode): String = stringResource(

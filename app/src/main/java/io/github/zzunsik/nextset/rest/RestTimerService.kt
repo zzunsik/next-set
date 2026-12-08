@@ -73,9 +73,7 @@ class RestTimerService : Service() {
                 var first = true
                 combine(controller.state, setTimer.state, controller.notificationRefreshes) { rest, set, _ -> rest to set }.collect { (current, set) ->
                     if (stopped) return@collect
-                    val resting = current != null && !current.finished
-                    // 세트 타이머가 0이 되어 세트를 완료하는 동안(finished)에도 떠 있는다. 이어서 휴식이 시작된다.
-                    if (!resting && set == null) {
+                    if (!restServiceNeeded(current, set)) {
                         stop()
                         return@collect
                     }
@@ -147,6 +145,15 @@ class RestTimerService : Service() {
             private set
     }
 }
+
+/**
+ * 서비스가 떠 있어야 하는가. 휴식이 있거나 세트 타이머가 있으면 그렇다.
+ *
+ * 휴식이 끝나 "0:00"을 보이는 동안([RestTimerState.finished], 2초)에도 떠 있는다. 끝 신호 소리(약 1.8초)가 다 날 때까지
+ * 포그라운드 서비스가 있어야 한다. Android 17은 포그라운드 서비스가 없는 앱의 백그라운드 소리를 알림 없이 묵음으로 만든다(#155,
+ * docs/rest-timer.md "백그라운드 오디오"). 세트 타이머가 0이 되어 세트를 완료하는 동안(finished)에도 떠 있고, 이어서 휴식이 시작된다.
+ */
+fun restServiceNeeded(rest: RestTimerState?, set: SetTimerState?): Boolean = rest != null || set != null
 
 /**
  * `startForeground()`에 넘길 서비스 종류. API 34 이상만 `specialUse`이고 그 아래는 0이다.
