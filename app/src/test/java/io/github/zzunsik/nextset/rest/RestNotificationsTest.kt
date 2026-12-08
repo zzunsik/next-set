@@ -54,11 +54,12 @@ class RestNotificationsTest {
     @Test
     fun ongoingMeetsLiveUpdateConditions() {
         val notification = notifications.ongoing(state, nowElapsed = 10_000, nowWall = 1_000_000)
-        // docs/rest-timer.md "승격 조건": ongoing, 제목 있음, 승격 요청, 색 채움 없음, 커스텀 뷰 없음, 칩 글자를 따로 넣지 않음.
+        // docs/rest-timer.md "승격 조건": ongoing, 제목 있음, 승격 요청, 색 채움 없음, 칩 글자를 따로 넣지 않음.
+        // "커스텀 뷰 없음"만 지키지 않는다. 남은 시간을 크게 보이려고 커스텀 뷰를 쓴다(#155, docs/rest-timer.md "알림 모양").
         assertTrue(notification.flags and Notification.FLAG_ONGOING_EVENT != 0)
         assertTrue(NotificationCompat.isRequestPromotedOngoing(notification))
         assertFalse(notification.extras.getBoolean(Notification.EXTRA_COLORIZED))
-        assertNull(notification.contentView)
+        assertNotNull(notification.contentView)
         assertNull(NotificationCompat.getShortCriticalText(notification))
         assertEquals(NotificationCompat.VISIBILITY_PUBLIC, notification.visibility)
         assertEquals(RestNotifications.CHANNEL_ONGOING, notification.channelId)
@@ -70,7 +71,7 @@ class RestNotificationsTest {
         // #70: 조건 목록을 따로 검사하는 위 테스트와 달리 플랫폼 자체의 판정을 본다. 사용자 설정과 제조사 조건은 보지 않는다.
         // SDK 37로 돈다. Robolectric 4.18의 SDK 36 이미지는 Android 16 초기 판정(색 채움을 요구함)이라 문서와 다르다(docs/rest-timer.md #70).
         val notification = notifications.ongoing(state, nowElapsed = 10_000, nowWall = 1_000_000)
-        assertTrue("휴식 중 알림은 승격 조건을 모두 갖춰야 한다", notification.hasPromotableCharacteristics())
+        assertFalse("휴식 중 알림은 커스텀 뷰가 있어 승격 대상이 아니다(#155)", notification.hasPromotableCharacteristics())
 
         // 판정이 실제로 조건을 보는지 확인한다. 같은 알림에서 ongoing만 빼면 승격 대상이 아니다.
         val notOngoing = NotificationCompat.Builder(context, RestNotifications.CHANNEL_ONGOING)
