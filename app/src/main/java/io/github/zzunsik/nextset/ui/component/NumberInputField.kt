@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -44,6 +45,7 @@ import kotlinx.coroutines.flow.collectLatest
  * - 값 없음: `text2` 1dp 테두리.
  * - 값은 한 줄이다. 글자 크기를 키워 칸에 들어가지 않으면 `caption` 크기까지 줄인다.
  * - [dimmed]: 아직 안 한 세트의 값처럼 `text2` 색으로 쓴다.
+ * - [containerColor]: 선택되지 않은 칸의 바탕. 기본은 `surface`다. `surface` 위에 놓을 때(루틴 편집의 펼친 행)는 `surface2`를 준다.
  * - 선택된 동안 [NumberPadScaffold]의 하단 바와 숫자판이 덮은 높이만큼 자기 아래에 자리를 두도록 스크롤을 옮긴다.
  *   그래서 숫자판이 올라와도 칸이 가려지지 않는다.
  *
@@ -58,6 +60,7 @@ fun NumberInputField(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     dimmed: Boolean = false,
+    containerColor: Color = NextSetTheme.colors.surface,
 ) {
     val colors = NextSetTheme.colors
     val shape = NextSetTheme.radius.row
@@ -100,7 +103,7 @@ fun NumberInputField(
                 .fillMaxWidth()
                 .heightIn(min = NextSetTheme.sizes.inputVisibleHeight)
                 .clip(shape)
-                .background(if (selected) colors.accentSoft else colors.surface)
+                .background(if (selected) colors.accentSoft else containerColor)
                 .then(border),
             contentAlignment = Alignment.Center,
         ) {

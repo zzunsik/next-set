@@ -38,6 +38,7 @@ internal fun removedRoutineExerciseKey(routineId: Long) = ResultKey<RemovedRouti
  * 루틴 편집과 종목 설정을 [backStack]에 잇는다. 루틴 편집은 홈의 "새 루틴"과 메뉴의 "편집"이 연다.
  *
  * - 루틴 편집의 "종목 추가"는 종목 고르기를 고르기로 열고, 고른 종목을 [NavResults]로 받아 루틴 끝에 더한다.
+ *   새로 더한 첫 종목 행이 펼쳐져 세트 수와 목표를 바로 적는다.
  * - 종목 설정의 "루틴에서 빼기"는 뺀 종목을 루틴 편집에 돌려주고, 루틴 편집이 "되돌리기"가 있는 알림 줄을 보인다.
  * - 루틴 편집을 나갈 때(상단 바의 뒤로 가기, 시스템 뒤로 가기)는 앞서 고친 내용을 저장한 뒤 닫는다.
  *   이름도 종목도 없는 새 루틴은 이때 버린다.
@@ -86,10 +87,17 @@ fun EntryProviderScope<NavKey>.routineEntries(
             onAddExercise = {
                 backStack.navigate(key, ExercisePickerKey(ExercisePickerMode.Pick, routinePickerResultName(key.routineId)))
             },
-            onOpenExercise = { backStack.navigate(key, RoutineExerciseKey(key.routineId, it.id)) },
+            onOpenExercise = {
+                viewModel.onOpenExercise(it.id)
+                backStack.navigate(key, RoutineExerciseKey(key.routineId, it.id))
+            },
             onReorder = viewModel::reorder,
             onDelete = { viewModel.delete { close(key) } },
             snackbarHostState = snackbarHostState,
+            onToggleExercise = viewModel::onToggleExercise,
+            onSetCountChange = viewModel::onSetCountChange,
+            onFieldClick = viewModel::onFieldClick,
+            onNumberPadKey = viewModel::onNumberPadKey,
         )
     }
     entry<RoutineExerciseKey> { key ->

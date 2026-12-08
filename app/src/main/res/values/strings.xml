@@ -412,6 +412,8 @@
     <string name="routine_delete">루틴 지우기</string>
     <string name="routine_delete_confirm">이 루틴을 지울까요? 운동 기록은 남아요.</string>
     <string name="routine_exercise_settings_action">종목 설정</string>
+    <string name="routine_exercise_expand">%1$s 세트 수와 목표 펼치기</string>
+    <string name="routine_exercise_collapse">%1$s 세트 수와 목표 접기</string>
     <!-- 루틴에서 종목을 뺀 뒤의 알림 줄. %1$s 종목 이름 -->
     <string name="routine_exercise_removed">루틴에서 %1$s 종목을 뺐어요.</string>
     <string name="action_undo">되돌리기</string>
