@@ -19,6 +19,18 @@ fun workoutElapsedClock(startedAt: Instant, now: Instant): String {
     else String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
 }
 
+/** 경과 시간의 화면 낭독기 설명. "운동 시간 12분 34초", 한 시간이 지나면 "운동 시간 1시간 2분 3초"(#160). */
+@Composable
+fun workoutElapsedClockDescription(startedAt: Instant, now: Instant): String {
+    val seconds = Duration.between(startedAt, now).seconds.coerceAtLeast(0)
+    val rest = (seconds % 60).toInt()
+    return if (seconds >= 3600) {
+        stringResource(R.string.workout_elapsed_clock_description_hours, (seconds / 3600).toInt(), (seconds / 60 % 60).toInt(), rest)
+    } else {
+        stringResource(R.string.workout_elapsed_clock_description, (seconds / 60).toInt(), rest)
+    }
+}
+
 /** 시간 "1:30"(docs/DESIGN.md "숫자와 단위"). */
 fun durationText(seconds: Int): String = NumberEntry.displayTextOf(NumberFieldKind.DURATION, seconds)
 
