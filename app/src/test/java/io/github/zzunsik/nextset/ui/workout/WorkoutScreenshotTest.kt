@@ -24,7 +24,7 @@ import org.robolectric.annotation.GraphicsMode
  * 운동 중 화면의 스크린샷 비교와 접근성 검사. 종목 이름과 값은 지어낸 것이다([WorkoutSamples]).
  *
  * 기본 장면은 벤치 프레스 두 세트를 완료하고(둘째가 최고 기록) 셋째가 다음 세트인 상태다.
- * 미리 채운 값(`text2`)과 완료한 값(`text`), 횟수만과 시간 종목의 칸, 목표 범위 "회 8~12", 종목 메모가 함께 보인다.
+ * 미리 채운 값(`text2`)과 완료한 값(`text`), 횟수만과 시간 종목의 칸, 목표 횟수 "목표 8회"(예전 범위 값 8~12의 하한, #153), 종목 메모가 함께 보인다.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

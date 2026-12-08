@@ -485,8 +485,8 @@ erDiagram
 | `position` | INTEGER | 아니오 | 루틴 안에서의 순서 |
 | `set_count` | INTEGER | 아니오 | 세트 수. 1 이상(RTN-04) |
 | `target_weight_g` | INTEGER | 예 | 목표 무게 |
-| `target_reps_min` | INTEGER | 예 | 목표 횟수 하한 |
-| `target_reps_max` | INTEGER | 예 | 목표 횟수 상한 |
+| `target_reps_min` | INTEGER | 예 | 목표 횟수 하한. 목표 횟수는 한 값이라(#153) 앱은 두 열에 같은 값을 넣는다 |
+| `target_reps_max` | INTEGER | 예 | 목표 횟수 상한. 예전 범위 값이 남아 있으면 앱은 하한을 쓴다 |
 | `target_duration_s` | INTEGER | 예 | 목표 시간 |
 
 - 인덱스: `(routine_id, position)`, `(exercise_id)`.
@@ -646,7 +646,7 @@ ORDER BY s.position;
 입력 칸을 채우는 순서는 `domain`의 함수 하나가 정한다.
 
 1. 직전 기록에 같은 순번의 세트가 있으면 그 값
-2. 없으면 `workout_exercise`의 목표 사본. 횟수는 목표 하한을 쓴다(제안)
+2. 없으면 `workout_exercise`의 목표 사본. 횟수는 목표 횟수 한 값이고, 예전 범위 값이면 하한을 쓴다(#153)
 3. 그것도 없으면 비워 둔다
 
 방식을 바꾼 뒤 처음 하는 운동에는 같은 방식의 직전 기록이 없다. 2번이나 3번으로 넘어간다.

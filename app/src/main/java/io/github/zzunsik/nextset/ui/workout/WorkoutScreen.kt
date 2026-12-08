@@ -281,8 +281,8 @@ private fun ExerciseHeader(block: ExerciseBlockUi, defaultRestSeconds: Int, inde
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(spacing.sm), verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
-            repsRangeText(block.target)?.let { range ->
-                Text(stringResource(R.string.workout_target_reps, range), style = NextSetTheme.typography.caption, color = colors.text2,
+            repsTargetText(block.target)?.let { reps ->
+                Text(stringResource(R.string.workout_target_reps, reps), style = NextSetTheme.typography.caption, color = colors.text2,
                     modifier = Modifier.align(Alignment.CenterVertically))
             }
             RestTimeButton(block.restSecondsOr(defaultRestSeconds), block.name) { actions.onRestTime(block.id) }
