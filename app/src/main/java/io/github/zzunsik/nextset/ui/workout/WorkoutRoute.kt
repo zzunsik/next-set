@@ -11,7 +11,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
@@ -19,8 +18,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.zzunsik.nextset.R
 import java.time.Instant
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
 /** 최고 기록 알림 줄을 보이는 시간(docs/DESIGN.md `RecordBadge`: 3초). */
@@ -91,25 +88,6 @@ fun WorkoutRoute(
                 is WorkoutEvent.Exit -> currentOnExit(event.destination)
             }
         }
-    }
-
-    // 세트를 완료하면 목록이 다음 세트 행이 보이는 곳으로 움직인다(docs/DESIGN.md "운동 중").
-    LaunchedEffect(listState) {
-        var initial = true
-        snapshotFlow { viewModel.uiState.value.expandedSet?.second?.id }
-            .filterNotNull()
-            .distinctUntilChanged()
-            .collect { setId ->
-                // 처음에는 진행 표시부터 읽는다. 완료 또는 선택 뒤에만 펼친 세트로 움직인다.
-                if (initial) { initial = false; return@collect }
-                val index = viewModel.uiState.value.listIndexOf(setId) ?: return@collect
-                val visible = listState.layoutInfo.visibleItemsInfo
-                val fullyVisible = visible.any { item ->
-                    item.index == index && item.offset >= 0 &&
-                        item.offset + item.size <= listState.layoutInfo.viewportEndOffset - listState.layoutInfo.afterContentPadding
-                }
-                if (!fullyVisible) listState.animateScrollToItem(index)
-            }
     }
 
     WorkoutScreen(
