@@ -56,7 +56,8 @@ fun targetFieldTag(field: TargetField) = "target-${field.name}"
 /**
  * 종목 설정(docs/DESIGN.md "루틴 편집"의 종목 설정). 세트 수(− 3 +), 목표, 휴식 시간, "루틴에서 빼기"(RTN-03, RTN-04, REST-03).
  *
- * 목표 칸은 기록 방식에 따라 바뀐다. 무게와 횟수는 목표 무게와 목표 횟수 범위, 횟수만은 목표 횟수 범위, 시간은 목표 시간이다.
+ * 목표 칸은 기록 방식에 따라 바뀐다. 무게와 횟수는 목표 무게와 목표 횟수, 횟수만은 목표 횟수, 시간은 목표 시간이다.
+ * 목표 횟수는 칸 하나다(#153).
  * 목표 칸은 자체 숫자판으로 적는다(LOG-07). 숫자판의 "완료"는 숫자판만 닫는다.
  */
 @Composable
@@ -102,14 +103,6 @@ fun RoutineExerciseScreen(
                         color = colors.text2,
                     )
                     TargetFields(state, onFieldClick)
-                    if (state.repsRangeInvalid) {
-                        Text(
-                            text = stringResource(R.string.routine_target_reps_invalid),
-                            style = NextSetTheme.typography.caption,
-                            color = colors.error,
-                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        )
-                    }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
                     SectionTitle(stringResource(R.string.routine_exercise_rest))
@@ -221,11 +214,9 @@ private fun TargetFields(state: RoutineExerciseUiState, onFieldClick: (TargetFie
                 UnitText(stringResource(R.string.unit_kg))
             }
         }
-        if (TargetField.REPS_MIN in fields) {
+        if (TargetField.REPS in fields) {
             TargetRow(stringResource(R.string.routine_target_reps_label)) {
-                TargetInput(state, TargetField.REPS_MIN, stringResource(R.string.routine_target_reps_min), 64.dp, onFieldClick)
-                UnitText(stringResource(R.string.range_separator))
-                TargetInput(state, TargetField.REPS_MAX, stringResource(R.string.routine_target_reps_max), 64.dp, onFieldClick)
+                TargetInput(state, TargetField.REPS, stringResource(R.string.routine_target_reps_label), 64.dp, onFieldClick)
                 UnitText(stringResource(R.string.unit_reps))
             }
         }
@@ -271,7 +262,7 @@ private fun TargetInput(
     )
 }
 
-/** 칸 옆의 단위와 범위 표시(`caption`, `text2`). */
+/** 칸 옆의 단위 표시(`caption`, `text2`). */
 @Composable
 private fun UnitText(text: String) {
     Text(text = text, style = NextSetTheme.typography.caption, color = NextSetTheme.colors.text2)
