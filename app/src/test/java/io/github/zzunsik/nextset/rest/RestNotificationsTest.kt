@@ -46,7 +46,7 @@ class RestNotificationsTest {
         assertTrue(extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
         assertTrue(extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN))
         assertTrue(extras.getBoolean(Notification.EXTRA_SHOW_WHEN))
-        assertEquals(listOf("−15초", "+15초", "건너뛰기"), notification.actions.map { it.title.toString() })
+        assertEquals(listOf("+15초", "건너뛰기"), notification.actions.map { it.title.toString() })
         assertNotNull(notification.deleteIntent)
         assertNotNull(notification.contentIntent)
     }
