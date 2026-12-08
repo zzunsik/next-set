@@ -13,6 +13,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.ServiceCompat
 import io.github.zzunsik.nextset.NextSetApplication
+import io.github.zzunsik.nextset.domain.rest.NotificationNextSet
 import io.github.zzunsik.nextset.domain.rest.RestTimerRules
 import io.github.zzunsik.nextset.domain.rest.RestTimerState
 import io.github.zzunsik.nextset.domain.rest.SetTimerState
@@ -45,8 +46,12 @@ class RestTimerService : Service() {
     /** [stop]을 불렀고 새 시작 요청이 오지 않았다. 이 동안에는 알림을 고치지 않는다. */
     private var stopped = false
 
+    /** 마지막으로 올린 휴식 중 알림의 내용. 같은 알림을 곧바로 한 번 더 보내지 않으려고 둔다. */
+    private var shown: Shown? = null
+
     private val controller get() = (application as NextSetApplication).container.restTimer
     private val setTimer get() = (application as NextSetApplication).container.setTimer
+    private val nextSet get() = (application as NextSetApplication).container.restNextSet
     private val notifications by lazy { RestNotifications(this) }
 
     override fun onCreate() {
@@ -62,41 +67,43 @@ class RestTimerService : Service() {
         lastStartId = startId
         stopped = false
         // startForegroundService() 뒤 5초 안에 불러야 한다. 휴식과 세트 타이머가 이미 끝났어도 부른 뒤 멈춘다.
-        ServiceCompat.startForeground(
-            this,
-            RestNotifications.ONGOING_ID,
-            ongoing(controller.state.value, setTimer.state.value),
-            restServiceType(Build.VERSION.SDK_INT),
-        )
+        val now = Shown(controller.state.value, setTimer.state.value, nextSet.value, controller.notificationRefreshes.value)
+        ServiceCompat.startForeground(this, RestNotifications.ONGOING_ID, ongoing(now), restServiceType(Build.VERSION.SDK_INT))
+        shown = now
         if (job == null) {
             job = scope.launch {
-                var first = true
-                combine(controller.state, setTimer.state, controller.notificationRefreshes) { rest, set, _ -> rest to set }.collect { (current, set) ->
+                combine(controller.state, setTimer.state, nextSet, controller.notificationRefreshes, ::Shown).collect { current ->
                     if (stopped) return@collect
-                    if (!restServiceNeeded(current, set)) {
+                    if (!restServiceNeeded(current.rest, current.set)) {
                         stop()
                         return@collect
                     }
                     // 놓지 못하는 경우에 대비해 제한 시간을 둔다. 휴식의 남은 시간은 10분, 세트 타이머는 세트 시간을 넘지 않는다.
                     if (!wakeLock.isHeld) Log.d(TAG, "wake lock 잡음")
-                    wakeLock.acquire(maxOf(RestTimerRules.MAX_REMAINING_MILLIS, set?.totalMillis ?: 0) + WAKE_LOCK_MARGIN_MILLIS)
-                    // 처음 값은 방금 startForeground()로 올린 알림과 같다. 같은 알림을 곧바로 한 번 더 보내지 않는다.
-                    if (!first && !controller.ongoingDismissed) notifications.updateOngoing(ongoing(current, set))
-                    first = false
+                    wakeLock.acquire(maxOf(RestTimerRules.MAX_REMAINING_MILLIS, current.set?.totalMillis ?: 0) + WAKE_LOCK_MARGIN_MILLIS)
+                    // 방금 startForeground()로 올린 알림과 같으면 곧바로 한 번 더 보내지 않는다. 그 사이 바뀌었으면(알림 버튼으로
+                    // 다시 띄운 서비스에 다음 세트가 늦게 도착함, #158) 고친다.
+                    if (current != shown && !controller.ongoingDismissed) notifications.updateOngoing(ongoing(current))
+                    shown = current
                 }
             }
         }
         return START_NOT_STICKY
     }
 
-    /** 휴식 중이면 휴식 중 알림, 아니면 세트 타이머 알림이다. */
-    private fun ongoing(rest: RestTimerState?, set: SetTimerState?): Notification {
+    /** 휴식 중 알림의 내용. [refresh]는 알림을 다시 보내라는 요청의 차례다. */
+    private data class Shown(val rest: RestTimerState?, val set: SetTimerState?, val next: NotificationNextSet?, val refresh: Int)
+
+    private fun ongoing(shown: Shown) = ongoing(shown.rest, shown.set, shown.next)
+
+    /** 휴식 중이면 휴식 중 알림, 아니면 세트 타이머 알림이다. [next]는 휴식 중인 운동의 다음 세트다(LOG-22). */
+    private fun ongoing(rest: RestTimerState?, set: SetTimerState?, next: NotificationNextSet?): Notification {
         val elapsed = SystemClock.elapsedRealtime()
         val wall = System.currentTimeMillis()
         return if ((rest == null || rest.finished) && set != null && !set.finished) {
             notifications.ongoingSetTimer(set, elapsed, wall)
         } else {
-            notifications.ongoing(rest, elapsed, wall)
+            notifications.ongoing(rest, elapsed, wall, next?.takeIf { it.workoutId == rest?.workoutId })
         }
     }
 

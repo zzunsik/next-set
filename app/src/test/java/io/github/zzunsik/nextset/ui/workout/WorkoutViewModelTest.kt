@@ -108,6 +108,39 @@ class WorkoutViewModelTest {
 
     private fun start(routineId: Long): Long = db { workouts.startFromRoutine(routineId, at(60)) }
 
+    // ---- 화면 밖에서 완료(LOG-22) ----
+
+    @Test
+    fun completingOutsideTheScreenMovesTheExpandedSetToTheNextSet() {
+        val id = start(routine())
+        val vm = viewModel(id)
+        val rows = vm.awaitState { it.exercises.isNotEmpty() }.exercises.first().sets
+        // 사용자가 다른 세트를 펼쳐 둔 사이 알림의 '세트 완료'가 다음 세트를 완료한다.
+        vm.onSelectSet(rows[2].id)
+        vm.awaitState { it.expandedSet?.second?.id == rows[2].id && !it.followNextSet }
+
+        db { workouts.completeSet(rows[0].id, at(61)) }
+
+        // 저장된 운동과 펼친 세트는 따로 흘러오므로 둘 다 바뀔 때까지 기다린다.
+        val after = vm.awaitState { state -> state.findSet(rows[0].id)?.second?.completed == true && state.followNextSet }
+        assertEquals("펼친 세트가 다음 세트로 간다", rows[1].id, after.expandedSet?.second?.id)
+    }
+
+    @Test
+    fun completingOutsideTheScreenKeepsAnOpenNumberPad() {
+        val id = start(routine())
+        val vm = viewModel(id)
+        val rows = vm.awaitState { it.exercises.isNotEmpty() }.exercises.first().sets
+        vm.onFieldClick(rows[2].id, NumberFieldKind.REPS)
+        vm.awaitState { it.numberPad?.focused?.id?.setId == rows[2].id }
+
+        db { workouts.completeSet(rows[0].id, at(61)) }
+
+        val after = vm.awaitState { state -> state.findSet(rows[0].id)?.second?.completed == true }
+        assertEquals("고치던 숫자판은 그대로다", rows[2].id, after.numberPad?.focused?.id?.setId)
+        assertEquals(rows[2].id, after.expandedSet?.second?.id)
+    }
+
     // ---- 미리 채우기(LOG-03) ----
 
     @Test

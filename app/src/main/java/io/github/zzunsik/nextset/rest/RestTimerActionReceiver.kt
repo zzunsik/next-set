@@ -8,17 +8,30 @@ import io.github.zzunsik.nextset.NextSetApplication
 import io.github.zzunsik.nextset.domain.rest.RestTimerRules
 
 /**
- * 휴식 중 알림의 버튼(시간 줄이기, 늘리기, 건너뛰기)과 사용자가 알림을 지운 것을 받는다.
+ * 휴식 알림의 버튼(시간 늘리기, 건너뛰기, 세트 완료, 타이머 시작)과 사용자가 알림을 지운 것을 받는다.
  * 화면을 열지 않는다(docs/rest-timer.md "버튼(액션)": targetSdk 31 이상에서 리시버가 액티비티를 여는 것은 막힌다).
+ *
+ * '세트 완료'와 '타이머 시작'은 저장소를 읽고 써서 [goAsync]로 끝날 때까지 리시버를 붙잡는다(LOG-22).
  */
 class RestTimerActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val timer = (context.applicationContext as NextSetApplication).container.restTimer
+        val container = (context.applicationContext as NextSetApplication).container
+        val timer = container.restTimer
         when (intent.action) {
             ACTION_DECREASE -> timer.adjust(-RestTimerRules.STEP_SECONDS)
             ACTION_INCREASE -> timer.adjust(RestTimerRules.STEP_SECONDS)
             ACTION_SKIP -> timer.skip()
             ACTION_DISMISSED -> timer.onOngoingDismissed()
+            ACTION_COMPLETE_SET, ACTION_START_SET_TIMER -> {
+                val workoutId = intent.getLongExtra(EXTRA_WORKOUT_ID, NO_ID)
+                val setId = intent.getLongExtra(EXTRA_SET_ID, NO_ID)
+                if (workoutId == NO_ID || setId == NO_ID) return
+                val actions = container.notificationSetActions
+                val pending = goAsync()
+                container.launchInApp(onDone = pending::finish) {
+                    if (intent.action == ACTION_COMPLETE_SET) actions.completeSet(workoutId, setId) else actions.startSetTimer(workoutId, setId)
+                }
+            }
         }
     }
 
@@ -27,14 +40,40 @@ class RestTimerActionReceiver : BroadcastReceiver() {
         const val ACTION_INCREASE = "io.github.zzunsik.nextset.rest.INCREASE"
         const val ACTION_SKIP = "io.github.zzunsik.nextset.rest.SKIP"
         const val ACTION_DISMISSED = "io.github.zzunsik.nextset.rest.DISMISSED"
+        const val ACTION_COMPLETE_SET = "io.github.zzunsik.nextset.rest.COMPLETE_SET"
+        const val ACTION_START_SET_TIMER = "io.github.zzunsik.nextset.rest.START_SET_TIMER"
+        const val EXTRA_WORKOUT_ID = "workout_id"
+        const val EXTRA_SET_ID = "set_id"
+        private const val NO_ID = -1L
 
-        private val REQUEST_CODES = mapOf(ACTION_DECREASE to 1, ACTION_INCREASE to 2, ACTION_SKIP to 3, ACTION_DISMISSED to 4)
+        private val REQUEST_CODES = mapOf(
+            ACTION_DECREASE to 1,
+            ACTION_INCREASE to 2,
+            ACTION_SKIP to 3,
+            ACTION_DISMISSED to 4,
+            ACTION_COMPLETE_SET to 5,
+            ACTION_START_SET_TIMER to 6,
+        )
 
         /** 이 앱 안에서만 받는 명시적 인텐트. 내용을 바꿀 수 없다(FLAG_IMMUTABLE, docs/rest-timer.md). */
         fun pendingIntent(context: Context, action: String): PendingIntent = PendingIntent.getBroadcast(
             context,
             REQUEST_CODES.getValue(action),
             Intent(context, RestTimerActionReceiver::class.java).setAction(action),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+        /**
+         * 알림에 보인 세트를 다루는 버튼의 인텐트. 운동과 세트를 담아, 그 사이 다음 세트가 바뀌었으면 다른 세트를 건드리지 않는다.
+         * 알림을 고칠 때마다 담은 값을 새로 바꾼다(FLAG_UPDATE_CURRENT).
+         */
+        fun setPendingIntent(context: Context, action: String, workoutId: Long, setId: Long): PendingIntent = PendingIntent.getBroadcast(
+            context,
+            REQUEST_CODES.getValue(action),
+            Intent(context, RestTimerActionReceiver::class.java)
+                .setAction(action)
+                .putExtra(EXTRA_WORKOUT_ID, workoutId)
+                .putExtra(EXTRA_SET_ID, setId),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
     }

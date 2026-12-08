@@ -28,6 +28,13 @@ import io.github.zzunsik.nextset.domain.rest.SetTimerEngine
 import io.github.zzunsik.nextset.rest.AndroidSetTimerEffects
 import io.github.zzunsik.nextset.rest.SetTimerCompletion
 import io.github.zzunsik.nextset.rest.SetTimerController
+import io.github.zzunsik.nextset.rest.NotificationSetActions
+import io.github.zzunsik.nextset.domain.rest.NotificationNextSet
+import io.github.zzunsik.nextset.domain.rest.notificationNextSet
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -114,8 +121,39 @@ class AppContainer(context: Context) {
         RestTimerController(
             engine = RestTimerEngine(SystemClock::elapsedRealtime),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-            effects = AndroidRestTimerEffects(appContext, signaler = RestSignaler(appContext, endSound = restEndSound::value)),
+            effects = AndroidRestTimerEffects(
+                appContext,
+                signaler = RestSignaler(appContext, endSound = restEndSound::value),
+                nextSet = { restNextSet.value },
+            ),
         )
+    }
+
+    /**
+     * 휴식 중인 운동의 다음 세트(LOG-22). 알림의 다음 세트 줄과 버튼이 쓴다. 화면이 없어도 저장소를 따라가므로
+     * 알림 버튼으로 세트를 완료하면 알림이 다음 세트로 바뀐다. 휴식이 없으면 null이다.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val restNextSet: StateFlow<NotificationNextSet?> by lazy {
+        restTimer.state.map { it?.workoutId }.distinctUntilChanged()
+            .flatMapLatest { id -> id?.let { workoutRepository.observeWorkout(it).map { workout -> workout?.notificationNextSet() } } ?: flowOf(null) }
+            .stateIn(appScope, SharingStarted.Eagerly, null)
+    }
+
+    /** 알림의 '세트 완료'와 '타이머 시작'(LOG-22). */
+    val notificationSetActions: NotificationSetActions by lazy {
+        NotificationSetActions(workoutRepository, settingsRepository, restTimer, setTimer)
+    }
+
+    /** 알림 버튼처럼 화면 밖에서 시작한 일을 앱 범위에서 돌리고 끝나면 [onDone]을 부른다. */
+    fun launchInApp(onDone: () -> Unit, block: suspend () -> Unit) {
+        appScope.launch {
+            try {
+                block()
+            } finally {
+                onDone()
+            }
+        }
     }
 
     /**

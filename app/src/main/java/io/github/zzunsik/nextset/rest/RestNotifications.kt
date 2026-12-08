@@ -14,9 +14,14 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.github.zzunsik.nextset.MainActivity
 import io.github.zzunsik.nextset.R
+import io.github.zzunsik.nextset.domain.model.RecordType
+import io.github.zzunsik.nextset.domain.model.SetValue
+import io.github.zzunsik.nextset.domain.rest.NextSetAction
+import io.github.zzunsik.nextset.domain.rest.NotificationNextSet
 import io.github.zzunsik.nextset.domain.rest.RestTimerRules
 import io.github.zzunsik.nextset.domain.rest.RestTimerState
 import io.github.zzunsik.nextset.domain.rest.SetTimerState
+import io.github.zzunsik.nextset.ui.workout.durationText
 
 /**
  * 휴식 알림(REST-07, REST-08). 휴식 중 알림 하나와 휴식 끝 알림 하나다(docs/rest-timer.md "Live Updates").
@@ -56,14 +61,17 @@ class RestNotifications(private val context: Context) {
      * 남은 시간은 커스텀 뷰의 큰 카운트다운(`Chronometer`)으로 접힌·펼친 알림 모두에 보이고, 다음 세트는 그 아래 줄이다(#155).
      * 시스템이 세므로 앱은 알림을 1초마다 고치지 않는다. 휴식이 끝나 "0:00"을 보이는 동안([RestTimerState.finished])은
      * 카운트다운을 0에 멈추고 버튼을 뺀다.
+     *
+     * [next]는 저장소에서 읽은 다음 세트다(LOG-22). 있으면 다음 세트 줄을 "다음 벤치 프레스 3/5세트 · 60kg × 10회"처럼 값까지 적고
+     * '세트 완료'(시간 종목은 '타이머 시작') 버튼을 붙인다. 없으면 화면이 알려 준 글([RestTimerState.nextSet])만 적고 그 버튼은 없다.
      */
-    fun ongoing(state: RestTimerState?, nowElapsed: Long, nowWall: Long): Notification {
+    fun ongoing(state: RestTimerState?, nowElapsed: Long, nowWall: Long, next: NotificationNextSet? = null): Notification {
         val title = context.getString(R.string.rest_notification_title)
-        val detail = state?.nextSet?.let { context.getString(R.string.rest_next_set, it) }
+        val detail = nextSetLine(state, next)
         val remaining = state?.takeUnless { it.finished }?.remainingMillis(nowElapsed)
         val builder = timerBuilder(title, detail, if (state == null) null else remaining ?: 0L, nowElapsed, nowWall)
             .setDeleteIntent(RestTimerActionReceiver.pendingIntent(context, RestTimerActionReceiver.ACTION_DISMISSED))
-        if (state != null && !state.finished) restActions().forEach(builder::addAction)
+        if (state != null && !state.finished) restActions(next).forEach(builder::addAction)
         return builder.build()
     }
 
@@ -75,12 +83,56 @@ class RestNotifications(private val context: Context) {
         timerBuilder(context.getString(R.string.set_timer_notification_title), null, state.remainingMillis(nowElapsed), nowElapsed, nowWall)
             .build()
 
-    /** 휴식 중 알림의 버튼. 순서대로 놓인다. 버튼을 더할 때는 여기에 더한다. */
-    private fun restActions(): List<NotificationCompat.Action> = listOf(
-        NotificationCompat.Action(0, context.getString(R.string.rest_decrease, RestTimerRules.STEP_SECONDS), action(RestTimerActionReceiver.ACTION_DECREASE)),
+    /**
+     * 휴식 중 알림의 버튼. 순서대로 놓인다. 버튼을 더할 때는 여기에 더한다.
+     * 알림은 버튼을 3개까지 보여서 −15초는 앱 안의 휴식 바에만 둔다(#158 소유자 결정).
+     */
+    private fun restActions(next: NotificationNextSet?): List<NotificationCompat.Action> = listOfNotNull(
         NotificationCompat.Action(0, context.getString(R.string.rest_increase, RestTimerRules.STEP_SECONDS), action(RestTimerActionReceiver.ACTION_INCREASE)),
         NotificationCompat.Action(0, context.getString(R.string.rest_skip), action(RestTimerActionReceiver.ACTION_SKIP)),
+        setAction(next),
     )
+
+    /** 다음 세트 버튼. 값이 비었거나 시간이 0이라 할 수 없으면 null이다(LOG-22). */
+    private fun setAction(next: NotificationNextSet?): NotificationCompat.Action? = when (next?.action) {
+        NextSetAction.COMPLETE -> NotificationCompat.Action(
+            0,
+            context.getString(R.string.workout_set_complete),
+            RestTimerActionReceiver.setPendingIntent(context, RestTimerActionReceiver.ACTION_COMPLETE_SET, next.workoutId, next.setId),
+        )
+        NextSetAction.START_TIMER -> NotificationCompat.Action(
+            0,
+            context.getString(R.string.workout_set_timer_start),
+            RestTimerActionReceiver.setPendingIntent(context, RestTimerActionReceiver.ACTION_START_SET_TIMER, next.workoutId, next.setId),
+        )
+        null -> null
+    }
+
+    /** 다음 세트 줄. [next]가 있으면 값까지 적고, 없으면 화면이 알려 준 글이다. 둘 다 없으면 null이다. */
+    private fun nextSetLine(state: RestTimerState?, next: NotificationNextSet?): String? {
+        val text = next?.let(::nextSetText) ?: state?.nextSet ?: return null
+        return context.getString(R.string.rest_next_set, text)
+    }
+
+    /** "벤치 프레스 3/5세트 · 60kg × 10회". 값이 없으면 "벤치 프레스 3/5세트"다. */
+    private fun nextSetText(next: NotificationNextSet): String {
+        val label = context.getString(R.string.rest_notification_set, next.exerciseName, next.setNumber, next.setCount)
+        val value = setValueText(next.recordType, next.value) ?: return label
+        return context.getString(R.string.workout_rest_next_value, label, value)
+    }
+
+    /** 세트 값을 단위까지("60kg × 10회", "12회", "1:00"). 값이 하나도 없으면 null이다. */
+    private fun setValueText(type: RecordType, value: SetValue): String? = when (type) {
+        RecordType.WEIGHT_REPS -> when {
+            value.weight != null && value.reps != null ->
+                context.getString(R.string.set_value_weight_reps_full, value.weight.toKgText(), value.reps.toString())
+            value.weight != null -> value.weight.toKgText() + context.getString(R.string.unit_kg)
+            value.reps != null -> context.getString(R.string.set_value_reps, value.reps.toString())
+            else -> null
+        }
+        RecordType.REPS -> value.reps?.let { context.getString(R.string.set_value_reps, it.toString()) }
+        RecordType.DURATION -> value.durationSeconds?.let(::durationText)
+    }
 
     /**
      * 휴식 중 알림과 세트 타이머 알림의 공통 틀. [remainingMillis]가 null이면 남은 시간을 보이지 않는다.
@@ -154,13 +206,17 @@ class RestNotifications(private val context: Context) {
         if (enabled()) manager.notify(ONGOING_ID, notification)
     }
 
-    /** 휴식 끝 알림. 승격을 요청하지 않는 일반 알림이고 [DONE_TIMEOUT_MILLIS] 뒤 저절로 지워진다. */
-    fun done(state: RestTimerState): Notification {
+    /**
+     * 휴식 끝 알림. 승격을 요청하지 않는 일반 알림이고 [DONE_TIMEOUT_MILLIS] 뒤 저절로 지워진다.
+     * [next]가 있으면 휴식 중 알림처럼 다음 세트를 값까지 적고 '세트 완료'(시간 종목은 '타이머 시작') 버튼을 붙인다(LOG-22).
+     */
+    fun done(state: RestTimerState, next: NotificationNextSet? = null): Notification {
         ensureChannels()
         return NotificationCompat.Builder(context, CHANNEL_DONE)
             .setSmallIcon(R.drawable.ic_rest_timer)
             .setContentTitle(context.getString(R.string.rest_done_title))
-            .apply { state.nextSet?.let { setContentText(context.getString(R.string.rest_next_set, it)) } }
+            .apply { nextSetLine(state, next)?.let(::setContentText) }
+            .apply { setAction(next)?.let(::addAction) }
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -172,8 +228,8 @@ class RestNotifications(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    fun postDone(state: RestTimerState) {
-        if (enabled()) manager.notify(DONE_ID, done(state))
+    fun postDone(state: RestTimerState, next: NotificationNextSet? = null) {
+        if (enabled()) manager.notify(DONE_ID, done(state, next))
     }
 
     fun cancelDone() = manager.cancel(DONE_ID)

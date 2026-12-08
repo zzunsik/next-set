@@ -147,8 +147,15 @@ class WorkoutViewModel(
         }
         // 운동이 지워졌거나(다른 곳에서 버림) 이미 끝났으면 홈으로 간다.
         viewModelScope.launch {
+            var incomplete: Set<Long>? = null
             workoutRepository.observeWorkout(workoutId).collect { workout ->
                 if (workout == null || !workout.isInProgress) exit(WorkoutExit.Home)
+                val sets = workout?.exercises?.flatMap { it.sets }.orEmpty()
+                // 화면 밖(알림의 '세트 완료', 세트 타이머)에서 완료하면 화면에서 완료할 때처럼 펼친 세트가 다음 세트로 간다(LOG-22).
+                // 숫자판을 열어 고치는 중이면 그대로 둔다.
+                val completedNow = incomplete?.let { before -> sets.any { it.isCompleted && it.id in before } } == true
+                if (completedNow) local.update { if (it.numberPad == null) it.copy(expandedSetId = null, followNextSet = true) else it }
+                incomplete = sets.filterNot { it.isCompleted }.map { it.id }.toSet()
             }
         }
     }

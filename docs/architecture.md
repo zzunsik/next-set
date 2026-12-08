@@ -61,7 +61,7 @@ io.github.zzunsik.nextset
 ├── domain/                    Android에 기대지 않는 순수 Kotlin
 │   ├── model/                 종목, 루틴, 운동 기록, 세트, 무게
 │   ├── rule/                  다음 차례, 최고 기록, 미리 채우기, 루틴 변경 비교
-│   ├── rest/                  휴식 타이머의 상태와 신호 시각, 신호 판정(#26)
+│   ├── rest/                  휴식 타이머의 상태와 신호 시각, 신호 판정(#26), 화면 없이 세트 완료(세트 타이머·알림 버튼, #158)
 │   ├── update/                새 버전 확인 순서(앱을 열 때, 설정에서 직접, #131)
 │   └── repository/            저장소 인터페이스
 └── data/
@@ -761,6 +761,7 @@ fun nextRoutine(routines: List<Routine>, lastRoutineId: Long?): Routine? {
 - 앱이 다시 켜지면 `SELECT * FROM workout WHERE finished_at IS NULL LIMIT 1`로 진행 중인 운동을 찾는다. 있으면 홈에 이어서 하기를 띄운다(HOME-06, LOG-13).
 - 입력 한 번이 쓰기 한 번이다. 모았다가 쓰는 버퍼를 두지 않는다. 화면은 데이터베이스에서 흘러온 값을 그린다.
 - "다음 세트"는 저장하지 않는다. 순서대로 봤을 때 완료하지 않은 첫 세트다.
+- 화면 밖에서도 세트를 완료한다. 세트 타이머가 0이 될 때(LOG-18)와 알림의 '세트 완료'(LOG-22)다. 둘 다 `domain/rest`의 `SetCompleter`가 저장소에서 읽고 쓴다. 화면 상태는 데이터베이스에서 흘러온 값을 그리므로 따로 알리지 않아도 바뀐다(#158).
 - 운동 중에 종목을 더하면 그때 종목의 기록 방식을 복사한다. 세트는 하나를 미리 채워 만든다(#20, 저장소 함수의 인자로 바꿀 수 있다). 운동 중에 종목의 기록 방식을 바꿔도 이미 들어 있는 종목은 시작할 때의 방식을 유지한다("기록 방식을 바꿀 때").
 - 진행 중인 운동이 있는데 다른 루틴을 누르면 화면이 먼저 묻는다(협의, 디자인 문서 #14). "끝내고 새로 시작"을 고르면 운동 끝 트랜잭션 다음에 운동 시작 트랜잭션을 돈다.
 - 완료한 세트가 하나도 없이 끝내면 빈 기록을 남기지 않고 버린다(제안).
@@ -1160,6 +1161,7 @@ CI에서 빌드한 뒤 `git status --porcelain app/schemas`가 비어 있는지 
 | REST-01, REST-02 | 없음 | 화면, 타이머 | 이 문서의 범위 밖 |
 | REST-03 | `app_settings.default_rest_seconds`, `exercise.rest_seconds` | 저장소 | "종목별 휴식 시간" |
 | REST-04 ~ REST-09 | `app_settings.notification_prompt_declined` | 타이머, 저장소 | 알림 켜기 안내를 거절했는지만 저장한다. 나머지는 이 문서의 범위 밖(#16) |
+| LOG-22 | `workout_set` | `domain/rest`, 저장소, 알림 | 알림의 '세트 완료'는 화면 상태를 거치지 않고 `SetCompleter`가 저장소에 쓴다. 화면은 저장소를 따라 바뀐다("진행 중인 운동의 저장") |
 | EX-01 | `exercise` | `data/seed` | "내장 종목" |
 | EX-02 | `exercise.name_ko`, `name_en`, `aliases` | `domain/rule` | 메모리에서 견준다 |
 | EX-03 | `exercise.body_part`, `sub_part` | `domain/rule`, 화면 상태 | 하체와 팔은 세부 부위로 한 번 더 거른다 |

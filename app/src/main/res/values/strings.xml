@@ -192,6 +192,8 @@
     <string name="rest_next_set">다음 %1$s</string>
     <!-- %1$s 종목 이름, %2$s 값 "60kg × 10" -->
     <string name="rest_next_set_value">%1$s %2$s</string>
+    <!-- 알림의 다음 세트. "벤치 프레스 3/5세트"(#158) -->
+    <string name="rest_notification_set">%1$s %2$d/%3$d세트</string>
     <!-- 종목 머리의 휴식 시간 버튼. %1$s "2:00" -->
     <string name="rest_time_button">휴식 %1$s</string>
     <!-- %1$s 종목 이름, %2$s "2:00" -->
