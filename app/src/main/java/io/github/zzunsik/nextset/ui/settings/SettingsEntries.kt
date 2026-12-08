@@ -93,6 +93,7 @@ fun EntryProviderScope<NavKey>.settingsEntries(
             onDefaultRestChange = viewModel::onDefaultRestChange,
             onThemeModeChange = viewModel::onThemeModeChange,
             onSetTimerAlertChange = viewModel::onSetTimerAlertChange,
+            onRestEndSoundChange = viewModel::onRestEndSoundChange,
             onOpenLicenses = { backStack.navigate(SettingsKey, LicensesKey) },
             onOpenSourceCode = {
                 // 기기의 브라우저로 연다(ACTION_VIEW). 앱이 직접 접속하지 않는다(DATA-02).

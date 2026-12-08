@@ -5,6 +5,7 @@ import androidx.room3.useReaderConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.zzunsik.nextset.domain.model.RestEndSound
 import java.io.File
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -136,6 +137,33 @@ class MigrationTest {
             assertEquals(listOf<Any>(true, 1L), row)
         } finally {
             migrated.close()
+        }
+    }
+
+    @Test
+    fun migratesFrom4To5WithRestEndSoundFollowingTheRinger() = runTest {
+        helper.createDatabase(1).apply {
+            SAMPLE_ROWS.forEach(::execSQL)
+            close()
+        }
+        helper.runMigrationsAndValidate(4, NextSetDatabase.MIGRATIONS.toList()).close()
+        // 5: app_settings.rest_end_sound(#155). 기존 행은 지금까지의 동작인 벨소리 모드 따르기를 받는다.
+        val migrated = helper.runMigrationsAndValidate(5, NextSetDatabase.MIGRATIONS.toList())
+        try {
+            val row = migrated.prepare("SELECT rest_end_sound, set_timer_alert_seconds FROM app_settings WHERE id = 1").use { statement ->
+                assertTrue(statement.step())
+                statement.getText(0) to statement.getLong(1)
+            }
+            assertEquals("FOLLOW_RINGER" to 10L, row)
+        } finally {
+            migrated.close()
+        }
+        // 실제 Room으로 읽으면 처음 값이다.
+        val database = NextSetDatabase.build(context, file.absolutePath)
+        try {
+            assertEquals(RestEndSound.FOLLOW_RINGER, database.settingsDao().get()?.restEndSound)
+        } finally {
+            database.close()
         }
     }
 

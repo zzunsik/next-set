@@ -2,6 +2,7 @@ package io.github.zzunsik.nextset.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.zzunsik.nextset.domain.model.RestEndSound
 import io.github.zzunsik.nextset.domain.model.Settings
 import io.github.zzunsik.nextset.domain.model.ThemeMode
 import io.github.zzunsik.nextset.domain.repository.SettingsRepository
@@ -24,6 +25,8 @@ data class SettingsUiState(
     val themeMode: ThemeMode,
     /** 세트 타이머의 남은 시간 알림 시점(SET-04). 0은 끄기다. */
     val setTimerAlertSeconds: Int = SetTimerAlert.DEFAULT_SECONDS,
+    /** 휴식 끝 소리(SET-05). */
+    val restEndSound: RestEndSound = RestEndSound.FOLLOW_RINGER,
     /** 앱을 열 때 새 버전을 확인한다(UPD-02). */
     val updateCheckEnabled: Boolean = true,
     /** "새 버전 확인"을 눌러 확인하는 중이다. */
@@ -31,7 +34,7 @@ data class SettingsUiState(
 )
 
 /**
- * 설정 화면의 상태(SET-01, SET-02, SET-04, UPD-02). 고른 값은 바로 저장하고, 저장한 값이 다시 상태로 돌아온다.
+ * 설정 화면의 상태(SET-01, SET-02, SET-04, SET-05, UPD-02). 고른 값은 바로 저장하고, 저장한 값이 다시 상태로 돌아온다.
  *
  * @param updateChecker "새 버전 확인"에 쓴다. 없으면 새 버전 행을 보이지 않는다.
  */
@@ -54,6 +57,7 @@ class SettingsViewModel(
             defaultRestSeconds = settings.defaultRestSeconds,
             themeMode = settings.themeMode,
             setTimerAlertSeconds = settings.setTimerAlertSeconds,
+            restEndSound = settings.restEndSound,
             updateCheckEnabled = settings.updateCheckEnabled,
             checkingUpdate = checking,
         )
@@ -72,6 +76,10 @@ class SettingsViewModel(
     fun onSetTimerAlertChange(seconds: Int) {
         if (!SetTimerAlert.isValid(seconds)) return
         viewModelScope.launch { settingsRepository.setSetTimerAlertSeconds(seconds) }
+    }
+
+    fun onRestEndSoundChange(sound: RestEndSound) {
+        viewModelScope.launch { settingsRepository.setRestEndSound(sound) }
     }
 
     fun onUpdateCheckEnabledChange(enabled: Boolean) {

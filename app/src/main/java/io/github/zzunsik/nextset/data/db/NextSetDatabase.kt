@@ -41,6 +41,8 @@ import kotlinx.coroutines.flow.map
         AutoMigration(from = 2, to = 3),
         // 4: app_settings.whats_new_seen_version(#147).
         AutoMigration(from = 3, to = 4),
+        // 5: app_settings.rest_end_sound(#155).
+        AutoMigration(from = 4, to = 5),
     ],
 )
 abstract class NextSetDatabase : RoomDatabase() {
@@ -67,7 +69,7 @@ abstract class NextSetDatabase : RoomDatabase() {
         const val FILE_NAME = "next-set.db"
 
         /** 스키마 버전. 바꾸면 `app/schemas/`에 새 JSON이 생긴다. */
-        const val VERSION = 4
+        const val VERSION = 5
 
         /** 손으로 쓴 마이그레이션. 1에서 2, 2에서 3은 열을 더하기만 해서 자동 마이그레이션으로 한다. */
         val MIGRATIONS: Array<Migration> = emptyArray()

@@ -5,6 +5,7 @@ import io.github.zzunsik.nextset.data.db.AppSettingsEntity
 import io.github.zzunsik.nextset.data.db.NextSetDatabase
 import io.github.zzunsik.nextset.data.db.SettingsDao
 import io.github.zzunsik.nextset.data.db.Tables
+import io.github.zzunsik.nextset.domain.model.RestEndSound
 import io.github.zzunsik.nextset.domain.model.Settings
 import io.github.zzunsik.nextset.domain.model.ThemeMode
 import io.github.zzunsik.nextset.domain.repository.SettingsRepository
@@ -35,6 +36,8 @@ internal class RoomSettingsRepository(private val database: NextSetDatabase) : S
         update { it.copy(setTimerAlertSeconds = seconds) }
     }
 
+    override suspend fun setRestEndSound(sound: RestEndSound) = update { it.copy(restEndSound = sound) }
+
     override suspend fun setUpdateCheckEnabled(enabled: Boolean) = update { it.copy(updateCheckEnabled = enabled) }
 
     override suspend fun recordUpdateCheck(at: Instant, latestVersionName: String) =
@@ -62,6 +65,7 @@ private fun AppSettingsEntity.toModel() = Settings(
     pinnedRoutineId = pinnedRoutineId,
     notificationPromptDeclined = notificationPromptDeclined,
     setTimerAlertSeconds = setTimerAlertSeconds,
+    restEndSound = restEndSound,
     updateCheckEnabled = updateCheckEnabled,
     updateCheckedAt = updateCheckedAt?.let(Instant::ofEpochMilli),
     latestReleaseVersion = latestReleaseVersion,

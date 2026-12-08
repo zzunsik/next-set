@@ -8,6 +8,7 @@ import androidx.room3.PrimaryKey
 import io.github.zzunsik.nextset.domain.model.BodyPart
 import io.github.zzunsik.nextset.domain.model.Equipment
 import io.github.zzunsik.nextset.domain.model.RecordType
+import io.github.zzunsik.nextset.domain.model.RestEndSound
 import io.github.zzunsik.nextset.domain.model.SubPart
 import io.github.zzunsik.nextset.domain.model.ThemeMode
 
@@ -182,6 +183,9 @@ internal data class AppSettingsEntity(
     @ColumnInfo(name = "skipped_release_version") val skippedReleaseVersion: String? = null,
     /** 새 기능 카드를 본(닫은) 마지막 versionName(WN-02). 이 기기의 상태라 백업에 넣지 않는다(#147). */
     @ColumnInfo(name = "whats_new_seen_version") val whatsNewSeenVersion: String? = null,
+    /** 휴식 끝 소리(SET-05). 이 기기의 설정이라 백업에 넣지 않는다(#155, SET-04와 같다). */
+    @ColumnInfo(name = "rest_end_sound", defaultValue = "FOLLOW_RINGER")
+    val restEndSound: RestEndSound = RestEndSound.FOLLOW_RINGER,
 ) {
     companion object {
         const val SINGLE_ROW_ID = 1

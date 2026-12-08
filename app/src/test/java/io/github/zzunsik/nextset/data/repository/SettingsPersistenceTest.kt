@@ -3,6 +3,7 @@ package io.github.zzunsik.nextset.data.repository
 import io.github.zzunsik.nextset.data.db.NextSetDatabase
 import io.github.zzunsik.nextset.data.repository.TestExercises.BENCH
 import io.github.zzunsik.nextset.data.repository.TestExercises.SQUAT
+import io.github.zzunsik.nextset.domain.model.RestEndSound
 import io.github.zzunsik.nextset.domain.model.ThemeMode
 import io.github.zzunsik.nextset.domain.rule.restSecondsFor
 import kotlinx.coroutines.flow.first
@@ -48,6 +49,18 @@ class SettingsPersistenceTest {
             TestDb(NextSetDatabase.build(context)).use { db ->
                 assertEquals(mode, db.settings.observeSettings().first().themeMode)
             }
+        }
+    }
+
+    @Test
+    fun restEndSoundStartsFollowingTheRingerAndIsKeptAfterReopening() = runTest {
+        // SET-05: 처음 값은 벨소리 모드 따르기다.
+        TestDb(NextSetDatabase.build(context)).use { db ->
+            assertEquals(RestEndSound.FOLLOW_RINGER, db.settings.observeSettings().first().restEndSound)
+            db.settings.setRestEndSound(RestEndSound.ALWAYS)
+        }
+        TestDb(NextSetDatabase.build(context)).use { db ->
+            assertEquals(RestEndSound.ALWAYS, db.settings.observeSettings().first().restEndSound)
         }
     }
 
