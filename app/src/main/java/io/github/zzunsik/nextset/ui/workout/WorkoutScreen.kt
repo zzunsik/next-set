@@ -165,14 +165,20 @@ fun WorkoutScreen(
     }
 }
 
-/** 숫자판 때문에 목록이 줄어도 고른 세트를 구성해 둔다. 칸 안의 requester가 실제 값 위치를 맞춘다. */
+/**
+ * 숫자판 때문에 목록이 줄어도 고른 세트를 구성해 둔다. 칸 안의 requester가 실제 값 위치를 맞춘다.
+ *
+ * 숫자판을 열거나 다른 세트로 옮길 때와 목록의 높이가 바뀔 때만 맞춘다. 숫자판을 연 채 위쪽 종목의 세트를 지우거나
+ * 더해 고른 세트의 목록 자리만 바뀌었을 때는 움직이지 않는다. 사용자가 보던 자리에서 목록이 뛰기 때문이다(#157).
+ */
 @Composable
 private fun KeepFocusedPanelComposed(state: WorkoutUiState, listState: LazyListState) {
     val setId = state.numberPad?.focused?.id?.setId ?: return
     val index = state.listIndexOf(setId) ?: return
-    LaunchedEffect(setId, index) {
+    val currentIndex by rememberUpdatedState(index)
+    LaunchedEffect(setId) {
         snapshotFlow { listState.layoutInfo.viewportEndOffset }.collectLatest {
-            if (listState.layoutInfo.visibleItemsInfo.none { item -> item.index == index }) listState.scrollToItem(index)
+            if (listState.layoutInfo.visibleItemsInfo.none { item -> item.index == currentIndex }) listState.scrollToItem(currentIndex)
         }
     }
 }
