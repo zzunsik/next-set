@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -36,6 +37,7 @@ import io.github.zzunsik.nextset.ui.theme.NextSetTheme
 import java.time.Instant
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** 운동 중 화면이 부르는 일. 테스트와 미리보기는 필요한 것만 채운다. */
 data class WorkoutActions(
@@ -91,6 +93,9 @@ internal fun WorkoutUiState.listIndexOf(setId: Long): Int? {
     return null
 }
 
+/** "모든 세트를 끝냈어요" 블록의 자리. 마지막 종목의 세트 추가 바로 뒤다. */
+internal fun WorkoutUiState.allDoneListIndex(): Int = 1 + exercises.sumOf { it.sets.size + 2 }
+
 internal fun WorkoutUiState.exerciseListIndexOf(exerciseId: Long): Int? {
     var index = 1
     exercises.forEach { block ->
@@ -127,8 +132,11 @@ fun WorkoutScreen(
         val progressHidden by remember(listState) {
             derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
         }
-        WorkoutTopBar(state, now, showElapsed = !state.loading && progressHidden, actions)
+        // 글자를 키워 경과 시간이 목록 위로 넘칠 때 그 띠의 높이. 세트 완료 뒤 움직일 자리를 그만큼 내린다.
+        val topOverlap = remember { mutableIntStateOf(0) }
+        WorkoutTopBar(state, now, showElapsed = !state.loading && progressHidden, actions) { topOverlap.intValue = it }
         if (state.loading) return@Column
+        FollowExpandedSet(state, listState, topOverlap)
         NumberPadScaffold(
             numberPad = state.numberPad.padSpec,
             onNumberPadKey = actions.onNumberPadKey,
@@ -169,6 +177,87 @@ private fun KeepFocusedPanelComposed(state: WorkoutUiState, listState: LazyListS
     }
 }
 
+/** 목록이 따라가는 자리. 펼친 세트, 또는 모든 세트를 끝냈을 때의 "모든 세트를 끝냈어요" 블록이다. */
+private sealed interface FollowTarget {
+    data class Set(val id: Long) : FollowTarget
+    data object AllDone : FollowTarget
+}
+
+/** [completed]는 완료한 세트 수, [followNext]는 펼친 세트가 다음 세트를 따르는지다. */
+private data class FollowKey(val target: FollowTarget?, val completed: Int, val followNext: Boolean)
+
+private fun WorkoutUiState.followKey() = FollowKey(
+    target = expandedSet?.second?.id?.let(FollowTarget::Set) ?: FollowTarget.AllDone.takeIf { allDone },
+    completed = exercises.sumOf { block -> block.sets.count { it.completed } },
+    followNext = followNextSet && numberPad == null,
+)
+
+/** 맨 위에 맞출 항목. 새 종목의 첫 세트면 종목 머리(이름·목표·휴식)까지 보이게 그 머리다. */
+private fun WorkoutUiState.topIndexOf(target: FollowTarget): Int? = when (target) {
+    FollowTarget.AllDone -> allDoneListIndex()
+    is FollowTarget.Set -> listIndexOf(target.id)?.let { index -> if (findSet(target.id)?.second?.position == 0) index - 1 else index }
+}
+
+/**
+ * 펼친 세트를 따라 목록을 움직인다(docs/DESIGN.md "운동 중", #156).
+ *
+ * - 세트를 완료해 다음 세트가 펼쳐지면 그 세트의 머리를 목록 맨 위(상단 바 바로 아래)에 맞춘다. 무게 칸이 바로 그 아래에
+ *   오고 아래 고정 바(휴식 바, 다음 종목 막대)와 멀어진다. 새 종목의 첫 세트면 종목 머리를 맞춘다. 모든 세트를 끝냈으면
+ *   "모든 세트를 끝냈어요" 블록을 맞춘다. 이미 그 자리에서 [NEXT_SET_NEAR_TOP] 안이면 움직이지 않는다.
+ * - 사용자가 다른 세트를 눌러 펼쳤으면 그 행이 다 보이지 않을 때만 움직인다.
+ * - 화면을 처음 그릴 때는 움직이지 않는다. 진행 표시부터 읽는다.
+ *
+ * 완료는 완료한 세트 수가 늘고 펼친 세트가 다음 세트를 따를 때로 본다. 완료는 저장이 끝난 뒤 화면 상태에 들어오므로
+ * 펼친 세트가 먼저 바뀌어도(다른 세트를 펼친 채 완료) 완료가 들어올 때 다시 맞춘다.
+ */
+@Composable
+private fun FollowExpandedSet(state: WorkoutUiState, listState: LazyListState, topOverlap: IntState) {
+    val current by rememberUpdatedState(state)
+    val near = with(LocalDensity.current) { NEXT_SET_NEAR_TOP.roundToPx() }
+    LaunchedEffect(listState) {
+        var previous: FollowKey? = null
+        snapshotFlow { current.followKey() }.distinctUntilChanged().collectLatest { key ->
+            val before = previous
+            previous = key
+            if (before == null) return@collectLatest
+            val target = key.target
+            when {
+                key.completed > before.completed && key.followNext && target != null ->
+                    current.topIndexOf(target)?.let { listState.bringToTop(it, topOverlap, near) }
+                target != before.target && target is FollowTarget.Set ->
+                    current.listIndexOf(target.id)?.let { listState.bringIntoView(it) }
+            }
+        }
+    }
+}
+
+/** 세트가 접히고 펼쳐진 새 배치에서 [index] 항목의 맨 위를 상단 바 바로 아래에 맞춘다. */
+private suspend fun LazyListState.bringToTop(index: Int, topOverlap: IntState, near: Int) {
+    withFrameNanos {}
+    withFrameNanos {}
+    val top = topOverlap.intValue
+    val item = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+    if (item != null && item.offset in top..top + near) return
+    animateScrollToItem(index, -top)
+    // 목록을 처음 내리면 그제야 경과 시간이 상단 바에 나타나 넘친 띠의 높이를 안다. 띠에 가리면 그만큼 더 내린다.
+    withFrameNanos {}
+    val overlap = topOverlap.intValue
+    val moved = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index } ?: return
+    if (moved.offset < overlap && canScrollBackward) animateScrollBy((moved.offset - overlap).toFloat())
+}
+
+/** [index] 항목이 목록 안에 다 보이지 않으면 그 맨 위를 목록 맨 위에 맞춘다. */
+private suspend fun LazyListState.bringIntoView(index: Int) {
+    val fullyVisible = layoutInfo.visibleItemsInfo.any { item ->
+        item.index == index && item.offset >= 0 &&
+            item.offset + item.size <= layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding
+    }
+    if (!fullyVisible) animateScrollToItem(index)
+}
+
+/** 펼친 세트가 이미 맨 위에서 이만큼 안에 있으면 세트를 완료해도 목록을 움직이지 않는다. 작은 떨림을 막는다. */
+internal val NEXT_SET_NEAR_TOP = 24.dp
+
 /**
  * 상단 바. 뒤로 가기, 루틴 이름, "끝내기", 더보기를 한 줄에 둔다.
  *
@@ -179,7 +268,13 @@ private fun KeepFocusedPanelComposed(state: WorkoutUiState, listState: LazyListS
  * 시간 옆으로 목록 글자가 조각나 보이지 않게 한다.
  */
 @Composable
-private fun WorkoutTopBar(state: WorkoutUiState, now: Instant, showElapsed: Boolean, actions: WorkoutActions) {
+private fun WorkoutTopBar(
+    state: WorkoutUiState,
+    now: Instant,
+    showElapsed: Boolean,
+    actions: WorkoutActions,
+    onElapsedOverflow: (Int) -> Unit = {},
+) {
     val colors = NextSetTheme.colors
     val spacing = NextSetTheme.spacing
     var menu by remember { mutableStateOf(false) }
@@ -226,6 +321,8 @@ private fun WorkoutTopBar(state: WorkoutUiState, now: Instant, showElapsed: Bool
         val overflow = elapsed?.let { elapsedTop + name.height + it.height - height } ?: 0
         // 바의 좌우 여백(spacing.xs)까지 덮어 화면 폭 전체에 깐다.
         val strip = if (overflow > 0) measurables[5].measure(Constraints.fixed(constraints.maxWidth + gap * 2, overflow)) else null
+        // 시간이 보일 때만 알린다. 숨겨도 다음에 보일 때의 높이는 같으므로 마지막 값을 그대로 둔다.
+        if (elapsed != null) onElapsedOverflow(overflow.coerceAtLeast(0))
         layout(constraints.maxWidth, height) {
             fun Placeable.center() = Alignment.CenterVertically.align(this.height, height)
             back.place(0, back.center())
