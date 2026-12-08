@@ -78,8 +78,9 @@ class WorkoutScreenTest {
         compose.onNodeWithTag(fieldTag(bench.sets[2].id, NumberFieldKind.WEIGHT)).assertIsDisplayed()
         scrollTo(fieldTag(bench.sets[2].id, NumberFieldKind.REPS))
         compose.onNodeWithTag(fieldTag(bench.sets[2].id, NumberFieldKind.REPS)).assertIsDisplayed()
-        compose.onNodeWithTag(WORKOUT_LIST_TAG).performScrollToNode(hasText(app.getString(R.string.workout_target_reps, "8~12")))
-        compose.onNodeWithText(app.getString(R.string.workout_target_reps, "8~12")).assertIsDisplayed()
+        // 목표 횟수는 한 값이다. 예전 범위 값(8~12)은 하한을 보인다(#153).
+        compose.onNodeWithTag(WORKOUT_LIST_TAG).performScrollToNode(hasText(app.getString(R.string.workout_target_reps, "8")))
+        compose.onNodeWithText(app.getString(R.string.workout_target_reps, "8")).assertIsDisplayed()
 
         selectSet(pullUp.sets[0].id)
         scrollTo(fieldTag(pullUp.sets[0].id, NumberFieldKind.REPS))

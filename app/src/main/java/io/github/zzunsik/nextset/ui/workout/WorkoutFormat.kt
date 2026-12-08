@@ -39,18 +39,8 @@ fun shortSetText(type: RecordType, value: SetValue): String? = when (type) {
     RecordType.DURATION -> value.durationSeconds?.let(::durationText)
 }
 
-/** 목표 횟수 범위(LOG-05). "8~12", 같으면 "10", 한쪽만 있으면 그 값. 없으면 null이다. */
-@Composable
-fun repsRangeText(target: Target): String? {
-    val min = target.repsMin
-    val max = target.repsMax
-    return when {
-        min != null && max != null && min != max -> stringResource(R.string.target_range, min, max)
-        min != null -> min.toString()
-        max != null -> max.toString()
-        else -> null
-    }
-}
+/** 목표 횟수(LOG-05). 한 값이고 예전에 범위로 저장한 값은 하한이다([Target.reps], #153). 없으면 null이다. */
+fun repsTargetText(target: Target): String? = target.reps?.toString()
 
 /** 운동 시간. 분 단위이고 한 시간을 넘으면 시간과 분이다(docs/DESIGN.md "숫자와 단위"). */
 @Composable

@@ -289,7 +289,6 @@
     <!-- 목표 횟수 범위(LOG-05). 회 8~12 -->
     <string name="set_table_reps_range">회 %1$s</string>
     <string name="set_table_duration">시간</string>
-    <string name="target_range">%1$d~%2$d</string>
     <!-- 세트 행(SetRow). 순번 "1"이 숫자판의 "1" 키와 같게 읽히지 않도록 "1세트"로 읽힌다 -->
     <string name="set_number_description">%1$d세트</string>
     <!-- 칸과 체크 버튼의 이름. 종목과 순번을 붙여 행마다 다르게 읽힌다. %1$s 종목, %2$d 순번, %3$s 칸 이름 -->
@@ -410,16 +409,13 @@
     <!-- 루틴에서 종목을 뺀 뒤의 알림 줄. %1$s 종목 이름 -->
     <string name="routine_exercise_removed">루틴에서 %1$s 종목을 뺐어요.</string>
     <string name="action_undo">되돌리기</string>
-    <!-- 종목 행의 보조 줄 "3세트 · 60kg × 8~12회". %1$s 세트 수, %2$s 목표 -->
+    <!-- 종목 행의 보조 줄 "3세트 · 60kg × 10회". %1$s 세트 수, %2$s 목표 -->
     <string name="routine_row_detail">%1$s · %2$s</string>
     <string name="routine_set_count">%1$d세트</string>
     <string name="routine_target_weight">%1$skg</string>
-    <!-- 무게와 횟수 목표. %1$s 무게("60kg"), %2$s 횟수("8~12회") -->
+    <!-- 무게와 횟수 목표. %1$s 무게("60kg"), %2$s 횟수("10회") -->
     <string name="routine_target_weight_reps">%1$s × %2$s</string>
     <string name="routine_target_reps">%1$d회</string>
-    <string name="routine_target_reps_range">%1$d~%2$d회</string>
-    <string name="routine_target_reps_at_least">%1$d회 이상</string>
-    <string name="routine_target_reps_at_most">%1$d회 이하</string>
 
     <!-- 종목 설정(루틴 편집에서 종목 행을 누르면 열린다) -->
     <string name="routine_exercise_sets">세트 수</string>
@@ -430,12 +426,8 @@
     <string name="routine_target_weight_label">목표 무게</string>
     <string name="routine_target_reps_label">목표 횟수</string>
     <string name="routine_target_duration_label">목표 시간</string>
-    <string name="routine_target_reps_min">최소 횟수</string>
-    <string name="routine_target_reps_max">최대 횟수</string>
     <string name="unit_kg">kg</string>
     <string name="unit_reps">회</string>
-    <string name="range_separator">~</string>
-    <string name="routine_target_reps_invalid">최소 횟수가 최대 횟수보다 커요. 값을 고쳐 주세요.</string>
     <string name="routine_exercise_rest">휴식 시간</string>
     <!-- 휴식 시간을 따로 정하지 않은 종목. %1$s 설정의 기본값("2분") -->
     <string name="routine_exercise_rest_default">기본값 따름(%1$s)</string>

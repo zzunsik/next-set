@@ -109,7 +109,7 @@ class RoutineScreensTest {
         )
 
         compose.onNodeWithText(app.getString(R.string.routine_edit_title)).assertIsDisplayed()
-        listOf("3세트 · 60kg × 8~12회", "2세트 · 15회 이상", "1세트 · 1:00", "5세트").forEach { caption ->
+        listOf("3세트 · 60kg × 8회", "2세트 · 15회", "1세트 · 1:00", "5세트").forEach { caption ->
             compose.onNodeWithTag(ROUTINE_EDIT_LIST_TAG).performScrollToNode(hasText(caption))
             compose.onNodeWithText(caption).assertIsDisplayed()
         }
@@ -154,20 +154,18 @@ class RoutineScreensTest {
 
     /** 기록 방식에 따라 목표 입력 칸이 바뀐다(RTN-03). */
     @Test
-    fun weightAndRepsExerciseHasWeightAndRepRangeFields() {
+    fun weightAndRepsExerciseHasWeightAndOneRepsField() {
         showSettings(settingsFor(benchPress))
         compose.onNodeWithTag(targetFieldTag(TargetField.WEIGHT)).assertIsDisplayed()
-        compose.onNodeWithTag(targetFieldTag(TargetField.REPS_MIN)).assertIsDisplayed()
-        compose.onNodeWithTag(targetFieldTag(TargetField.REPS_MAX)).assertIsDisplayed()
+        compose.onNodeWithTag(targetFieldTag(TargetField.REPS)).assertIsDisplayed()
         compose.onNodeWithTag(targetFieldTag(TargetField.DURATION)).assertDoesNotExist()
     }
 
     @Test
-    fun repsOnlyExerciseHasOnlyTheRepRange() {
+    fun repsOnlyExerciseHasOnlyOneRepsField() {
         showSettings(settingsFor(pushUp))
         compose.onNodeWithTag(targetFieldTag(TargetField.WEIGHT)).assertDoesNotExist()
-        compose.onNodeWithTag(targetFieldTag(TargetField.REPS_MIN)).assertIsDisplayed()
-        compose.onNodeWithTag(targetFieldTag(TargetField.REPS_MAX)).assertIsDisplayed()
+        compose.onNodeWithTag(targetFieldTag(TargetField.REPS)).assertIsDisplayed()
         compose.onNodeWithTag(targetFieldTag(TargetField.DURATION)).assertDoesNotExist()
     }
 
@@ -175,7 +173,7 @@ class RoutineScreensTest {
     fun durationExerciseHasOnlyTheDuration() {
         showSettings(settingsFor(plank, target = Target(durationSeconds = 45)))
         compose.onNodeWithTag(targetFieldTag(TargetField.WEIGHT)).assertDoesNotExist()
-        compose.onNodeWithTag(targetFieldTag(TargetField.REPS_MIN)).assertDoesNotExist()
+        compose.onNodeWithTag(targetFieldTag(TargetField.REPS)).assertDoesNotExist()
         compose.onNodeWithTag(targetFieldTag(TargetField.DURATION)).assertIsDisplayed()
         compose.onNodeWithContentDescription(
             app.getString(R.string.number_field_description, app.getString(R.string.routine_target_duration_label), "0:45"),
@@ -190,10 +188,13 @@ class RoutineScreensTest {
         compose.onNodeWithContentDescription("1세트").assertIsDisplayed()
     }
 
+    /** 예전에 범위로 저장한 목표 횟수는 오류 없이 하한 한 값으로 보인다(#153). */
     @Test
-    fun minAboveMaxShowsAnError() {
-        showSettings(settingsFor(pushUp, target = Target(repsMin = 12, repsMax = 8)))
-        compose.onNodeWithText(app.getString(R.string.routine_target_reps_invalid)).assertIsDisplayed()
+    fun legacyRepRangeShowsTheLowerBound() {
+        showSettings(settingsFor(pushUp, target = Target(repsMin = 8, repsMax = 12)))
+        compose.onNodeWithContentDescription(
+            app.getString(R.string.number_field_description, app.getString(R.string.routine_target_reps_label), "8"),
+        ).assertIsDisplayed()
     }
 
     @Test

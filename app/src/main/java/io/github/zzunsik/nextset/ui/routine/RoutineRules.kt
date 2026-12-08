@@ -22,10 +22,6 @@ data class RemovedRoutineExercise(
     val position: Int,
 )
 
-/** 목표 횟수의 하한이 상한보다 크면 저장하지 않는다(입력 검증). */
-val Target.hasValidRepsRange: Boolean
-    get() = repsMin == null || repsMax == null || repsMin <= repsMax
-
 /** [ids]에서 [index]번째를 [offset]만큼 옮긴 목록. 범위를 벗어나면 null이다. 화면 낭독기의 "위로/아래로 옮기기"가 쓴다. */
 fun <T> List<T>.moved(index: Int, offset: Int): List<T>? {
     val target = index + offset
