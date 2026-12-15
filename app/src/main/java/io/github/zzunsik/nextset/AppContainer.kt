@@ -182,8 +182,7 @@ class AppContainer(context: Context) {
             effects = AndroidSetTimerEffects(appContext),
             complete = { state ->
                 setTimerCompletion(state)?.also { done ->
-                    // 화면 밖에서 운동의 마지막 세트를 완료했으면 알림 창에서 운동 끝내기까지 하게 한다(#171 E). 앱이 보이면 화면에서 끝낸다.
-                    if (!done.restStarted && !restTimer.isAppVisible) notificationSetActions.postAllDone(done.workoutId)
+                    notificationSetActions.onSetTimerCompleted(done, appVisible = restTimer.isAppVisible)
                 }
             },
         )

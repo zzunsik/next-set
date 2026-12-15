@@ -6,6 +6,7 @@ import io.github.zzunsik.nextset.domain.repository.WorkoutRepository
 import io.github.zzunsik.nextset.domain.rest.RestTimer
 import io.github.zzunsik.nextset.domain.rest.SetCompleter
 import io.github.zzunsik.nextset.domain.rest.SetTimer
+import io.github.zzunsik.nextset.domain.rest.SetTimerFinished
 import io.github.zzunsik.nextset.domain.rest.AllSetsDone
 import io.github.zzunsik.nextset.domain.rest.FinishedWorkout
 import io.github.zzunsik.nextset.domain.rest.WorkoutFinisher
@@ -34,6 +35,14 @@ class NotificationSetActions(
         val completed = completer.complete(workoutId, setId, requireFilled = true) ?: return false
         if (!completed.restStarted) postAllDone(workoutId)
         return true
+    }
+
+    /**
+     * 세트 타이머가 세트를 완료했다(#171 E). 앱이 화면에 없을 때 운동의 마지막 세트였으면(휴식을 시작하지 않았으면)
+     * "모든 세트 완료" 알림을 띄워 알림 창에서 운동 끝내기까지 하게 한다. 앱이 보이면 화면에서 끝낸다.
+     */
+    suspend fun onSetTimerCompleted(done: SetTimerFinished, appVisible: Boolean) {
+        if (!done.restStarted && !appVisible) postAllDone(done.workoutId)
     }
 
     /** 모든 세트를 끝냈으면 "모든 세트 완료" 알림을 띄운다(#171 E). 세트 타이머가 화면 밖에서 마지막 세트를 완료했을 때도 부른다. */

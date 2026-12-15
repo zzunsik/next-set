@@ -9,6 +9,7 @@ import io.github.zzunsik.nextset.data.repository.finishedWorkout
 import io.github.zzunsik.nextset.data.repository.wr
 import io.github.zzunsik.nextset.domain.model.FinishResult
 import io.github.zzunsik.nextset.domain.model.Workout
+import io.github.zzunsik.nextset.domain.repository.WorkoutRepository
 import io.github.zzunsik.nextset.domain.rest.AllSetsDone
 import io.github.zzunsik.nextset.domain.rest.FinishBlocker
 import io.github.zzunsik.nextset.domain.rest.FinishOutcome
@@ -22,6 +23,7 @@ import io.github.zzunsik.nextset.domain.rest.SetTimerState
 import io.github.zzunsik.nextset.domain.rest.WorkoutFinisher
 import io.github.zzunsik.nextset.domain.rest.finishBlocker
 import io.github.zzunsik.nextset.domain.rule.recordSetIdsAgainst
+import java.time.Instant
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -202,6 +204,64 @@ class WorkoutFinishFromNotificationTest {
 
         assertTrue(saved(workoutId)!!.isInProgress)
         assertEquals("끝낼 수 없게 된 알림은 지운다", listOf("cancelDone"), notices.log)
+    }
+
+    @Test
+    fun setTimerFinishingTheLastSetOffScreenPostsAllSetsDone() = runBlocking {
+        val workoutId = workout(BENCH)
+        completeAll(workoutId)
+        val last = SetTimerFinished(workoutId, setIds(workoutId).last(), "벤치 프레스", isNewRecord = false, restStarted = false)
+
+        actions.onSetTimerCompleted(last, appVisible = true)
+        assertTrue("앱이 보이면 화면에서 끝낸다", notices.log.isEmpty())
+        actions.onSetTimerCompleted(last.copy(restStarted = true), appVisible = false)
+        assertTrue("휴식을 시작했으면 마지막 세트가 아니다", notices.log.isEmpty())
+
+        actions.onSetTimerCompleted(last, appVisible = false)
+        assertEquals(listOf("allDone:$workoutId:true"), notices.log)
+    }
+
+    @Test
+    fun setAddedBetweenTheCheckAndTheFinishKeepsTheWorkoutGoing() = runBlocking {
+        val workoutId = workout(BENCH)
+        completeAll(workoutId)
+        val exerciseId = saved(workoutId)!!.exercises.single().id
+        // 확인(allSetsDone)이 끝난 뒤 저장소에 쓰기 직전에 앱에서 세트를 더했다(검증 3번).
+        val gap = WriteGap(db.workouts) { db.workouts.addSet(exerciseId) }
+        val finisher = WorkoutFinisher(gap, db.routines, clock = { at(112) })
+
+        assertNull("다 못 한 세트가 생겼으면 끝내지 않는다", finisher.finishHere(workoutId))
+        assertTrue(saved(workoutId)!!.isInProgress)
+        assertEquals("더한 세트가 지워지지 않는다", 2, saved(workoutId)!!.exercises.single().sets.size)
+    }
+
+    @Test
+    fun finishIfAllDoneChecksInsideTheWrite() = runBlocking {
+        val workoutId = workout(BENCH, setCount = 2)
+        assertNull("완료한 세트가 없으면 끝내지 않는다(기록을 지우지 않는다)", db.workouts.finishWorkoutIfAllDone(workoutId, at(112)))
+        completeAll(workoutId, except = 1)
+        assertNull(db.workouts.finishWorkoutIfAllDone(workoutId, at(112)))
+        assertTrue(saved(workoutId)!!.isInProgress)
+        completeAll(workoutId)
+        assertEquals(FinishResult.FINISHED, db.workouts.finishWorkoutIfAllDone(workoutId, at(112)))
+        assertNull("끝난 운동은 다시 끝내지 않는다", db.workouts.finishWorkoutIfAllDone(workoutId, at(113)))
+        assertNull(db.workouts.finishWorkoutIfAllDone(999, at(113)))
+    }
+
+    /** 저장소에 끝내기를 쓰기 직전에 [beforeWrite]를 끼워 넣는다. 확인과 쓰기 사이에 앱이 운동을 바꾼 상황이다. */
+    private class WriteGap(
+        private val delegate: WorkoutRepository,
+        private val beforeWrite: suspend () -> Unit,
+    ) : WorkoutRepository by delegate {
+        override suspend fun finishWorkout(workoutId: Long, now: Instant): FinishResult {
+            beforeWrite()
+            return delegate.finishWorkout(workoutId, now)
+        }
+
+        override suspend fun finishWorkoutIfAllDone(workoutId: Long, now: Instant): FinishResult? {
+            beforeWrite()
+            return delegate.finishWorkoutIfAllDone(workoutId, now)
+        }
     }
 
     private class RecordingNotices : WorkoutNotices {

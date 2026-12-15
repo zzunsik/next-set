@@ -93,11 +93,7 @@ class RestDoneTimingTest {
         assertTrue(effects.log.contains("done"))
         effects.log.clear()
 
-        advanceTimeBy(30 * 60_000L)
-        runCurrent()
-        assertFalse("시간이 지나도 앱이 지우지 않는다", effects.log.contains("cancelDone"))
-        effects.log.clear()
-
+        // 5분 뒤 지우던 것은 알림의 setTimeoutAfter였다. 그것은 RestDoneNotificationTest와 RestNotificationsTest의 timeoutAfter 검증이 막는다.
         timer.start(1, 11, 30)
         assertEquals("다음 세트를 완료해 휴식이 시작되면 지운다", "cancelDone", effects.log.first())
         effects.log.clear()

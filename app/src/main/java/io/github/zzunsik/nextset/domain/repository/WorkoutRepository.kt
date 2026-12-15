@@ -88,6 +88,13 @@ interface WorkoutRepository {
      */
     suspend fun finishWorkout(workoutId: Long, now: Instant): FinishResult
 
+    /**
+     * 모든 세트를 완료한 진행 중인 운동만 끝낸다(#171, 알림의 '운동 끝내기'). 확인과 끝내기를 한 트랜잭션에서 해서
+     * 그 사이 앱에서 세트를 더해도 다 못 한 운동을 끝내지 않는다. 끝내지 않았으면(운동이 없거나 끝났거나, 세트가 없거나,
+     * 완료하지 않은 세트가 있다) null이다.
+     */
+    suspend fun finishWorkoutIfAllDone(workoutId: Long, now: Instant): FinishResult?
+
     /** 진행 중인 운동을 버린다. 직접 고른 루틴은 그대로 둔다. */
     suspend fun discardWorkout(workoutId: Long)
 
