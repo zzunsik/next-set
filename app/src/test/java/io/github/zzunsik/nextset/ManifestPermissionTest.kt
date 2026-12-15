@@ -33,6 +33,9 @@ class ManifestPermissionTest {
     private fun allowedPermissions(): List<String> {
         val file = File("../config/allowed-permissions.txt")
         assertTrue("허용 목록을 찾지 못했다: ${file.absolutePath}", file.isFile)
+        // 허용 목록의 ${applicationId}는 검사하는 빌드의 패키지 이름이다(디버그는 .debug가 붙는다, #176).
+        val applicationId = RuntimeEnvironment.getApplication().packageName
         return file.readLines().map(String::trim).filter { it.isNotEmpty() && !it.startsWith("#") }
+            .map { it.replace("\${applicationId}", applicationId) }
     }
 }

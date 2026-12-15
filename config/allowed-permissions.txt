@@ -10,4 +10,6 @@ android.permission.POST_PROMOTED_NOTIFICATIONS
 android.permission.VIBRATE
 android.permission.WAKE_LOCK
 # androidx.core가 넣는 앱 전용 권한(docs/architecture.md "빌드 전제와 인터넷 권한 확인").
-io.github.zzunsik.nextset.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+# 이름 앞이 패키지 이름이라 ${applicationId}로 적고 검사하는 빌드의 패키지 이름으로 바꿔 본다.
+# 릴리스는 io.github.zzunsik.nextset, 디버그는 io.github.zzunsik.nextset.debug다(#176).
+${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION

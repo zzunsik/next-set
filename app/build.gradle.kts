@@ -68,6 +68,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            // 디버그 빌드는 패키지 이름이 io.github.zzunsik.nextset.debug라서 서명한 릴리스 앱 옆에 따로 설치되고
+            // 기록(데이터베이스)도 따로 쓴다(#176). 앱 이름은 src/debug/res/values/strings.xml이 "다음 세트 (디버그)"로 바꾼다.
+            // 코드 패키지(namespace, Kotlin 패키지)는 그대로다.
+            applicationIdSuffix = ".debug"
+        }
         release {
             // 코드와 리소스를 줄인다(R8). 근거와 확인한 흐름은 docs/architecture.md "코드 축소(R8)".
             isMinifyEnabled = true

@@ -25,6 +25,26 @@ export function parseAllowed(text) {
     .filter((l) => l && !l.startsWith('#'));
 }
 
+// 허용 목록의 ${applicationId}를 검사하는 빌드의 패키지 이름으로 바꾼다(#176). 디버그 빌드는 패키지 이름이 달라서
+// 앱 전용 권한(<패키지>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION)의 이름도 다르다.
+export const APPLICATION_ID_PLACEHOLDER = '${applicationId}';
+export function resolveAllowed(allowed, applicationId) {
+  if (allowed.some((p) => p.includes(APPLICATION_ID_PLACEHOLDER)) && !applicationId) {
+    throw new Error('허용 목록에 ${applicationId}가 있는데 패키지 이름을 읽지 못했습니다.');
+  }
+  return allowed.map((p) => p.split(APPLICATION_ID_PLACEHOLDER).join(applicationId));
+}
+
+// 병합된 매니페스트의 <manifest package="...">.
+export function packageFromManifest(xml) {
+  return xml.match(/<manifest\s[^>]*\bpackage="([^"]+)"/)?.[1];
+}
+
+// aapt2 dump badging 출력의 package: name='...'.
+export function packageFromBadging(text) {
+  return text.match(/^package: name='([^']+)'/m)?.[1];
+}
+
 // 병합된 매니페스트의 <uses-permission>과 <uses-permission-sdk-23>의 android:name. 둘 다 요청하는 권한이다.
 export function permissionsFromManifest(xml) {
   return [...xml.matchAll(/<uses-permission(?:-sdk-23)?\s[^>]*\bandroid:name="([^"]+)"/g)].map((m) => m[1]);
@@ -53,7 +73,8 @@ function main(argv) {
   }
   const text = readFileSync(file, 'utf8');
   const actual = kind === 'manifest' ? permissionsFromManifest(text) : permissionsFromBadging(text);
-  const allowed = parseAllowed(readFileSync(ALLOWED_FILE, 'utf8'));
+  const applicationId = kind === 'manifest' ? packageFromManifest(text) : packageFromBadging(text);
+  const allowed = resolveAllowed(parseAllowed(readFileSync(ALLOWED_FILE, 'utf8')), applicationId);
   const { extra, missing } = compare(actual, allowed);
   console.log(`요청 권한: ${[...new Set(actual)].sort().join(', ')}`);
   if (extra.length || missing.length) {
