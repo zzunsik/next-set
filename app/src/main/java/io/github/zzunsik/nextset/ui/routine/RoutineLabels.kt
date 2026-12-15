@@ -11,13 +11,17 @@ import io.github.zzunsik.nextset.ui.component.NumberFieldKind
 
 /**
  * 루틴 편집의 종목 행 보조 줄(docs/DESIGN.md `ExerciseRow`의 루틴 편집 상태). "3세트 · 60kg × 10회".
- * 목표가 비어 있으면 "3세트"만 적는다.
+ * 목표가 비어 있으면 "3세트"만 적는다. 종목에 휴식 시간을 직접 정했으면 "· 휴식 1:30"을 붙인다.
+ * 설정의 기본값을 따르면 적지 않는다(#170).
  */
 @Composable
 fun RoutineExercise.summaryText(): String {
     val sets = stringResource(R.string.routine_set_count, setCount)
     val target = target.summaryText(exercise.recordType)
-    return if (target == null) sets else stringResource(R.string.routine_row_detail, sets, target)
+    val withTarget = if (target == null) sets else stringResource(R.string.routine_row_detail, sets, target)
+    val rest = exercise.restSeconds ?: return withTarget
+    val restText = stringResource(R.string.rest_time_button, NumberEntry.displayTextOf(NumberFieldKind.DURATION, rest))
+    return stringResource(R.string.routine_row_detail, withTarget, restText)
 }
 
 /** 목표를 "60kg × 10회", "10회", "1:00"처럼 적는다. 적을 값이 없으면 null. 횟수는 한 값이다([Target.reps], #153). */

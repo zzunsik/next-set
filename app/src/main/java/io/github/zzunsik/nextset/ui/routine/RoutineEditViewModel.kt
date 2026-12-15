@@ -7,8 +7,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.zzunsik.nextset.domain.model.RoutineDetail
 import io.github.zzunsik.nextset.domain.model.RoutineExercise
+import io.github.zzunsik.nextset.domain.model.Settings
 import io.github.zzunsik.nextset.domain.model.Target
+import io.github.zzunsik.nextset.domain.repository.ExerciseRepository
 import io.github.zzunsik.nextset.domain.repository.RoutineRepository
+import io.github.zzunsik.nextset.domain.repository.SettingsRepository
 import io.github.zzunsik.nextset.ui.component.NumberPadEvent
 import io.github.zzunsik.nextset.ui.component.NumberPadField
 import io.github.zzunsik.nextset.ui.component.NumberPadKey
@@ -20,6 +23,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -40,6 +46,8 @@ data class RoutineEditUiState(
     val numberPad: NumberPadSession<TargetField>? = null,
     /** 펼친 행 다음에 이어 적을, 함께 더한 종목이 있다. 그러면 마지막 칸의 "다음" 키가 "완료"로 바뀌지 않는다. */
     val hasNextToFill: Boolean = false,
+    /** 설정의 휴식 시간 기본값(SET-01). 펼친 행의 휴식 시간 칸이 "기본값 따름(2분)"으로 보인다. */
+    val defaultRestSeconds: Int = Settings.DEFAULT_REST_SECONDS,
 ) {
     /** 숫자판의 키 구성. 함께 더한 다음 종목이 있으면 마지막 칸에서도 "다음"이다. */
     val numberPadSpec: NumberPadSpec?
@@ -52,18 +60,26 @@ data class RoutineEditUiState(
  * 종목 행을 펼치면 세트 수와 목표를 그 자리에서 적는다. 종목을 더하면 새로 더한 첫 종목을 펼치고,
  * 그 종목의 마지막 칸에서 숫자판의 "다음"을 누르면 함께 더한 다음 종목을 펼쳐 이어 적는다.
  * 목표는 비워 둔 채 더한다. 지난 기록으로 미리 채우지 않는다(#154 결정).
+ * 펼친 행에서 종목의 휴식 시간도 고른다(#170). 휴식 시간은 종목마다 하나라 종목 설정과 같은 값을 고친다(REST-03).
  *
  * @param isNew "새 루틴"으로 막 만든 루틴이다. 이름도 종목도 없이 나가면 버린다([leave]).
  * @param newRoutineName 이름을 비웠을 때 저장할 이름("새 루틴"). 문자열 리소스에서 받는다(NF-03).
+ * @param exerciseRepository 휴식 시간을 저장할 곳. 없으면(휴식 시간을 다루지 않는 테스트) 고른 휴식 시간을 버린다.
+ * @param settingsRepository 휴식 시간 기본값을 읽을 곳. 없으면 [Settings.DEFAULT_REST_SECONDS]를 보인다.
  */
 class RoutineEditViewModel(
     private val repository: RoutineRepository,
     private val routineId: Long,
     val isNew: Boolean,
     private val newRoutineName: String,
+    private val exerciseRepository: ExerciseRepository? = null,
+    settingsRepository: SettingsRepository? = null,
 ) : ViewModel() {
     private val writes = SerialWriter(viewModelScope)
     private val detail: Flow<RoutineDetail?> = repository.observeRoutine(routineId)
+    private val defaultRest: Flow<Int> =
+        settingsRepository?.observeSettings()?.map { it.defaultRestSeconds }?.onStart { emit(Settings.DEFAULT_REST_SECONDS) }
+            ?: flowOf(Settings.DEFAULT_REST_SECONDS)
 
     /**
      * 이름 칸의 글자. 저장소에서 처음 읽기 전에는 null이다. 처음 한 번만 저장소에서 채우고 그 뒤로는 친 글자를 따른다.
@@ -99,12 +115,12 @@ class RoutineEditViewModel(
     }
 
     val uiState: StateFlow<RoutineEditUiState> = combine(
-        combine(detail, name, ::Pair),
+        combine(detail, name, defaultRest, ::Triple),
         drafts,
         expandedId,
         numberPad,
         fillQueue,
-    ) { (detail, name), drafts, expanded, pad, queue ->
+    ) { (detail, name, defaultRest), drafts, expanded, pad, queue ->
         val exercises = detail?.exercises.orEmpty().map { item ->
             drafts[item.id]?.let { item.copy(setCount = it.setCount, target = it.target) } ?: item
         }
@@ -117,6 +133,7 @@ class RoutineEditViewModel(
             expandedId = expanded,
             numberPad = pad,
             hasNextToFill = nextToFill(expanded, queue, exercises) != null,
+            defaultRestSeconds = defaultRest,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), RoutineEditUiState(isNew = isNew))
 
@@ -189,6 +206,16 @@ class RoutineEditViewModel(
         } else {
             numberPad.value = result.session
         }
+    }
+
+    /**
+     * 펼친 행에서 종목의 휴식 시간을 골랐다(REST-03, #170). 고르면 바로 저장한다(NF-09). null이면 설정의 기본값을 따른다.
+     * 값은 종목에 하나라 다른 루틴과 운동 중에도 같다. 저장소의 Flow가 종목을 다시 읽어 행에 보인다.
+     */
+    fun onRestChange(itemId: Long, seconds: Int?) {
+        val exerciseRepository = exerciseRepository ?: return
+        val exerciseId = itemOf(itemId)?.exercise?.id ?: return
+        writes.enqueue { exerciseRepository.setRestSeconds(exerciseId, seconds) }
     }
 
     /** 종목 설정 화면을 연다. 숫자판을 닫고, 그 화면이 고친 값을 보이도록 이 화면이 들고 있던 값을 버린다. */
