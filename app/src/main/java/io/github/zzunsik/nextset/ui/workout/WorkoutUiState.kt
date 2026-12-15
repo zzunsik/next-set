@@ -24,7 +24,7 @@ data class SetRowUi(
     val position: Int,
     val value: SetValue,
     val completed: Boolean,
-    /** 직전 기록의 같은 순번 세트(LOG-02). 없으면 빈칸이다. */
+    /** 직전 기록의 같은 순번 세트. 미리 채우기(LOG-03)의 바탕이고 화면에는 따로 적지 않는다(#169). 없으면 null이다. */
     val previous: SetValue?,
     /** 미리 채운 값이 그대로 든 칸. 직접 고친 칸과 구분해 보여 준다(LOG-03). */
     val suggested: Set<NumberFieldKind>,
@@ -62,7 +62,6 @@ data class NextSetUi(
     val setNumber: Int,
     val setCount: Int,
     val value: SetValue,
-    val previous: SetValue?,
 )
 
 /** 화면에 띄운 대화상자. */
@@ -213,7 +212,6 @@ fun buildWorkoutUiState(
             setNumber = row.position + 1,
             setCount = block.sets.size,
             value = row.value,
-            previous = row.previous,
         )
     }
     // 편집하던 세트가 지워졌으면 숫자판을 닫는다.

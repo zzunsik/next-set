@@ -270,7 +270,6 @@
     <string name="workout_empty">종목을 추가해 주세요.</string>
     <!-- 다음 세트 표시(NextSetDisplay). %1$d 종목의 세트 수, %2$d 몇 번째 -->
     <string name="next_set_label">다음 세트 · %1$d세트 중 %2$d번째</string>
-    <string name="next_set_previous">지난번 %1$s</string>
     <string name="next_set_enter_value">직접 입력</string>
     <string name="next_set_all_done">모든 세트를 끝냈어요.</string>
     <string name="next_set_finish">운동 끝내기</string>
@@ -291,7 +290,6 @@
     <string name="exercise_delete_last_set">마지막 세트 지우기</string>
     <string name="exercise_remove">종목 빼기</string>
     <string name="set_table_set">세트</string>
-    <string name="set_table_previous">지난번</string>
     <string name="set_table_kg">kg</string>
     <string name="set_table_reps">회</string>
     <!-- 목표 횟수 범위(LOG-05). 회 8~12 -->

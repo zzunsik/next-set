@@ -27,7 +27,6 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zzunsik.nextset.R
@@ -104,7 +103,6 @@ internal fun CurrentSetPanel(
     val control = if (progress) colors.goMark else colors.surface2
     val controlInk = if (progress) colors.go else colors.text
     val number = row.position + 1
-    val previous = row.previous?.let { shortSetText(block.recordType, it) }
     Column(modifier.padding(horizontal = spacing.lg, vertical = spacing.xs).fillMaxWidth()
         .clip(NextSetTheme.radius.card).background(background).padding(spacing.lg)
         .testTag(CURRENT_SET_TAG), verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
@@ -115,8 +113,6 @@ internal fun CurrentSetPanel(
                 Text(stringResource(R.string.workout_set_count, number), style = NextSetTheme.typography.heading)
             }
             if (row.isRecord) RecordBadgeIcon()
-            if (previous != null) Text(stringResource(R.string.next_set_previous, previous), style = NextSetTheme.typography.caption,
-                color = foreground, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
         }
         block.recordType.numberFieldKinds().forEach { kind ->
             val selected = state.numberPad?.focused?.id == SetFieldId(row.id, kind)
