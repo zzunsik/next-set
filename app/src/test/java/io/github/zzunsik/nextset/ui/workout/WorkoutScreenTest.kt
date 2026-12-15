@@ -101,7 +101,7 @@ class WorkoutScreenTest {
         val bench = state.exercises[0]
         scrollTo(CURRENT_SET_TAG)
         compose.onNodeWithContentDescription(app.getString(R.string.workout_set_collapse, 3)).assertExists()
-        compose.onNodeWithText(app.getString(R.string.next_set_previous, "60kg × 8")).assertIsDisplayed()
+        compose.onNodeWithText("지난번", substring = true).assertDoesNotExist()
         compose.onNodeWithContentDescription("벤치 프레스 3세트 무게, 62.5").assertExists()
         scrollTo(checkTag(bench.sets[0].id))
         compose.onNodeWithTag(checkTag(bench.sets[0].id)).assertIsOn()
@@ -114,7 +114,7 @@ class WorkoutScreenTest {
         show(WorkoutSamples.typical())
         scrollTo(CURRENT_SET_TAG)
         compose.onNodeWithTag(CURRENT_SET_TAG).assertIsDisplayed()
-        compose.onNodeWithText(app.getString(R.string.next_set_previous, "60kg × 8")).assertIsDisplayed()
+        compose.onNodeWithText("지난번", substring = true).assertDoesNotExist()
     }
 
     @Test
