@@ -218,11 +218,12 @@ GitHub 설정으로 강제하는 것들입니다. 설정을 바꾸면 이 절도
 
 - `./gradlew`는 JDK 17 이상에서 실행한다. 빌드 자체는 JDK 25로 돌고(`gradle/gradle-daemon-jvm.properties`), 없으면 Gradle이 내려받는다.
 - Android SDK platform 37.1이 필요하다. Android Studio 없이 명령줄로 빌드한다.
+- 디버그 빌드의 패키지 이름은 `io.github.zzunsik.nextset.debug`이고 앱 이름은 "다음 세트 (디버그)"다(`applicationIdSuffix`, #176). 릴리스 앱(`io.github.zzunsik.nextset`)과 패키지가 달라 서명한 릴리스 앱 옆에 따로 설치되고 기록도 따로 쓴다. 코드 패키지(`namespace`, Kotlin 패키지)는 같다. 매니페스트와 코드에서 패키지 이름을 고정값으로 쓰지 않고 `${applicationId}`나 `context.packageName`을 쓴다. #176 전에 만든 디버그 빌드는 릴리스와 패키지 이름이 같다.
 - 의존성 버전은 `gradle/libs.versions.toml`에서만 관리하고, 작업 시점의 최신 안정 버전을 쓴다.
 - 라이브러리와 패키지 구조는 `docs/architecture.md`가 정한다. 그 문서에 없는 라이브러리를 더하려면 문서를 먼저 고친다.
   - 주석 처리기는 KSP만 쓴다. AGP 9의 내장 Kotlin에서는 `kotlin-kapt`를 쓸 수 없다.
   - 의존성 주입 라이브러리를 쓰지 않는다. 객체는 `AppContainer`에서 만들어 넘긴다.
-  - 앱이 요청하는 권한은 `config/allowed-permissions.txt`와 정확히 같아야 한다(DATA-02). `ManifestPermissionTest`가 디버그 매니페스트를, CI의 "Release manifest permissions match the allow-list" 단계와 릴리스 워크플로가 릴리스 매니페스트와 APK를 같은 목록으로 본다(`scripts/permissions.mjs`). 권한을 더하거나 빼려면 그 파일을 함께 고치고 PR에 이유를 적는다. 다른 권한을 끌어오는 라이브러리를 넣지 않는다.
+  - 앱이 요청하는 권한은 `config/allowed-permissions.txt`와 정확히 같아야 한다(DATA-02). `ManifestPermissionTest`가 디버그 매니페스트를, CI의 "Release manifest permissions match the allow-list" 단계와 릴리스 워크플로가 릴리스 매니페스트와 APK를 같은 목록으로 본다(`scripts/permissions.mjs`). 권한을 더하거나 빼려면 그 파일을 함께 고치고 PR에 이유를 적는다. 다른 권한을 끌어오는 라이브러리를 넣지 않는다. 이름이 패키지 이름으로 시작하는 앱 전용 권한은 목록에 `${applicationId}.…`로 적고, 검사하는 빌드의 패키지 이름으로 바꿔 견준다(#176).
   - 인터넷 권한은 새 버전 확인에만 쓴다(DATA-02, #131). 네트워크에 접속하는 코드는 `data/update/GitHubReleaseRepository.kt` 하나에 두고, `NetworkAccessTest`가 다른 파일의 접속 코드(`java.net`의 연결, `openConnection`, HTTP 라이브러리)를 찾는다. HTTP 라이브러리를 넣지 않는다.
 - 계층 사이 의존 방향(`ui → domain ← data`)은 `LayerDependencyTest`가 import를 읽어 검사한다. `domain`은 `android.`, `androidx.`, `ui`, `data`를, `ui`는 `data`를 import하지 않는다.
 - Room 스키마 JSON은 빌드할 때 `app/schemas/`에 나온다. 엔티티를 바꿨으면 바뀐 JSON을 같은 커밋에 넣는다.

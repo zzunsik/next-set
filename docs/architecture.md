@@ -151,6 +151,7 @@ DATA-02를 지키는 장치를 셋 둔다. 처음에는 인터넷 권한이 없�
 
 - 앱이 요청하는 권한은 `config/allowed-permissions.txt`와 정확히 같아야 한다. 단위 테스트(`ManifestPermissionTest`)가 디버그 빌드의 병합된 매니페스트를 이 목록과 견준다. Robolectric이 병합된 매니페스트를 읽으므로 의존성이 권한을 끌어오면 이 테스트가 실패한다(탐침).
 - 릴리스 빌드는 CI와 릴리스 워크플로가 병합된 매니페스트와 APK를 같은 목록으로 검사한다(`scripts/permissions.mjs`). 목록은 한 파일에만 둔다.
+- `androidx.core`가 넣는 앱 전용 권한은 이름이 `<패키지 이름>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`이다. 디버그 빌드는 패키지 이름이 `io.github.zzunsik.nextset.debug`라서(#176) 이 이름도 다르다. 목록에는 `${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`으로 적고, 단위 테스트는 앱의 `packageName`으로, 스크립트는 매니페스트의 `package`나 badging의 `package: name`으로 바꿔 견준다.
 - 인터넷 권한은 앱 전체에 주어지므로 권한 검사로는 누가 접속하는지 가리지 못한다. 네트워크에 접속하는 코드는 `data/update/GitHubReleaseRepository.kt` 하나에 두고, `NetworkAccessTest`가 소스를 읽어 다른 파일의 접속 코드를 찾는다.
 
 ### 새 버전 확인
@@ -169,6 +170,7 @@ DATA-02를 지키는 장치를 셋 둔다. 처음에는 인터넷 권한이 없�
 
 - 업데이트해도 기록이 남는 조건은 같은 패키지, 같은 서명 키, 낮아지지 않는 `versionCode`다. 릴리스 규칙(`AGENTS.md` "릴리스")이 셋을 지킨다. 스키마가 바뀌면 "마이그레이션 테스트"가 v0.1.0의 버전 1부터 올라오는 길을 지킨다.
 - 앱 안에서 APK를 내려받거나 설치 화면을 띄우지 않는다(`REQUEST_INSTALL_PACKAGES` 없음).
+- 디버그 빌드(`io.github.zzunsik.nextset.debug`, #176)도 같은 방식으로 확인한다. 확인은 패키지 이름을 쓰지 않고 `versionName`만 견주므로 디버그 빌드도 릴리스와 같은 `appVersionName`을 기준으로 새 버전을 알린다. 안내를 누르면 릴리스 페이지가 열리고, 받은 서명 APK는 디버그 앱을 업데이트하지 않고 옆에 따로 설치된다.
 
 ### 데이터베이스
 
