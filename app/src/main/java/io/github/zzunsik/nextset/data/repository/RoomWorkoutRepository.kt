@@ -235,19 +235,31 @@ internal class RoomWorkoutRepository(private val database: NextSetDatabase) : Wo
     override suspend fun finishWorkout(workoutId: Long, now: Instant): FinishResult = database.withWriteTransaction {
         val workout = requireWorkout(workoutId)
         require(workout.finishedAt == null) { "이미 끝난 운동이다" }
+        finishInTransaction(workout, now)
+    }
+
+    override suspend fun finishWorkoutIfAllDone(workoutId: Long, now: Instant): FinishResult? = database.withWriteTransaction {
+        val workout = workoutDao.getWorkout(workoutId)?.takeIf { it.finishedAt == null } ?: return@withWriteTransaction null
+        val allDone = workoutDao.countSets(workoutId, completed = false) == 0 && workoutDao.countSets(workoutId, completed = true) > 0
+        if (allDone) finishInTransaction(workout, now) else null
+    }
+
+    /** [finishWorkout]의 본문. 트랜잭션 안에서 부른다. */
+    private suspend fun finishInTransaction(workout: WorkoutEntity, now: Instant): FinishResult {
+        val workoutId = workout.id
         workoutDao.deleteUncompletedSets(workoutId)
         workoutDao.deleteExercisesWithoutSets(workoutId)
         val exercises = workoutDao.getExercises(workoutId)
         if (exercises.isEmpty()) {
             // 완료한 세트가 없으면 빈 기록을 남기지 않는다. 버린 것과 같아 직접 고른 루틴은 그대로 둔다.
             workoutDao.deleteWorkout(workoutId)
-            return@withWriteTransaction FinishResult.DISCARDED_EMPTY
+            return FinishResult.DISCARDED_EMPTY
         }
         renumberExercises(workoutId)
         exercises.forEach { renumberSets(it.id) }
         workoutDao.updateWorkout(workout.copy(finishedAt = now.toEpochMilli()))
         workout.routineId?.let { settingsDao.unpinIf(it) }
-        FinishResult.FINISHED
+        return FinishResult.FINISHED
     }
 
     override suspend fun discardWorkout(workoutId: Long) {

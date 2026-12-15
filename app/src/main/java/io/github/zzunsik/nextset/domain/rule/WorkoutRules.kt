@@ -8,14 +8,28 @@ import io.github.zzunsik.nextset.domain.model.Workout
 import io.github.zzunsik.nextset.domain.model.WorkoutExercise
 import io.github.zzunsik.nextset.domain.model.WorkoutSet
 
-/** 다음 세트(LOG-06)의 자리. 순서대로 봤을 때 완료하지 않은 첫 세트다(docs/architecture.md "진행 중인 운동의 저장"). */
+/** 다음 세트(LOG-06)의 자리(docs/architecture.md "진행 중인 운동의 저장"). */
 data class NextSetRef(val exercise: WorkoutExercise, val set: WorkoutSet)
 
+/**
+ * 다음 세트(LOG-06, #171 F). "보통은 순서대로 다음으로 넘어가되, 남아 있는 세트가 있으면 그 세트로 넘어간다."
+ *
+ * - 기준 세트는 가장 나중에 완료한 세트다(완료 시각이 같으면 순서상 뒤의 세트). 세트를 완료하면 그 세트로 휴식이 시작되므로
+ *   휴식을 시작한 세트([io.github.zzunsik.nextset.domain.rest.RestTimerState.setId])와 같다. 저장된 값으로 정하므로 휴식이
+ *   끝난 뒤에도, 앱을 다시 열어도 알림과 화면이 같은 세트를 가리킨다.
+ * - 기준 세트 뒤에서 순서대로(종목 순서 → 세트 순서) 완료하지 않은 첫 세트를 고른다. 뒤에 없으면 앞으로 돌아가 남겨 둔 세트를 고른다.
+ * - 완료한 세트가 없으면(운동 시작 직후) 위에서부터 고른다. 남은 세트가 없으면 null이다.
+ */
 fun Workout.nextSet(): NextSetRef? {
-    exercises.sortedBy { it.position }.forEach { exercise ->
-        exercise.sets.sortedBy { it.position }.firstOrNull { !it.isCompleted }?.let { return NextSetRef(exercise, it) }
+    val ordered = exercises.sortedBy { it.position }.flatMap { exercise ->
+        exercise.sets.sortedBy { it.position }.map { NextSetRef(exercise, it) }
     }
-    return null
+    val reference = ordered.indices
+        .filter { ordered[it].set.isCompleted }
+        .maxWithOrNull(compareBy<Int> { ordered[it].set.completedAt }.thenBy { it })
+        ?: -1
+    return ordered.drop(reference + 1).firstOrNull { !it.set.isCompleted }
+        ?: ordered.take(reference + 1).firstOrNull { !it.set.isCompleted }
 }
 
 /**

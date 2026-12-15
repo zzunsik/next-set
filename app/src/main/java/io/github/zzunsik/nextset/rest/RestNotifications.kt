@@ -16,8 +16,12 @@ import io.github.zzunsik.nextset.MainActivity
 import io.github.zzunsik.nextset.R
 import io.github.zzunsik.nextset.domain.model.RecordType
 import io.github.zzunsik.nextset.domain.model.SetValue
+import io.github.zzunsik.nextset.domain.rest.AllSetsDone
+import io.github.zzunsik.nextset.domain.rest.FinishedWorkout
 import io.github.zzunsik.nextset.domain.rest.NextSetAction
+import io.github.zzunsik.nextset.domain.rest.NotificationSetLabel
 import io.github.zzunsik.nextset.domain.rest.NotificationNextSet
+import io.github.zzunsik.nextset.domain.rest.RestNotice
 import io.github.zzunsik.nextset.domain.rest.RestTimerRules
 import io.github.zzunsik.nextset.domain.rest.RestTimerState
 import io.github.zzunsik.nextset.domain.rest.SetTimerState
@@ -25,11 +29,12 @@ import io.github.zzunsik.nextset.ui.workout.durationText
 
 /**
  * 휴식 알림(REST-07, REST-08). 휴식 중 알림 하나와 휴식 끝 알림 하나다(docs/rest-timer.md "Live Updates").
+ * 휴식 끝 알림 자리에는 알림에서 마지막 세트를 완료한 뒤의 "모든 세트 완료"도 뜬다. 알림에서 끝낸 뒤의 "운동 완료"는 따로 뜬다(#171, [FINISHED_ID]).
  *
  * 휴식 중 알림은 남은 시간을 시스템이 세는 큰 카운트다운(커스텀 뷰)으로 보여 준다. 앱은 알림을 1초마다 고치지 않는다.
  * 커스텀 뷰 때문에 승격(Live Updates)되지 않고 일반 알림으로 보인다(#155). 알림 권한이 없으면 아무것도 보이지 않는다.
  */
-class RestNotifications(private val context: Context) {
+class RestNotifications(private val context: Context) : WorkoutNotices {
     private val manager = NotificationManagerCompat.from(context)
 
     /** 채널을 만든다. 이미 있으면 그대로다. */
@@ -207,32 +212,120 @@ class RestNotifications(private val context: Context) {
     }
 
     /**
-     * 휴식 끝 알림. 승격을 요청하지 않는 일반 알림이고 [DONE_TIMEOUT_MILLIS] 뒤 저절로 지워진다.
-     * [next]가 있으면 휴식 중 알림처럼 다음 세트를 값까지 적고 '세트 완료'(시간 종목은 '타이머 시작') 버튼을 붙인다(LOG-22).
+     * 휴식 끝 알림(REST-08, #171). 승격을 요청하지 않는 일반 알림이다.
+     *
+     * - 제목은 방금 끝낸 세트다("벤치 프레스 2/5세트 완료 · 휴식 끝"). [completed]를 모르면 "휴식 끝"이다(A).
+     * - [next]가 있으면 휴식 중 알림처럼 다음 세트를 값까지 적고 '세트 완료'(시간 종목은 '타이머 시작') 버튼을 붙인다(LOG-22).
+     *   [nextIsNewExercise]면 "다음 종목 스쿼트 1/4세트 · 80kg × 8회"처럼 종목이 바뀐다고 적는다(B).
+     * - 저절로 지워지지 않는다(C). 다음 세트를 완료하거나 앱을 열거나 운동을 끝내거나 버리면 앱이 지운다. 사용자가 밀어서 지울 수 있다.
      */
-    fun done(state: RestTimerState, next: NotificationNextSet? = null): Notification {
+    fun done(
+        state: RestTimerState,
+        next: NotificationNextSet? = null,
+        completed: NotificationSetLabel? = null,
+        nextIsNewExercise: Boolean = false,
+    ): Notification {
+        val title = completed?.let {
+            context.getString(R.string.rest_done_title_with_set, context.getString(R.string.rest_notification_set, it.exerciseName, it.setNumber, it.setCount))
+        } ?: context.getString(R.string.rest_done_title)
+        val line = if (next != null && nextIsNewExercise) context.getString(R.string.rest_next_exercise, nextSetText(next)) else nextSetLine(state, next)
+        return doneBuilder(title, line, openAppIntent())
+            .apply { setAction(next)?.let(::addAction) }
+            .build()
+    }
+
+    /** 휴식 끝 알림을 띄운다. [notice]가 다른 운동의 것이면 쓰지 않는다. */
+    @SuppressLint("MissingPermission")
+    fun postDone(state: RestTimerState, notice: RestNotice? = null) {
+        val own = notice?.takeIf { it.workoutId == state.workoutId }
+        if (enabled()) manager.notify(DONE_ID, done(state, own?.next, own?.completed, own?.nextIsNewExercise == true))
+    }
+
+    /**
+     * "모든 세트 완료" 알림(#171 E). 제목 "가슴 루틴 모든 세트 완료", 본문 "운동 시간 52분 · 16세트".
+     * 알림에서 끝낼 수 있으면 '운동 끝내기' 버튼을 둔다. 루틴과 달라졌으면 버튼 없이, 누르면 앱의 운동 중 화면이 열려
+     * 끝내기 물음(LOG-10)으로 이어진다.
+     */
+    fun allDone(done: AllSetsDone): Notification {
+        val title = context.getString(R.string.workout_all_sets_done_title, routineTitle(done.routineName))
+        val text = context.getString(R.string.workout_all_sets_done_text, workoutMinutesText(done.minutes), done.setCount)
+        val open = if (done.canFinishHere) openAppIntent() else MainActivity.finishWorkoutIntent(context, done.workoutId)
+        return doneBuilder(title, text, open)
+            .apply {
+                if (done.canFinishHere) {
+                    addAction(
+                        NotificationCompat.Action(
+                            0,
+                            context.getString(R.string.next_set_finish),
+                            RestTimerActionReceiver.finishPendingIntent(context, done.workoutId),
+                        ),
+                    )
+                }
+            }
+            .build()
+    }
+
+    /** "운동 완료" 알림(#171 E). 본문 "가슴 루틴 · 52분 · 16세트 · 최고 기록 2개". 누르면 그 운동의 요약(LOG-15)이 열린다. */
+    fun finished(finished: FinishedWorkout): Notification {
+        val base = context.getString(
+            R.string.workout_finished_notification_text,
+            routineTitle(finished.routineName),
+            workoutMinutesText(finished.minutes),
+            finished.setCount,
+        )
+        val text = if (finished.recordCount > 0) {
+            context.getString(R.string.workout_rest_next_value, base, context.getString(R.string.report_records_count, finished.recordCount))
+        } else {
+            base
+        }
+        return doneBuilder(context.getString(R.string.workout_finished_notification_title), text, MainActivity.summaryIntent(context, finished.workoutId))
+            .build()
+    }
+
+    @SuppressLint("MissingPermission")
+    override fun postAllDone(done: AllSetsDone) {
+        if (enabled()) manager.notify(DONE_ID, allDone(done))
+    }
+
+    @SuppressLint("MissingPermission")
+    override fun postFinished(finished: FinishedWorkout) {
+        // "모든 세트 완료"를 대신한다. 자리는 따로 둔다([FINISHED_ID]).
+        manager.cancel(DONE_ID)
+        if (enabled()) manager.notify(FINISHED_ID, finished(finished))
+    }
+
+    /**
+     * 끝 알림(휴식 끝, 모든 세트 완료)과 운동 완료 알림의 공통 틀. 끝 알림은 같은 ID라 하나만 보인다. 저절로 지워지지 않고 밀어서 지울 수 있다.
+     * 다른 앱을 쓰는 중에도 보이도록 중요도 높은 채널에 조용히 띄운다. 잠금 화면에도 내용을 보인다.
+     */
+    private fun doneBuilder(title: String, text: String?, open: PendingIntent): NotificationCompat.Builder {
         ensureChannels()
         return NotificationCompat.Builder(context, CHANNEL_DONE)
             .setSmallIcon(R.drawable.ic_rest_timer)
-            .setContentTitle(context.getString(R.string.rest_done_title))
-            .apply { nextSetLine(state, next)?.let(::setContentText) }
-            .apply { setAction(next)?.let(::addAction) }
+            .setContentTitle(title)
+            .apply { text?.let(::setContentText) }
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setSilent(true)
             .setAutoCancel(true)
-            .setTimeoutAfter(DONE_TIMEOUT_MILLIS)
-            .setContentIntent(openAppIntent())
-            .build()
+            .setContentIntent(open)
     }
 
-    @SuppressLint("MissingPermission")
-    fun postDone(state: RestTimerState, next: NotificationNextSet? = null) {
-        if (enabled()) manager.notify(DONE_ID, done(state, next))
+    /** 루틴 이름. 빈 운동이면 "빈 운동"이다. */
+    private fun routineTitle(name: String?): String = name ?: context.getString(R.string.workout_empty_title)
+
+    /** 운동 시간 "52분", "1시간 15분"(docs/DESIGN.md "숫자와 단위"). */
+    private fun workoutMinutesText(minutes: Long): String = if (minutes < 60) {
+        context.getString(R.string.workout_duration_minutes, minutes.toInt())
+    } else {
+        context.getString(R.string.workout_duration_hours_minutes, (minutes / 60).toInt(), (minutes % 60).toInt())
     }
 
-    fun cancelDone() = manager.cancel(DONE_ID)
+    override fun cancelDone() = manager.cancel(DONE_ID)
+
+    /** "운동 완료"([FINISHED_ID])를 지운다. 앱이 화면에 나올 때 부른다. */
+    fun cancelFinished() = manager.cancel(FINISHED_ID)
 
     /** 휴식 중 알림을 지운다. 서비스가 포그라운드인 동안에는 지워지지 않을 수 있다. */
     fun cancelOngoing() = manager.cancel(ONGOING_ID)
@@ -285,9 +378,9 @@ class RestNotifications(private val context: Context) {
         const val CHANNEL_DONE = "rest_done"
         const val ONGOING_ID = 1
         const val DONE_ID = 2
-        private const val TAG = "RestTimer"
 
-        /** 끝 알림이 저절로 지워지기까지. 다음 세트를 하러 돌아올 만한 시간이다(이 PR의 판단). */
-        const val DONE_TIMEOUT_MILLIS = 5 * 60 * 1000L
+        /** "운동 완료"(#171 E). 끝 알림 자리와 따로 둔다. 운동이 끝나면 운동 화면이 휴식을 정리하며 끝 알림을 지우기 때문이다. */
+        const val FINISHED_ID = 3
+        private const val TAG = "RestTimer"
     }
 }

@@ -30,7 +30,10 @@ import io.github.zzunsik.nextset.rest.SetTimerCompletion
 import io.github.zzunsik.nextset.rest.SetTimerController
 import io.github.zzunsik.nextset.rest.NotificationSetActions
 import io.github.zzunsik.nextset.domain.rest.NotificationNextSet
-import io.github.zzunsik.nextset.domain.rest.notificationNextSet
+import io.github.zzunsik.nextset.domain.rest.RestNotice
+import io.github.zzunsik.nextset.domain.rest.WorkoutFinisher
+import io.github.zzunsik.nextset.domain.rest.restNotice
+import io.github.zzunsik.nextset.rest.RestNotifications
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -124,25 +127,37 @@ class AppContainer(context: Context) {
             effects = AndroidRestTimerEffects(
                 appContext,
                 signaler = RestSignaler(appContext, endSound = restEndSound::value),
-                nextSet = { restNextSet.value },
+                notice = { restNotice.value },
             ),
         )
     }
 
     /**
-     * 휴식 중인 운동의 다음 세트(LOG-22). 알림의 다음 세트 줄과 버튼이 쓴다. 화면이 없어도 저장소를 따라가므로
-     * 알림 버튼으로 세트를 완료하면 알림이 다음 세트로 바뀐다. 휴식이 없으면 null이다.
+     * 휴식 중인 운동의 알림 내용(LOG-22, #171): 휴식을 시작한 세트(끝 알림의 제목)와 다음 세트(다음 세트 줄과 버튼).
+     * 화면이 없어도 저장소를 따라가므로 알림 버튼으로 세트를 완료하면 알림이 다음 세트로 바뀐다. 휴식이 없으면 null이다.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val restNextSet: StateFlow<NotificationNextSet?> by lazy {
-        restTimer.state.map { it?.workoutId }.distinctUntilChanged()
-            .flatMapLatest { id -> id?.let { workoutRepository.observeWorkout(it).map { workout -> workout?.notificationNextSet() } } ?: flowOf(null) }
+    val restNotice: StateFlow<RestNotice?> by lazy {
+        restTimer.state.map { rest -> rest?.let { it.workoutId to it.setId } }.distinctUntilChanged()
+            .flatMapLatest { key ->
+                key?.let { (workoutId, setId) -> workoutRepository.observeWorkout(workoutId).map { workout -> workout?.restNotice(setId) } }
+                    ?: flowOf(null)
+            }
             .stateIn(appScope, SharingStarted.Eagerly, null)
     }
 
-    /** 알림의 '세트 완료'와 '타이머 시작'(LOG-22). */
+    /** 휴식 중인 운동의 다음 세트(LOG-22). 휴식 중 알림의 다음 세트 줄과 버튼이 쓴다. */
+    val restNextSet: StateFlow<NotificationNextSet?> by lazy {
+        restNotice.map { it?.next }.stateIn(appScope, SharingStarted.Eagerly, null)
+    }
+
+    /** 알림의 '세트 완료', '타이머 시작'(LOG-22), '운동 끝내기'(#171). */
     val notificationSetActions: NotificationSetActions by lazy {
-        NotificationSetActions(workoutRepository, settingsRepository, restTimer, setTimer)
+        NotificationSetActions(
+            workoutRepository, settingsRepository, restTimer, setTimer,
+            finisher = WorkoutFinisher(workoutRepository, routineRepository),
+            notices = RestNotifications(appContext),
+        )
     }
 
     /** 알림 버튼처럼 화면 밖에서 시작한 일을 앱 범위에서 돌리고 끝나면 [onDone]을 부른다. */
@@ -165,9 +180,15 @@ class AppContainer(context: Context) {
             engine = SetTimerEngine(SystemClock::elapsedRealtime),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
             effects = AndroidSetTimerEffects(appContext),
-            complete = SetTimerCompletion(workoutRepository, settingsRepository, restTimer)::invoke,
+            complete = { state ->
+                setTimerCompletion(state)?.also { done ->
+                    notificationSetActions.onSetTimerCompleted(done, appVisible = restTimer.isAppVisible)
+                }
+            },
         )
     }
+
+    private val setTimerCompletion by lazy { SetTimerCompletion(workoutRepository, settingsRepository, restTimer) }
 
     /** 오픈소스 라이선스(SET-03). `assets/licenses/`의 파일만 읽는다. */
     val licenseRepository: LicenseRepository by lazy {

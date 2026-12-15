@@ -7,7 +7,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
-import io.github.zzunsik.nextset.domain.rest.NotificationNextSet
+import io.github.zzunsik.nextset.domain.rest.RestNotice
 import io.github.zzunsik.nextset.domain.rest.RestCue
 import io.github.zzunsik.nextset.domain.rest.RestTimerState
 
@@ -19,8 +19,8 @@ class AndroidRestTimerEffects(
     private val notifications: RestNotifications = RestNotifications(context),
     private val elapsed: () -> Long = SystemClock::elapsedRealtime,
     private val wall: () -> Long = System::currentTimeMillis,
-    /** 휴식 중인 운동의 다음 세트. 끝 알림의 다음 세트 줄과 버튼이 쓴다(LOG-22). */
-    private val nextSet: () -> NotificationNextSet? = { null },
+    /** 휴식 중인 운동의 알림 내용(끝낸 세트와 다음 세트). 끝 알림의 제목, 다음 세트 줄, 버튼이 쓴다(LOG-22, #171). */
+    private val notice: () -> RestNotice? = { null },
 ) : RestTimerEffects {
     override fun startService() {
         try {
@@ -38,9 +38,11 @@ class AndroidRestTimerEffects(
         signaler.signal(cue)
     }
 
-    override fun postDone(state: RestTimerState) = notifications.postDone(state, nextSet()?.takeIf { it.workoutId == state.workoutId })
+    override fun postDone(state: RestTimerState) = notifications.postDone(state, notice())
 
     override fun cancelDone() = notifications.cancelDone()
+
+    override fun cancelFinished() = notifications.cancelFinished()
 
     override fun released() {
         signaler.release()
