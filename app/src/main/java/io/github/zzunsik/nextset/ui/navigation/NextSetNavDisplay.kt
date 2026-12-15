@@ -5,11 +5,9 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import io.github.zzunsik.nextset.R
 import androidx.compose.ui.Modifier
@@ -64,14 +62,15 @@ fun NextSetNavDisplay(
 ) {
     val backStack = rememberNavBackStack(HomeKey)
     val results = remember { NavResults() }
-    // 알림에서 연 운동 중 화면이 끝내기 물음을 이어 갈 운동(#171). 그 화면이 물음을 띄우면 비운다.
-    var finishRequest by rememberSaveable { mutableStateOf<Long?>(null) }
+    // 알림에서 연 운동 중 화면이 끝내기 물음을 이어 갈 운동(#171). 그 화면이 읽고 비운다. 값이 아니라 상태 객체를 넘긴다:
+    // 화면이 이미 맨 위면 Navigation3가 그 화면을 새 인자로 다시 그리지 않아, 화면 안에서 읽어야 바뀐 것을 본다.
+    val finishRequest = rememberSaveable { mutableStateOf<Long?>(null) }
     LaunchedEffect(externalOpen) {
         when (val open = externalOpen ?: return@LaunchedEffect) {
             is ExternalOpen.Summary -> backStack.openFromOutside(WorkoutSummaryKey(open.workoutId))
             is ExternalOpen.FinishWorkout -> {
                 backStack.openFromOutside(WorkoutKey(open.workoutId))
-                finishRequest = open.workoutId
+                finishRequest.value = open.workoutId
             }
         }
         onExternalOpenHandled()
@@ -92,7 +91,6 @@ fun NextSetNavDisplay(
         workoutEntries(
             backStack, results, workoutRepository, routineRepository, settingsRepository, exerciseRepository, restTimer, setTimer,
             finishRequest = finishRequest,
-            onFinishRequestHandled = { finishRequest = null },
         )
         historyEntries(backStack, results, workoutRepository, routineRepository, exerciseRepository)
         routineEntries(backStack, results, routineRepository, exerciseRepository, settingsRepository)

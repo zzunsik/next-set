@@ -24,6 +24,7 @@ class RestDoneTimingTest {
         override fun signal(cue: RestCue) { log += "signal:$cue" }
         override fun postDone(state: RestTimerState) { log += "done"; posted = state }
         override fun cancelDone() { log += "cancelDone" }
+        override fun cancelFinished() { log += "cancelFinished" }
         override fun released() { log += "released" }
         override fun save(state: RestTimerState?) = Unit
         override fun load(): RestTimerState? = null
@@ -83,6 +84,19 @@ class RestDoneTimingTest {
     }
 
     @Test
+    fun finishedNoticeGoesWhenTheAppAppearsButNotWhenRestIsCleared() = runTest {
+        val effects = FakeEffects()
+        val timer = controller(effects)
+        timer.onAppHidden()
+        // 알림에서 운동을 끝내면 백 스택의 운동 화면이 휴식을 정리한다. 그때 "운동 완료"는 남아야 한다.
+        timer.cancel()
+        assertFalse(effects.log.contains("cancelFinished"))
+        // 다음 운동을 하려면 앱을 연다. 그때 지워 다음 운동의 끝 알림과 한 묶음으로 접히지 않게 한다.
+        timer.onAppVisible(serviceRunning = false)
+        assertTrue("앱을 열면 운동 완료도 지운다", effects.log.contains("cancelFinished"))
+    }
+
+    @Test
     fun doneNoticeStaysUntilTheNextSetOrTheApp() = runTest {
         val effects = FakeEffects()
         val timer = controller(effects)
@@ -98,7 +112,7 @@ class RestDoneTimingTest {
         assertEquals("다음 세트를 완료해 휴식이 시작되면 지운다", "cancelDone", effects.log.first())
         effects.log.clear()
         timer.onAppVisible(serviceRunning = true)
-        assertEquals("앱을 열면 지운다", listOf("cancelDone"), effects.log)
+        assertTrue("앱을 열면 지운다", effects.log.contains("cancelDone"))
         effects.log.clear()
         timer.cancel()
         assertTrue("운동을 끝내거나 버리면 지운다", effects.log.contains("cancelDone"))

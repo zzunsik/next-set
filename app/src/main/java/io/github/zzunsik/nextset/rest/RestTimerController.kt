@@ -23,6 +23,9 @@ interface RestTimerEffects {
 
     fun cancelDone()
 
+    /** "운동 완료" 알림(#171)을 지운다. 앱이 화면에 나오면 부른다. 휴식을 정리할 때([cancelDone])는 지우지 않는다. */
+    fun cancelFinished() = Unit
+
     /** 휴식이 없어졌다(끝, 건너뛰기, 취소). 소리 장치를 놓는다. 서비스는 상태를 보고 스스로 멈춘다. */
     fun released()
 
@@ -127,12 +130,14 @@ class RestTimerController(
     }
 
     /**
-     * 앱이 화면에 나왔다. 끝 알림을 지우고(docs/rest-timer.md "휴식이 끝났을 때" 4번), 휴식 중인데 서비스가 없으면
+     * 앱이 화면에 나왔다. 끝 알림과 "운동 완료" 알림을 지우고(docs/rest-timer.md "휴식이 끝났을 때" 4번), 휴식 중인데 서비스가 없으면
      * (프로세스가 죽었다 살아남) 서비스를 다시 띄운다.
      */
     fun onAppVisible(serviceRunning: Boolean) {
         appVisible = true
         effects.cancelDone()
+        // "운동 완료"(#171)도 지운다. 남아 있으면 다음 운동의 끝 알림과 한 묶음으로 접혀 '세트 완료'가 가려진다.
+        effects.cancelFinished()
         val current = engine.state.value
         if (current != null && !current.finished && !serviceRunning) effects.startService()
     }

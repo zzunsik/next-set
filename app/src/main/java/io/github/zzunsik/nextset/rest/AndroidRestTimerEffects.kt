@@ -42,6 +42,8 @@ class AndroidRestTimerEffects(
 
     override fun cancelDone() = notifications.cancelDone()
 
+    override fun cancelFinished() = notifications.cancelFinished()
+
     override fun released() {
         signaler.release()
         // 서비스가 이미 없으면 휴식 중 알림도 없어야 한다. 서비스가 아직 있으면 서비스가 멈추며 지운다(#69).

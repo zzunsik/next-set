@@ -324,6 +324,9 @@ class RestNotifications(private val context: Context) : WorkoutNotices {
 
     override fun cancelDone() = manager.cancel(DONE_ID)
 
+    /** "운동 완료"([FINISHED_ID])를 지운다. 앱이 화면에 나올 때 부른다. */
+    fun cancelFinished() = manager.cancel(FINISHED_ID)
+
     /** 휴식 중 알림을 지운다. 서비스가 포그라운드인 동안에는 지워지지 않을 수 있다. */
     fun cancelOngoing() = manager.cancel(ONGOING_ID)
 

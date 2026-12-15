@@ -5,6 +5,8 @@ import io.github.zzunsik.nextset.ui.navigation.navigate
 import io.github.zzunsik.nextset.ui.navigation.close
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.EntryProviderScope
@@ -45,9 +47,11 @@ fun EntryProviderScope<NavKey>.workoutEntries(
     exerciseRepository: ExerciseRepository? = null,
     restTimer: RestTimer? = null,
     setTimer: SetTimer? = null,
-    /** 알림에서 열어 끝내기 물음을 이어 갈 운동(#171). 이 운동의 화면이 물음을 띄우면 [onFinishRequestHandled]를 부른다. */
-    finishRequest: Long? = null,
-    onFinishRequestHandled: () -> Unit = {},
+    /**
+     * 알림에서 열어 끝내기 물음을 이어 갈 운동(#171). 이 운동의 화면이 읽고 비운 뒤 묻는다. 값이 아니라 상태 객체라
+     * 이 화면이 이미 맨 위에 떠 있을 때 들어와도 바로 본다.
+     */
+    finishRequest: MutableState<Long?> = mutableStateOf(null),
 ) {
     entry<WorkoutKey> { key ->
         val viewModel = viewModel {
@@ -61,9 +65,10 @@ fun EntryProviderScope<NavKey>.workoutEntries(
             )
         }
         results.ResultEffect(pickedExercisesKey(ADD_EXERCISE_RESULT)) { ids -> viewModel.onExercisesPicked(ids) }
-        LaunchedEffect(finishRequest) {
-            if (finishRequest == key.workoutId) {
-                onFinishRequestHandled()
+        val request = finishRequest.value
+        LaunchedEffect(request) {
+            if (request == key.workoutId) {
+                finishRequest.value = null
                 viewModel.requestFinishWhenLoaded()
             }
         }

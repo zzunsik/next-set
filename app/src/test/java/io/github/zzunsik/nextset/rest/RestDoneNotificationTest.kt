@@ -153,4 +153,11 @@ class RestDoneNotificationTest {
         notifications.cancelDone()
         assertEquals("운동 완료", shadowOf(manager).getNotification(RestNotifications.FINISHED_ID).title())
     }
+
+    @Test
+    fun cancelFinishedClearsOnlyTheFinishedNotice() {
+        notifications.postFinished(FinishedWorkout(1, "가슴 루틴", minutes = 52, setCount = 16, recordCount = 0))
+        notifications.cancelFinished()
+        assertNull(shadowOf(manager).getNotification(RestNotifications.FINISHED_ID))
+    }
 }

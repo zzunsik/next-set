@@ -125,7 +125,7 @@ class WorkoutFinisher(
      * 알림에서 끝낸다(#171 E). 모든 세트를 끝냈고 루틴과 같을 때만 끝내고, 아니면 아무것도 하지 않고 null이다.
      * 다 못 한 세트(끝내기 2번)와 루틴 반영(3번)은 알림에서 물을 수 없어서다. 끝낸 뒤의 숫자는 요약(LOG-15)과 같은 규칙으로 센다.
      * 남은 세트는 끝내는 트랜잭션 안에서 다시 확인한다([WorkoutRepository.finishWorkoutIfAllDone]). 루틴과 같은지는 그 앞에서 본다.
-     * 그 사이 종목이나 세트를 더하면 남은 세트가 생겨 트랜잭션 안의 확인에 걸린다. 지워서 루틴과 달라지는 경우만 이 확인 밖이다(드물다).
+     * 그 사이 종목이나 세트를 더하면 남은 세트가 생겨 트랜잭션 안의 확인에 걸린다. 지우거나 종목 순서를 바꿔 루틴과 달라지는 경우는 이 확인 밖이다(드물다).
      */
     suspend fun finishHere(workoutId: Long): FinishedWorkout? {
         if (allSetsDone(workoutId)?.canFinishHere != true) return null
