@@ -21,5 +21,5 @@ class SetTimerCompletion(
     private val completer = SetCompleter(workouts, settings, restTimer, clock)
 
     suspend operator fun invoke(state: SetTimerState): SetTimerFinished? =
-        completer.complete(state.workoutId, state.setId)?.let { SetTimerFinished(it.workoutId, it.setId, it.exerciseName, it.isNewRecord) }
+        completer.complete(state.workoutId, state.setId)?.let { SetTimerFinished(it.workoutId, it.setId, it.exerciseName, it.isNewRecord, it.restStarted) }
 }

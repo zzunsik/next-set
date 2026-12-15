@@ -4,6 +4,7 @@ import io.github.zzunsik.nextset.ui.navigation.replace
 import io.github.zzunsik.nextset.ui.navigation.navigate
 import io.github.zzunsik.nextset.ui.navigation.close
 import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.EntryProviderScope
@@ -33,6 +34,7 @@ internal const val ADD_EXERCISE_RESULT = "workout/add-exercise"
  * - 끝내기: 운동 중 화면을 운동 요약(#27)으로 바꾼다. 요약의 "확인"과 뒤로 가기는 홈으로 간다.
  * - 버리기: 운동 중 화면을 닫는다.
  * - 종목 추가: 종목 고르기(#21)를 [ADD_EXERCISE_RESULT]로 열고 고른 종목을 끝에 더한다.
+ * - 알림에서 열기: 루틴과 달라진 운동의 "모든 세트 완료" 알림을 누르면 이 화면이 열리고 끝내기 물음을 이어 간다([finishRequest], #171).
  */
 fun EntryProviderScope<NavKey>.workoutEntries(
     backStack: MutableList<NavKey>,
@@ -43,6 +45,9 @@ fun EntryProviderScope<NavKey>.workoutEntries(
     exerciseRepository: ExerciseRepository? = null,
     restTimer: RestTimer? = null,
     setTimer: SetTimer? = null,
+    /** 알림에서 열어 끝내기 물음을 이어 갈 운동(#171). 이 운동의 화면이 물음을 띄우면 [onFinishRequestHandled]를 부른다. */
+    finishRequest: Long? = null,
+    onFinishRequestHandled: () -> Unit = {},
 ) {
     entry<WorkoutKey> { key ->
         val viewModel = viewModel {
@@ -56,6 +61,12 @@ fun EntryProviderScope<NavKey>.workoutEntries(
             )
         }
         results.ResultEffect(pickedExercisesKey(ADD_EXERCISE_RESULT)) { ids -> viewModel.onExercisesPicked(ids) }
+        LaunchedEffect(finishRequest) {
+            if (finishRequest == key.workoutId) {
+                onFinishRequestHandled()
+                viewModel.requestFinishWhenLoaded()
+            }
+        }
         val leave = { viewModel.onLeave { backStack.close(key) } }
         BackHandler(onBack = leave)
         WorkoutRoute(

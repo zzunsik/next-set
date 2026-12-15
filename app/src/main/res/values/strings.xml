@@ -205,6 +205,18 @@
     <string name="rest_notification_title">휴식 중</string>
     <string name="set_timer_notification_title">세트 타이머</string>
     <string name="rest_done_title">휴식 끝</string>
+    <!-- 휴식 끝 알림의 제목(#171). %1$s 방금 끝낸 세트 "벤치 프레스 2/5세트" -->
+    <string name="rest_done_title_with_set">%1$s 완료 · 휴식 끝</string>
+    <!-- 다음 세트가 다른 종목일 때(#171). %1$s "스쿼트 1/4세트 · 80kg × 8회" -->
+    <string name="rest_next_exercise">다음 종목 %1$s</string>
+    <!-- 알림에서 마지막 세트를 완료한 뒤(#171). %1$s 루틴 이름(빈 운동이면 "빈 운동") -->
+    <string name="workout_all_sets_done_title">%1$s 모든 세트 완료</string>
+    <!-- %1$s 운동 시간 "52분", %2$d 세트 수 -->
+    <string name="workout_all_sets_done_text">운동 시간 %1$s · %2$d세트</string>
+    <!-- 알림에서 운동을 끝낸 뒤(#171). 누르면 요약이 열린다 -->
+    <string name="workout_finished_notification_title">운동 완료</string>
+    <!-- %1$s 루틴 이름, %2$s 운동 시간 "52분", %3$d 세트 수 -->
+    <string name="workout_finished_notification_text">%1$s · %2$s · %3$d세트</string>
     <string name="notifications_enable">알림 켜기</string>
     <string name="settings_notifications_off">알림 꺼짐</string>
     <string name="settings_notifications_caption">켜면 다른 앱을 쓰는 동안에도 남은 휴식 시간이 보여요.</string>

@@ -1,5 +1,8 @@
 package io.github.zzunsik.nextset
 
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -16,12 +19,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.zzunsik.nextset.rest.RestTimerService
+import io.github.zzunsik.nextset.ui.navigation.ExternalOpen
 import io.github.zzunsik.nextset.ui.navigation.NextSetNavDisplay
 import io.github.zzunsik.nextset.ui.settings.AppThemeViewModel
 import io.github.zzunsik.nextset.ui.theme.DarkColors
 import io.github.zzunsik.nextset.ui.theme.LightColors
 import io.github.zzunsik.nextset.ui.theme.NextSetTheme
 import io.github.zzunsik.nextset.ui.theme.isDark
+import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : ComponentActivity() {
     private val container: AppContainer
@@ -31,13 +36,20 @@ class MainActivity : ComponentActivity() {
         viewModelFactory { initializer { AppThemeViewModel(container.settingsRepository) } }
     }
 
+    /** 알림이 열어 달라고 한 화면(#171). 화면 이동이 처리하면 비운다. */
+    private val externalOpen = MutableStateFlow<ExternalOpen?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         // 앱을 열 때 새 버전을 확인한다(UPD-01). 화면을 다시 만들 때(회전 등)는 다시 부르지 않는다.
-        if (savedInstanceState == null) container.checkForUpdateIfDue()
+        if (savedInstanceState == null) {
+            container.checkForUpdateIfDue()
+            externalOpen.value = externalOpenOf(intent)
+        }
         setContent {
             val themeMode by appThemeViewModel.themeMode.collectAsStateWithLifecycle()
+            val open by externalOpen.collectAsStateWithLifecycle()
             // 저장한 화면 모드를 읽기 전에는 그리지 않는다. 그동안은 창 바탕(시스템 설정을 따르는 XML 테마)이 보인다.
             val mode = themeMode ?: return@setContent
             ApplySystemBars(dark = mode.isDark())
@@ -54,9 +66,18 @@ class MainActivity : ComponentActivity() {
                     installedVersionName = container.versionName,
                     isFreshInstall = container.isFreshInstall,
                     updateChecker = container.updateChecker,
+                    externalOpen = open,
+                    onExternalOpenHandled = { externalOpen.value = null },
                 )
             }
         }
+    }
+
+    /** 앱이 떠 있을 때 알림을 누르면 이 액티비티로 돌아온다(`FLAG_ACTIVITY_SINGLE_TOP`). 열어 달라는 화면을 넘긴다. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        externalOpenOf(intent)?.let { externalOpen.value = it }
     }
 
     /**
@@ -91,5 +112,45 @@ class MainActivity : ComponentActivity() {
             window.setBackgroundDrawable((if (dark) DarkColors else LightColors).bg.toArgb().toDrawable())
             onDispose {}
         }
+    }
+
+    companion object {
+        /** 알림에서 그 운동의 요약을 연다(#171 E "운동 완료"). */
+        const val ACTION_OPEN_SUMMARY = "io.github.zzunsik.nextset.OPEN_SUMMARY"
+
+        /** 알림에서 그 운동의 운동 중 화면을 열고 끝내기 물음을 이어 간다(#171 E, 루틴과 달라진 운동). */
+        const val ACTION_FINISH_WORKOUT = "io.github.zzunsik.nextset.FINISH_WORKOUT"
+        const val EXTRA_WORKOUT_ID = "workout_id"
+        private const val NO_ID = -1L
+
+        /** 인텐트가 열어 달라는 화면. 알림에서 온 인텐트가 아니면 null이다. */
+        fun externalOpenOf(intent: Intent?): ExternalOpen? {
+            val workoutId = intent?.getLongExtra(EXTRA_WORKOUT_ID, NO_ID)?.takeIf { it != NO_ID } ?: return null
+            return when (intent.action) {
+                ACTION_OPEN_SUMMARY -> ExternalOpen.Summary(workoutId)
+                ACTION_FINISH_WORKOUT -> ExternalOpen.FinishWorkout(workoutId)
+                else -> null
+            }
+        }
+
+        fun summaryIntent(context: Context, workoutId: Long): PendingIntent = openIntent(context, ACTION_OPEN_SUMMARY, workoutId, REQUEST_SUMMARY)
+
+        fun finishWorkoutIntent(context: Context, workoutId: Long): PendingIntent =
+            openIntent(context, ACTION_FINISH_WORKOUT, workoutId, REQUEST_FINISH)
+
+        /**
+         * 알림을 누르면 이 액티비티를 연다. 이미 떠 있으면 새로 만들지 않고 [onNewIntent]로 받는다(`CLEAR_TOP`, `SINGLE_TOP`).
+         * 내용을 바꿀 수 없다(`FLAG_IMMUTABLE`).
+         */
+        private fun openIntent(context: Context, action: String, workoutId: Long, requestCode: Int): PendingIntent {
+            val intent = Intent(context, MainActivity::class.java)
+                .setAction(action)
+                .putExtra(EXTRA_WORKOUT_ID, workoutId)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            return PendingIntent.getActivity(context, requestCode, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        }
+
+        private const val REQUEST_SUMMARY = 10
+        private const val REQUEST_FINISH = 11
     }
 }

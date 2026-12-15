@@ -93,6 +93,21 @@ class RestTimerController(
 
     override fun skip() = engine.skip()
 
+    /**
+     * 휴식 중 알림의 '건너뛰기'(#171 D). 신호 없이 휴식을 끝내고, 앱이 화면에 없으면 휴식이 끝났을 때와 같은 끝 알림을 남긴다.
+     * 알림 창이 비어 다음 세트를 누를 곳이 없어지지 않게 하려는 것이다. 앱이 떠 있으면(알림 창을 앱 위로 내림) 화면이 보이므로 띄우지 않는다.
+     * 앱 안의 휴식 바에서 건너뛰는 것은 [skip]이고 끝 알림이 없다.
+     */
+    fun skipFromNotification() {
+        val current = engine.state.value?.takeUnless { it.finished } ?: return
+        // 끝 알림은 휴식이 있는 동안 만든다. 알림 내용(끝낸 세트, 다음 세트)이 이 휴식을 따라가기 때문이다.
+        if (!appVisible) effects.postDone(current)
+        engine.skip()
+    }
+
+    /** 앱이 화면에 있는가. 화면이 꺼지면 액티비티가 멈추므로(`onStop`) 앱을 띄운 채 화면이 꺼져도 거짓이다. */
+    val isAppVisible: Boolean get() = appVisible
+
     override fun stopForSet(setId: Long) = engine.stopForSet(setId)
 
     override fun cancel() {

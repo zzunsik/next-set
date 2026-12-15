@@ -101,7 +101,7 @@ class RestNotificationsTest {
         assertFalse(NotificationCompat.isRequestPromotedOngoing(done))
         assertTrue(done.flags and Notification.FLAG_ONGOING_EVENT == 0)
         assertTrue(done.flags and Notification.FLAG_AUTO_CANCEL != 0)
-        assertEquals(RestNotifications.DONE_TIMEOUT_MILLIS, done.timeoutAfter)
+        assertEquals("휴식 끝 알림은 저절로 지워지지 않는다(#171)", 0L, done.timeoutAfter)
     }
 
     @Test

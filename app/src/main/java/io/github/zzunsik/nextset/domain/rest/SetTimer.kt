@@ -57,7 +57,14 @@ data class SetTimerState(
 }
 
 /** 세트 타이머가 0이 되어 세트를 완료한 결과. */
-data class SetTimerFinished(val workoutId: Long, val setId: Long, val exerciseName: String, val isNewRecord: Boolean)
+data class SetTimerFinished(
+    val workoutId: Long,
+    val setId: Long,
+    val exerciseName: String,
+    val isNewRecord: Boolean,
+    /** 거짓이면 운동의 마지막 세트라 휴식을 시작하지 않았다. */
+    val restStarted: Boolean = true,
+)
 
 /** 세트 타이머의 신호. 남은 시간 알림과 끝나는 순간이다. */
 enum class SetTimerCue { ALERT, END }

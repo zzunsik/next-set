@@ -13,10 +13,12 @@ import io.github.zzunsik.nextset.domain.repository.ExerciseRepository
 import io.github.zzunsik.nextset.domain.repository.RoutineRepository
 import io.github.zzunsik.nextset.domain.repository.SettingsRepository
 import io.github.zzunsik.nextset.domain.repository.WorkoutRepository
-import io.github.zzunsik.nextset.domain.rule.RoutineUpdatePlan
+import io.github.zzunsik.nextset.domain.rest.FinishBlocker
+import io.github.zzunsik.nextset.domain.rest.FinishOutcome
+import io.github.zzunsik.nextset.domain.rest.WorkoutFinisher
+import io.github.zzunsik.nextset.domain.rest.finishBlocker
 import io.github.zzunsik.nextset.domain.rule.isFilled
 import io.github.zzunsik.nextset.domain.rule.isUntouched
-import io.github.zzunsik.nextset.domain.rule.planRoutineUpdate
 import io.github.zzunsik.nextset.domain.rule.recordSetIdsAgainst
 import io.github.zzunsik.nextset.domain.rule.suggestedValue
 import io.github.zzunsik.nextset.ui.component.NumberFieldKind
@@ -27,7 +29,6 @@ import io.github.zzunsik.nextset.ui.component.NumberPadKey
 import io.github.zzunsik.nextset.ui.component.NumberPadSession
 import io.github.zzunsik.nextset.ui.component.numberFieldKinds
 import java.time.Instant
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -100,6 +101,7 @@ class WorkoutViewModel(
     private val setTimer: SetTimer? = null,
 ) : ViewModel() {
     private val writes = Mutex()
+    private val finisher = WorkoutFinisher(workoutRepository, routineRepository, clock) { Log.w(TAG, "루틴에 반영하지 못했다", it) }
     private val previousCache = mutableMapOf<Pair<String, RecordType>, List<SetValue>>()
     private val local = MutableStateFlow(LocalState())
     private val eventChannel = Channel<WorkoutEvent>(Channel.BUFFERED)
@@ -460,15 +462,26 @@ class WorkoutViewModel(
      * 1. 완료한 세트가 없다 → 버릴지 묻는다(제안: 빈 기록을 남기지 않는다).
      * 2. 완료하지 않은 세트가 있다 → 기록에 남지 않는다고 알린다.
      * 3. 종목 구성이나 세트 수가 루틴과 다르다 → 루틴에 반영할지 묻는다(LOG-10).
+     *
+     * 물음의 판단과 끝내는 일은 알림의 '운동 끝내기'(#171)와 같은 [WorkoutFinisher]가 한다.
      */
     fun onFinishRequest() {
         val workout = stored.value?.workout ?: return
-        val sets = workout.exercises.flatMap { it.sets }
-        val completed = sets.count { it.isCompleted }
-        when {
-            completed == 0 -> showDialog(WorkoutDialog.NoCompletedSets)
-            completed < sets.size -> showDialog(WorkoutDialog.IncompleteSets(sets.size - completed))
-            else -> askRoutineChange()
+        when (val blocker = workout.finishBlocker()) {
+            FinishBlocker.NoCompletedSets -> showDialog(WorkoutDialog.NoCompletedSets)
+            is FinishBlocker.IncompleteSets -> showDialog(WorkoutDialog.IncompleteSets(blocker.count))
+            null -> askRoutineChange()
+        }
+    }
+
+    /**
+     * 알림에서 운동 중 화면을 열었을 때(#171, 루틴과 달라진 운동의 "모든 세트 완료"). 운동을 읽은 뒤 [onFinishRequest]와 같이 묻는다.
+     * 운동이 없거나 끝났으면 묻지 않는다.
+     */
+    fun requestFinishWhenLoaded() {
+        viewModelScope.launch {
+            val loaded = stored.first { it != null }?.workout ?: return@launch
+            if (loaded.isInProgress) onFinishRequest()
         }
     }
 
@@ -478,7 +491,7 @@ class WorkoutViewModel(
     private fun askRoutineChange() {
         dismissDialog()
         write {
-            if (routinePlan() != null) showDialog(WorkoutDialog.RoutineChange) else finish(applyToRoutine = false)
+            if (finisher.routinePlan(workoutId) != null) showDialog(WorkoutDialog.RoutineChange) else finish(applyToRoutine = false)
         }
     }
 
@@ -488,42 +501,25 @@ class WorkoutViewModel(
         write { finish(applyToRoutine = apply) }
     }
 
-    /** 루틴과 달라진 내용. 빈 운동이거나 루틴이 지워졌거나 달라진 것이 없으면 null이다. */
-    private suspend fun routinePlan(): RoutineUpdatePlan? {
-        val workout = workoutRepository.observeWorkout(workoutId).first() ?: return null
-        val routineId = workout.routineId ?: return null
-        val routine = routineRepository.observeRoutine(routineId).first() ?: return null
-        return planRoutineUpdate(workout, routine)
-    }
-
     /**
      * 운동을 끝낸다. [applyToRoutine]이면 먼저 루틴에 반영한다(LOG-10).
      * 반영이 실패하면 끝내지 않고 "루틴에 반영하지 못했어요." 대화상자를 띄운다(#80). 반영은 한 트랜잭션이라(#72) 루틴은
      * 반영 전 그대로이고 운동도 진행 중인 채 저장돼 있어 기록을 잃지 않는다. "다시 시도"나 "이번만 끝내기"를 고른다.
      */
     private suspend fun finish(applyToRoutine: Boolean) {
-        if (applyToRoutine && !applyRoutineUpdate()) {
+        // 끝낸 운동을 보고 "운동이 끝났다"로 홈에 먼저 가지 않게 막는다. 끝내지 못하면 푼다.
+        exited = true
+        val outcome = finisher.finish(workoutId, applyToRoutine)
+        if (outcome !is FinishOutcome.Done) {
+            exited = false
             showDialog(WorkoutDialog.RoutineUpdateFailed)
             return
         }
-        exited = true
-        val result = workoutRepository.finishWorkout(workoutId, clock())
         eventChannel.send(
             WorkoutEvent.Exit(
-                if (result == FinishResult.FINISHED) WorkoutExit.Finished(workoutId) else WorkoutExit.Home,
+                if (outcome.result == FinishResult.FINISHED) WorkoutExit.Finished(workoutId) else WorkoutExit.Home,
             ),
         )
-    }
-
-    /** 루틴에 반영한다. 실패하면 거짓이다. 취소는 그대로 넘긴다. */
-    private suspend fun applyRoutineUpdate(): Boolean = try {
-        routinePlan()?.let { routineRepository.applyRoutineUpdate(it) }
-        true
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Log.w(TAG, "루틴에 반영하지 못했다", e)
-        false
     }
 
     /**

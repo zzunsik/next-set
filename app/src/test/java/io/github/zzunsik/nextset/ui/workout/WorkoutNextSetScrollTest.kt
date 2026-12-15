@@ -175,13 +175,13 @@ class WorkoutNextSetScrollTest {
     @Test
     fun completingAnotherExpandedSetStillBringsNextSetToTheTop() {
         show(withRest = true)
-        // 둘째 세트를 펼쳐 먼저 완료한다. 다음 세트는 그대로 첫 세트다.
-        state = state.copy(expandedSetId = sets[1].id, followNextSet = false)
+        // 마지막 세트를 펼쳐 먼저 완료한다. 뒤에 남은 세트가 없어 다음 세트는 앞으로 돌아가 첫 세트다(#171 F).
+        state = state.copy(expandedSetId = sets.last().id, followNextSet = false)
         compose.waitForIdle()
         restActive = true
         val workoutWithSecondDone = workout.copy(
             exercises = workout.exercises.map { block ->
-                block.copy(sets = block.sets.map { if (it.id == sets[1].id) it.copy(completedAt = WorkoutSamples.startedAt) else it })
+                block.copy(sets = block.sets.map { if (it.id == sets.last().id) it.copy(completedAt = WorkoutSamples.startedAt) else it })
             },
         )
         state = WorkoutSamples.state(workoutWithSecondDone)
