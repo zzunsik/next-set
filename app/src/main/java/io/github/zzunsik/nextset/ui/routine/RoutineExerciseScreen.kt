@@ -110,13 +110,8 @@ fun RoutineExerciseScreen(
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
                     SectionTitle(stringResource(R.string.routine_exercise_rest))
-                    val rest = exercise.restSeconds
                     Text(
-                        text = if (rest == null) {
-                            stringResource(R.string.routine_exercise_rest_default, restDurationText(state.defaultRestSeconds))
-                        } else {
-                            restDurationText(rest)
-                        },
+                        text = restChoiceLabel(exercise.restSeconds, state.defaultRestSeconds),
                         style = NextSetTheme.typography.body,
                         color = colors.accentText,
                         modifier = Modifier
@@ -138,22 +133,39 @@ fun RoutineExerciseScreen(
         }
     }
     if (choosingRest && exercise != null) {
-        OptionDialog(
-            title = stringResource(R.string.routine_exercise_rest),
-            note = stringResource(R.string.routine_exercise_rest_note),
-            options = listOf<Int?>(null) + defaultRestChoices,
+        RestChoiceDialog(
             selected = exercise.restSeconds,
-            label = { seconds ->
-                if (seconds == null) {
-                    stringResource(R.string.routine_exercise_rest_default, restDurationText(state.defaultRestSeconds))
-                } else {
-                    restDurationText(seconds)
-                }
-            },
+            defaultRestSeconds = state.defaultRestSeconds,
             onSelect = onRestChange,
             onDismiss = { choosingRest = false },
         )
     }
+}
+
+/** 종목 휴식 시간 값. 정하지 않았으면 "기본값 따름(2분)", 정했으면 "1분 30초"(REST-03). */
+@Composable
+internal fun restChoiceLabel(seconds: Int?, defaultRestSeconds: Int): String =
+    if (seconds == null) {
+        stringResource(R.string.routine_exercise_rest_default, restDurationText(defaultRestSeconds))
+    } else {
+        restDurationText(seconds)
+    }
+
+/**
+ * 종목 휴식 시간을 고르는 대화상자. "기본값 따름"과 [defaultRestChoices] 가운데 고르고, 고르면 바로 닫는다(REST-03).
+ * 종목 설정과 루틴 편집의 펼친 행(#170)이 함께 쓴다.
+ */
+@Composable
+internal fun RestChoiceDialog(selected: Int?, defaultRestSeconds: Int, onSelect: (Int?) -> Unit, onDismiss: () -> Unit) {
+    OptionDialog(
+        title = stringResource(R.string.routine_exercise_rest),
+        note = stringResource(R.string.routine_exercise_rest_note),
+        options = listOf<Int?>(null) + defaultRestChoices,
+        selected = selected,
+        label = { seconds -> restChoiceLabel(seconds, defaultRestSeconds) },
+        onSelect = onSelect,
+        onDismiss = onDismiss,
+    )
 }
 
 /** 세트 수 "− 3 +". 1에서는 "−"가 비활성이다(RTN-04). 종목 설정과 루틴 편집의 펼친 행이 함께 쓴다. */
