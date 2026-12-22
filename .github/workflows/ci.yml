@@ -2,13 +2,14 @@ name: CI
 
 on:
   pull_request:
-    # 기본(opened, synchronize, reopened)에 더해 본문·라벨이 바뀌어도 test-guard를 다시 돌린다.
+    # 기본(opened, synchronize, reopened)에 더해 제목·본문·라벨이 바뀌어도 test-guard와 changelog-fragment를 다시 돌린다.
     # 이때는 같은 커밋의 빌드 결과를 다시 쓰고 build를 건너뛴다(build-plan).
     types: [opened, synchronize, reopened, edited, labeled, unlabeled]
   push:
     branches: [develop, main]
 
-# 공개 저장소다. 워크플로는 읽기 권한만 쓰고 시크릿을 쓰지 않는다.
+# 공개 저장소다. 워크플로는 읽기 권한만 쓴다. 시크릿은 identity-scan job이 읽는 금지어 목록(IDENTITY_SCAN_TERMS)
+# 하나만 쓴다(#175 소유자 승인, AGENTS.md "공개 저장소에서 지킬 것"). 서명 시크릿은 환경 release에만 있어 여기서 읽지 못한다.
 permissions:
   contents: read
 
@@ -208,11 +209,69 @@ jobs:
           gh api "repos/$REPO/pulls/$PR_NUMBER" > "$pr_json" || { echo "PR을 API로 읽지 못해 이벤트 값을 씁니다."; rm -f "$pr_json"; }
           node scripts/test-guard.mjs --base "$BASE_SHA" --head "$HEAD_SHA" --pr-json "$pr_json"
 
+  # 추적 파일에 금지어(식별 정보)가 있는지 본다(#175). 로그에는 `파일:줄`만 남고 단어는 찍지 않는다.
+  # 포크·Dependabot PR은 시크릿을 받지 못해 "건너뜀"으로 표시하고 통과한다. 머지 뒤 push CI가 다시 본다.
+  identity-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 스캔 스크립트 자체 테스트
+        run: |
+          node --version
+          node --test scripts/identity-scan.test.mjs
+
+      - name: 식별 정보 스캔
+        env:
+          IDENTITY_SCAN_TERMS: ${{ secrets.IDENTITY_SCAN_TERMS }}
+        run: node scripts/identity-scan.mjs
+
+  # feat·fix PR이 changelog 조각을 더했는지, 조각 형식이 맞는지 본다(#175). push에서는 형식만 본다.
+  # 규칙은 scripts/changelog-fragment.mjs와 AGENTS.md "릴리스 노트"에 있다.
+  changelog-fragment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: 조각 스크립트 자체 테스트
+        run: |
+          node --version
+          node --test scripts/changelog-fragment.test.mjs
+
+      - name: 조각 형식 검사
+        if: github.event_name != 'pull_request'
+        run: node scripts/changelog-fragment.mjs lint
+
+      # 제목은 test-guard처럼 API로 현재 값을 읽는다. 읽지 못하면 이벤트 값(PR_TITLE)을 쓴다.
+      - name: feat·fix PR의 조각 검사
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pr_json="$RUNNER_TEMP/pr.json"
+          gh api "repos/$REPO/pulls/$PR_NUMBER" > "$pr_json" || { echo "PR을 API로 읽지 못해 이벤트 값을 씁니다."; rm -f "$pr_json"; }
+          node scripts/changelog-fragment.mjs check --base "$BASE_SHA" --head "$HEAD_SHA" --pr-json "$pr_json"
+
   # 머지 판단용 단일 검사. 저장소 설정에서 이 검사 하나를 필수로 건다.
   # job을 추가하면 needs에 함께 넣는다.
   ci-passed:
     if: always()
-    needs: [build-plan, build, test-guard]
+    needs: [build-plan, build, test-guard, identity-scan, changelog-fragment]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

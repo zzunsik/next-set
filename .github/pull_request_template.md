@@ -12,4 +12,11 @@ Closes #
 ## 확인
 - [ ] `./gradlew assembleDebug lint testDebugUnitTest` 통과
 - [ ] 버그 수정이면 고치기 전 코드에서 실패하는 재현 테스트를 먼저 넣었다
+- [ ] `feat`·`fix` PR이면 `changelog.d/<이슈번호>-<요약>.md` 조각을 더했다
 - [ ] 비밀 정보나 실제 사람의 기록이 들어가지 않았다
+
+## 인계 보고
+- 한 것:
+- 안 한 것과 이유:
+- 확인하지 못한 것:
+- 다음 담당:

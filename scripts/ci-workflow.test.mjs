@@ -78,3 +78,15 @@ test('missing, cancelled, skipped builds and base changes require a fresh build'
   }
   assert.equal(runPlan('', 'success', { EVENT: 'push' }), 'run-build=true\n');
 });
+
+test('ci-passed waits for every other job', () => {
+  const jobs = [...workflow.slice(workflow.indexOf('\njobs:\n')).matchAll(/^  ([\w-]+):$/gm)].map(m => m[1]);
+  const needs = workflow.match(/^    needs: \[(.+)\]$/m)[1].split(', ');
+  assert.deepEqual(needs.sort(), jobs.filter(job => job !== 'ci-passed').sort());
+});
+
+test('the only secret CI reads is the identity scan word list', () => {
+  const code = workflow.split('\n').filter(line => !line.trim().startsWith('#')).join('\n');
+  assert.deepEqual([...code.matchAll(/\bsecrets\b[^}]*/g)].map(m => m[0].trim()), ['secrets.IDENTITY_SCAN_TERMS']);
+  assert.doesNotMatch(code, /pull_request_target|^\s+environment:/m);
+});
