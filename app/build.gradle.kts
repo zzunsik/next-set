@@ -14,7 +14,7 @@ plugins {
 // versionCode는 versionName에서 계산한다: major * 10_000 + minor * 100 + patch(예: 0.1.0 → 100, 0.2.1 → 201).
 // 그래서 minor와 patch는 0~99만 쓴다. 시험판(-rc.N)은 정식판과 같은 versionCode를 쓴다.
 // 같은 계산이 scripts/release-version.mjs에 있고, CI가 릴리스 APK를 그 스크립트로 확인한다. 자세한 규칙은 AGENTS.md "릴리스".
-val appVersionName = "0.1.0"
+val appVersionName = "0.2.0"
 val appVersionCode = run {
     val match = Regex("""(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?""").matchEntire(appVersionName)
         ?: throw GradleException("versionName은 MAJOR.MINOR.PATCH 또는 MAJOR.MINOR.PATCH-rc.N 꼴이어야 합니다: $appVersionName")
