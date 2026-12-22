@@ -143,9 +143,11 @@ test('마지막 절에 더할 때도 자리를 지킨다', () => {
 });
 
 test('절 안 코드 블록의 # 줄을 제목으로 보지 않는다', () => {
-  const block = '## 고친 버그\n- b\n\n  ```bash\n# note\n  ```\n';
-  const merged = mergeIntoNotes(`# x\n\n${block}\n## 알려진 한계\n- a\n`, new Map([['## 고친 버그', ['- c']]]));
-  assert.equal(merged, `# x\n\n${block}- c\n\n## 알려진 한계\n- a\n`);
+  for (const code of ['  ```bash\n# note\n  ```', '~~~\n# note\n```\n~~~', '````\n```\n# note\n````', '```한 줄```']) {
+    const block = `## 고친 버그\n- b\n\n${code}\n`;
+    const merged = mergeIntoNotes(`# x\n\n${block}\n## 알려진 한계\n- a\n`, new Map([['## 고친 버그', ['- c']]]));
+    assert.equal(merged, `# x\n\n${block}- c\n\n## 알려진 한계\n- a\n`, code);
+  }
 });
 
 test('사용법이 틀리거나 커밋을 못 찾으면 2로 끝난다', () => {

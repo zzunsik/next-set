@@ -1,6 +1,6 @@
 # 코드 관례
 
-앱 소스를 고치기 전에 읽는다. 지금 코드에서 확인한 규칙만 적었다(2026-12-23, #175). 규칙을 바꾸면 이 문서도 같은 PR에서 고친다.
+앱 소스를 고치기 전에 읽는다. 새로 쓰거나 고치는 코드가 따를 규칙이다. 지금 코드의 대부분이 따르는 방식에서 뽑았고(2026-12-23, #175), 먼저 쓴 코드에는 다른 곳이 남아 있다. 테스트가 검사한다고 적은 규칙 말고는 예외가 있을 수 있으니, 다른 곳을 발견해도 그 PR의 범위가 아니면 고치지 않는다. 규칙을 바꾸면 이 문서도 같은 PR에서 고친다.
 
 - 패키지 구조와 계층, 라이브러리를 고른 이유, 저장 스키마는 [`architecture.md`](architecture.md)에 있다. 여기서는 코드를 쓸 때 지킬 것만 짧게 적는다.
 - 색, 글자, 간격 값과 화면 구성은 [`DESIGN.md`](DESIGN.md)에 있다.
@@ -11,7 +11,7 @@
 ## 패키지와 계층
 
 - 의존 방향은 `ui → domain ← data`다. `domain`은 Android를 모르는 Kotlin 코드다. `LayerDependencyTest`가 import를 검사한다.
-- 화면 코드는 기능별 폴더(`ui/home`, `ui/workout` 등)에 화면, 화면 상태, 그 화면만 쓰는 부품을 함께 둔다. 여러 화면이 쓰는 부품은 `ui/component`에 둔다.
+- 화면 코드는 기능별 폴더(`ui/home`, `ui/workout` 등)에 화면, 화면 상태, 그 화면만 쓰는 부품을 함께 둔다. 여러 화면이 쓰는 부품은 `ui/component`에 둔다. 기능 폴더에 남아 있는 공용 부품도 있으니(`ui/routine`의 `ReorderableRow`, `ui/settings`의 `OptionDialog` 등) 새로 만들기 전에 찾아본다.
 - 계산 규칙은 `domain/rule`에 함수로 둔다. 화면이나 저장소 안에서 다시 계산하지 않는다.
 - 저장소 인터페이스는 `domain/repository`, 구현은 `data`에 둔다. Room 구현과 DAO는 `internal`이고 엔티티를 `data` 밖으로 내보내지 않는다.
 - 네트워크에 접속하는 코드는 `data/update/GitHubReleaseRepository.kt` 하나다. `NetworkAccessTest`가 검사한다.
@@ -28,7 +28,7 @@
 - 구독이 없을 때 멈춰도 되면 `SharingStarted.WhileSubscribed`를 쓴다. 홈과 운동 중처럼 화면에 없어도 계속 읽어야 하는 곳만 `Eagerly`다.
 - 한 화면에서 함께 맞아야 하는 값은 Flow 여럿을 합치지 않고 저장소가 Flow 하나로 내보낸다(`RoutineRepository.observeHome()`, #97).
 - 한 번만 처리할 일(화면 이동, 알림 줄)은 대부분 `Channel`에 넣고 `receiveAsFlow()`로 내보낸다. 백업 화면의 알림 줄(`BackupUiState.message`)과 종목 추가·수정의 결과(`outcome`)는 상태 값으로 내보낸다.
-- 고른 값은 바로 저장하고, 저장한 값이 다시 상태로 돌아온다(NF-09).
+- 고른 값은 바로 저장하고, 저장한 값이 다시 상태로 돌아온다(NF-09). 종목 추가·수정은 "저장"을 눌러야 저장한다.
 
 ## Compose
 
@@ -37,7 +37,7 @@
 - 색, 글자, 간격, 모서리, 크기는 `NextSetTheme.colors`·`typography`·`spacing`·`radius`·`sizes`에서 꺼낸다. 화면 코드에서 `MaterialTheme`을 직접 읽거나 색 값을 적지 않는다. 토큰에 없는 크기만 `dp`로 적는다.
 - 토큰을 바꾸면 `DESIGN.md`의 표를 함께 고친다. `DesignTokenSyncTest`와 `MotionTokenSyncTest`가 둘을 견준다.
 - 글자가 든 요소의 높이는 고정하지 않고 `heightIn(min = …)`으로 준다. 글자 크기를 키우면 늘어나야 한다(NF-10).
-- 화면 이동은 `ui/navigation/BackStackMoves.kt`의 `navigate`, `close`, `replace`만 쓴다. 알림처럼 앱 밖에서 화면을 열 때는 같은 파일의 `openFromOutside`를 쓴다. 화면 코드는 스택을 직접 `add`·`remove`하지 않는다. `BackStackMovesTest`가 `ui/navigation`의 스택 관리 파일을 뺀 화면 코드를 검사한다(#103).
+- 화면 이동은 `ui/navigation/BackStackMoves.kt`의 `navigate`, `close`, `replace`를, 하단 탭 이동은 `TopLevelNavigation.kt`의 `selectTab`을 쓴다. 알림처럼 앱 밖에서 화면을 열 때는 `BackStackMoves.kt`의 `openFromOutside`를 쓴다. 화면 코드는 스택을 직접 `add`·`remove`하지 않는다. `BackStackMovesTest`가 `ui/navigation`의 스택 관리 파일을 뺀 화면 코드를 검사한다(#103).
 
 ## 문자열
 

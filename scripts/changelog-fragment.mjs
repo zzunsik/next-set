@@ -120,12 +120,27 @@ ${LIMITS_HEADING}
 `;
 }
 
+/** [at]번째 줄이 코드 블록 안인지. 닫는 줄은 여는 줄과 같은 기호이고 길이가 같거나 길어야 한다. */
+function insideCodeBlock(lines, at) {
+  let open = null;
+  for (const line of lines.slice(0, at)) {
+    const m = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
+    if (!m) continue;
+    const [, mark, rest] = m;
+    if (!open) {
+      // 백틱으로 연 줄에 백틱이 더 있으면 한 줄짜리 코드다.
+      if (mark[0] === '~' || !rest.includes('`')) open = mark;
+    } else if (mark[0] === open[0] && mark.length >= open.length && !rest.trim()) {
+      open = null;
+    }
+  }
+  return open !== null;
+}
+
 /** 노트의 절 끝에 항목을 더한다. 절이 없으면 정해진 순서로 "알려진 한계" 앞에 만든다. */
 export function mergeIntoNotes(notes, itemsBySection) {
   const lines = notes.trimEnd().split(/\r?\n/);
-  // 코드 블록 안의 `# …` 줄은 제목이 아니다. 줄마다 코드 블록 안인지 센다.
-  const isHeading = (at) => /^#{1,2} /.test(lines[at])
-    && lines.slice(0, at).filter((l) => /^\s*```/.test(l)).length % 2 === 0;
+  const isHeading = (at) => /^#{1,2} /.test(lines[at]) && !insideCodeBlock(lines, at);
   const find = (heading) => lines.findIndex((l, i) => l.trimEnd() === heading && isHeading(i));
   for (const heading of SECTIONS) {
     const items = itemsBySection.get(heading) ?? [];
