@@ -13,7 +13,7 @@ import { maskPath, parseTerms } from './identity-scan.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./identity-scan.mjs', import.meta.url));
 
-function run(files, terms, { links = {}, untracked = {} } = {}) {
+function run(files, terms, { links = {}, untracked = {}, removed = [] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'identity-scan-'));
   const put = (entries) => {
     for (const [path, data] of Object.entries(entries)) {
@@ -27,6 +27,7 @@ function run(files, terms, { links = {}, untracked = {} } = {}) {
     for (const [path, target] of Object.entries(links)) symlinkSync(target, join(dir, path));
     execFileSync('git', ['add', '.'], { cwd: dir });
     put(untracked);
+    for (const path of removed) rmSync(join(dir, path));
     const summaryPath = join(dir, '.git', 'summary.md');
     writeFileSync(summaryPath, '');
     const env = { ...process.env, GITHUB_STEP_SUMMARY: summaryPath };
@@ -100,6 +101,13 @@ test('바이너리는 내용을 보지 않고 심볼릭 링크는 가리키는 �
 
 test('추적하지 않는 파일은 보지 않는다', () => {
   assert.equal(run({ 'a.md': 'x\n' }, 'zebracorp', { untracked: { 'local.txt': 'zebracorp\n' } }).status, 0);
+});
+
+test('읽지 못한 추적 파일은 경로를 가리고 실패한다', () => {
+  const r = run({ 'zebracorp-gone.md': 'x\n' }, 'zebracorp', { removed: ['zebracorp-gone.md'] });
+  assert.equal(r.status, 2);
+  assert.match(r.out, /\(ENOENT\): \*\*\*-gone\.md/);
+  assert.doesNotMatch(r.out, /zebracorp/i);
 });
 
 test('너무 짧은 금지어는 단어를 찍지 않고 줄 번호로 알린다', () => {

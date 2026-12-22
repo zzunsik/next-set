@@ -123,14 +123,17 @@ ${LIMITS_HEADING}
 /** 노트의 절 끝에 항목을 더한다. 절이 없으면 정해진 순서로 "알려진 한계" 앞에 만든다. */
 export function mergeIntoNotes(notes, itemsBySection) {
   const lines = notes.trimEnd().split(/\r?\n/);
-  const find = (heading) => lines.findIndex((l) => l.trimEnd() === heading);
+  // 코드 블록 안의 `# …` 줄은 제목이 아니다. 줄마다 코드 블록 안인지 센다.
+  const isHeading = (at) => /^#{1,2} /.test(lines[at])
+    && lines.slice(0, at).filter((l) => /^\s*```/.test(l)).length % 2 === 0;
+  const find = (heading) => lines.findIndex((l, i) => l.trimEnd() === heading && isHeading(i));
   for (const heading of SECTIONS) {
     const items = itemsBySection.get(heading) ?? [];
     if (!items.length) continue;
     const at = find(heading);
     if (at >= 0) {
       let end = at + 1;
-      while (end < lines.length && !/^#{1,2} /.test(lines[end])) end++;
+      while (end < lines.length && !isHeading(end)) end++;
       while (lines[end - 1].trim() === '') end--;
       lines.splice(end, 0, ...items);
       continue;

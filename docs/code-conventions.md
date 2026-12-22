@@ -27,17 +27,17 @@
 - ViewModel은 저장소의 Flow를 `stateIn`으로 바꿔 `uiState: StateFlow<XxxUiState>`로 내보낸다. `XxxUiState`는 `data class`다.
 - 구독이 없을 때 멈춰도 되면 `SharingStarted.WhileSubscribed`를 쓴다. 홈과 운동 중처럼 화면에 없어도 계속 읽어야 하는 곳만 `Eagerly`다.
 - 한 화면에서 함께 맞아야 하는 값은 Flow 여럿을 합치지 않고 저장소가 Flow 하나로 내보낸다(`RoutineRepository.observeHome()`, #97).
-- 한 번만 처리할 일(화면 이동, 알림 줄)은 `Channel`에 넣고 `receiveAsFlow()`로 내보낸다.
+- 한 번만 처리할 일(화면 이동, 알림 줄)은 대부분 `Channel`에 넣고 `receiveAsFlow()`로 내보낸다. 백업 화면의 알림 줄(`BackupUiState.message`)과 종목 추가·수정의 결과(`outcome`)는 상태 값으로 내보낸다.
 - 고른 값은 바로 저장하고, 저장한 값이 다시 상태로 돌아온다(NF-09).
 
 ## Compose
 
 - 상태를 읽는 쪽과 그리는 쪽을 나눈다. `XxxRoute`나 `…Entries.kt`가 `collectAsStateWithLifecycle()`로 상태를 읽고, `XxxScreen`은 상태와 콜백을 받는다. 화면 테스트와 스크린샷 테스트는 `XxxScreen`을 바로 그린다.
-- 다시 쓰는 부품은 `modifier: Modifier = Modifier`를 받아 맨 바깥 요소에 쓴다. 한 파일에서만 쓰는 Composable은 `private`이다.
+- 다시 쓰는 부품은 `modifier: Modifier = Modifier`를 받아 맨 바깥 요소에 쓴다. 한 파일에서만 쓰는 Composable은 `private`으로 두고, 테스트가 직접 부르면 `internal`로 둔다. 이 규칙보다 넓게 열린 것이 몇 개 있다(`WhatsNewCard` 등).
 - 색, 글자, 간격, 모서리, 크기는 `NextSetTheme.colors`·`typography`·`spacing`·`radius`·`sizes`에서 꺼낸다. 화면 코드에서 `MaterialTheme`을 직접 읽거나 색 값을 적지 않는다. 토큰에 없는 크기만 `dp`로 적는다.
 - 토큰을 바꾸면 `DESIGN.md`의 표를 함께 고친다. `DesignTokenSyncTest`와 `MotionTokenSyncTest`가 둘을 견준다.
 - 글자가 든 요소의 높이는 고정하지 않고 `heightIn(min = …)`으로 준다. 글자 크기를 키우면 늘어나야 한다(NF-10).
-- 화면 이동은 `ui/navigation/BackStackMoves.kt`의 `navigate`, `close`, `replace`만 쓴다. 스택을 직접 `add`·`remove`하지 않는다. `BackStackMovesTest`가 검사한다(#103).
+- 화면 이동은 `ui/navigation/BackStackMoves.kt`의 `navigate`, `close`, `replace`만 쓴다. 알림처럼 앱 밖에서 화면을 열 때는 같은 파일의 `openFromOutside`를 쓴다. 화면 코드는 스택을 직접 `add`·`remove`하지 않는다. `BackStackMovesTest`가 `ui/navigation`의 스택 관리 파일을 뺀 화면 코드를 검사한다(#103).
 
 ## 문자열
 

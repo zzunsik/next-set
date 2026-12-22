@@ -6,7 +6,7 @@
 //   대소문자를 가리지 않고 부분 일치로 찾는다. 파일 내용과 파일 경로를 함께 본다.
 //   로그가 공개되므로 `파일:줄`만 찍는다. 단어, 그 줄의 내용, 몇 번째 단어인지는 찍지 않는다.
 //   경로에 금지어가 있으면 그 부분을 ***로 가린다.
-// 종료 코드: 0 통과 또는 건너뜀(목록이 없음), 1 금지어 발견, 2 목록 형식·git 오류.
+// 종료 코드: 0 통과 또는 건너뜀(목록이 없음), 1 금지어 발견, 2 목록 형식·git·파일 읽기 오류.
 //
 // 바이너리 파일(NUL 바이트가 있는 파일)은 경로만 본다.
 // Node 내장 모듈만 쓴다. 자체 테스트는 scripts/identity-scan.test.mjs다.
@@ -62,8 +62,7 @@ export function maskPath(path, terms) {
 
 function readTracked(cwd, path) {
   const full = join(cwd, path);
-  const stat = lstatSync(full, { throwIfNoEntry: false });
-  if (!stat) return null;
+  const stat = lstatSync(full);
   if (stat.isSymbolicLink()) return Buffer.from(readlinkSync(full));
   return stat.isFile() ? readFileSync(full) : null;
 }
@@ -77,7 +76,13 @@ export function scan({ cwd = process.cwd(), terms }) {
     const shown = maskPath(path, terms);
     const target = normalize(path);
     if (terms.some((t) => target.includes(t))) hits.push(`${shown} (경로)`);
-    const data = readTracked(cwd, path);
+    let data;
+    try {
+      data = readTracked(cwd, path);
+    } catch (e) {
+      // 원래 오류 메시지에는 가리지 않은 경로가 들어 있어 쓰지 않는다. 못 본 파일을 통과로 치지 않는다.
+      throw new Error(`추적 파일을 읽지 못했습니다(${e.code}): ${shown}`);
+    }
     if (!data || data.includes(0)) continue;
     for (const line of matchingLines(data.toString('utf8'), terms)) hits.push(`${shown}:${line}`);
   }
