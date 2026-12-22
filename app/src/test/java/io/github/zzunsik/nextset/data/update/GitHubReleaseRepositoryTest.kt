@@ -79,4 +79,16 @@ class GitHubReleaseRepositoryTest {
         val unopened = GitHubReleaseRepository(open = { throw IOException("no route") }, dispatcher = Dispatchers.Unconfined)
         assertNull(unopened.latestReleaseTag())
     }
+
+    @Test
+    fun sendsAFixedUserAgentWithoutDeviceInfo() = runTest {
+        repository(302, "https://github.com/zzunsik/next-set/releases/tag/v0.2.0").latestReleaseTag()
+
+        // 정하지 않으면 Android 기본값 `Dalvik/2.1.0 (Linux; U; Android <버전>; <기기 모델> Build/<빌드>)`이 실린다(#182, DATA-02).
+        val userAgent = opened!!.getRequestProperty("User-Agent")
+        assertEquals("next-set", userAgent)
+        for (deviceInfo in listOf("Dalvik", "Linux", "Android", "Build/")) {
+            assertFalse("User-Agent에 $deviceInfo", userAgent.contains(deviceInfo))
+        }
+    }
 }

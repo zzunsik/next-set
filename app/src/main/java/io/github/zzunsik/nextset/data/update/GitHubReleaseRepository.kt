@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
  * `releases/latest` 페이지는 최신 정식 릴리스의 `releases/tag/<태그>`로 넘겨 준다(302). 넘겨 주는 주소(`Location`)만 읽고
  * 따라가지 않는다. GitHub API(`api.github.com`)는 인증 없는 요청 수에 한도가 있어 쓰지 않는다(#113).
  * 요청은 본문 없는 HEAD 하나이고 기록과 설정을 싣지 않는다. 새 HTTP 라이브러리 없이 [HttpURLConnection]을 쓴다.
+ * `User-Agent`는 고정값 [USER_AGENT]로 정한다. 정하지 않으면 Android 기본값에 기기 모델과 OS 버전이 실린다(#182).
  *
  * @param open 주소로 연결을 만든다. 테스트가 네트워크 없이 응답을 꾸밀 때 바꾼다.
  */
@@ -34,6 +35,7 @@ internal class GitHubReleaseRepository(
             connection.connectTimeout = TIMEOUT_MILLIS
             connection.readTimeout = TIMEOUT_MILLIS
             connection.useCaches = false
+            connection.setRequestProperty("User-Agent", USER_AGENT)
             if (connection.responseCode !in 300..399) return@withContext null
             tagFromLocation(connection.getHeaderField("Location"))
         } catch (_: IOException) {
@@ -47,6 +49,8 @@ internal class GitHubReleaseRepository(
 
     companion object {
         const val LATEST_URL = "https://github.com/zzunsik/next-set/releases/latest"
+        /** 기기·OS·앱 버전을 담지 않는 고정값이다(DATA-02). */
+        const val USER_AGENT = "next-set"
         private const val TAG_PREFIX = "https://github.com/zzunsik/next-set/releases/tag/"
         private const val TIMEOUT_MILLIS = 10_000
         private val TAG = Regex("^[A-Za-z0-9._-]{1,64}$")
