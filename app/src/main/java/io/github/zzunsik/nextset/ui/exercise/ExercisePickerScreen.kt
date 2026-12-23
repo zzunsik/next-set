@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.draw.clip
+import io.github.zzunsik.nextset.ui.component.groupedRowShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Scaffold
@@ -45,7 +47,7 @@ fun ExercisePickerRoute(
     onBack: () -> Unit,
     onConfirm: (List<String>) -> Unit,
     onNewExercise: (initialName: String) -> Unit,
-    onEditExercise: (exerciseId: String) -> Unit,
+    onOpenExercise: (exerciseId: String) -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     ExercisePickerScreen(
@@ -57,13 +59,13 @@ fun ExercisePickerRoute(
         onToggle = viewModel::onToggle,
         onConfirm = { onConfirm(state.selectedIds) },
         onNewExercise = onNewExercise,
-        onEditExercise = onEditExercise,
+        onOpenExercise = onOpenExercise,
     )
 }
 
 /**
  * 종목 고르기(docs/DESIGN.md "종목 고르기"). 상단 바, 검색 칸, 부위 필터, 종목 목록 행, "n개 추가" 버튼.
- * 관리로 열면 제목이 "종목 관리"이고 고르지 않는다. 직접 추가한 종목의 행을 누르면 수정이 열린다.
+ * 관리로 열면 제목이 "종목 관리"이고 고르지 않는다. 종목 행을 누르면 종목별 기록이 열린다(HIST-12).
  */
 @Composable
 fun ExercisePickerScreen(
@@ -75,7 +77,7 @@ fun ExercisePickerScreen(
     onToggle: (String) -> Unit,
     onConfirm: () -> Unit,
     onNewExercise: (initialName: String) -> Unit,
-    onEditExercise: (String) -> Unit,
+    onOpenExercise: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = NextSetTheme.colors
@@ -94,7 +96,7 @@ fun ExercisePickerScreen(
                 TextButton(
                     onClick = { onNewExercise("") },
                     modifier = Modifier.heightIn(min = NextSetTheme.sizes.buttonHeight),
-                    shape = NextSetTheme.radius.md,
+                    shape = NextSetTheme.radius.full,
                 ) {
                     Text(text = stringResource(R.string.exercise_new), style = NextSetTheme.typography.label)
                 }
@@ -128,7 +130,7 @@ fun ExercisePickerScreen(
             when {
                 state.loading -> Unit
                 state.showsNoResults -> NoResults(query = state.query.trim(), onCreate = onNewExercise)
-                else -> ExerciseList(state = state, onToggle = onToggle, onEditExercise = onEditExercise)
+                else -> ExerciseList(state = state, onToggle = onToggle, onOpenExercise = onOpenExercise)
             }
         }
     }
@@ -191,24 +193,26 @@ private fun ChipRow(modifier: Modifier = Modifier, content: @Composable () -> Un
 private fun ExerciseList(
     state: ExercisePickerUiState,
     onToggle: (String) -> Unit,
-    onEditExercise: (String) -> Unit,
+    onOpenExercise: (String) -> Unit,
 ) {
     val picking = state.mode == ExercisePickerMode.Pick
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .testTag(EXERCISE_LIST_TAG),
-        contentPadding = PaddingValues(bottom = NextSetTheme.spacing.lg),
+        contentPadding = PaddingValues(horizontal = NextSetTheme.spacing.lg, vertical = NextSetTheme.spacing.sm),
     ) {
-        items(state.exercises, key = { it.id }) { exercise ->
+        itemsIndexed(state.exercises, key = { _, it -> it.id }) { index, exercise ->
             val mode = if (picking) {
                 ExerciseRowMode.Pick(selected = exercise.id in state.selectedIds, onToggle = { onToggle(exercise.id) })
             } else {
-                // 내장 종목은 고치거나 지우지 않는다. 행이 누르는 요소가 아니다.
-                ExerciseRowMode.Manage(onEdit = if (exercise.isBuiltin) null else ({ onEditExercise(exercise.id) }))
+                // 행을 누르면 종목별 기록이 열린다. 직접 추가한 종목의 수정은 그 화면의 "수정"에서 한다(HIST-12).
+                ExerciseRowMode.Manage(onOpen = { onOpenExercise(exercise.id) })
             }
-            ExerciseRow(exercise = exercise, mode = mode)
-            HorizontalDivider(color = NextSetTheme.colors.line)
+            Column(Modifier.clip(groupedRowShape(index == 0, index == state.exercises.lastIndex)).background(NextSetTheme.colors.surface)) {
+                ExerciseRow(exercise = exercise, mode = mode)
+                if (index < state.exercises.lastIndex) HorizontalDivider(color = NextSetTheme.colors.line)
+            }
         }
     }
 }

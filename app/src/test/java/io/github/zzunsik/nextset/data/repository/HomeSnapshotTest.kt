@@ -69,6 +69,9 @@ class HomeSnapshotTest {
         assertEquals(listOf(a, b), home.routines.map { it.routine.id })
         assertEquals(listOf("테스트 벤치", "테스트 풀업"), home.routines[0].exerciseNames)
         assertEquals(at(0), home.routines[0].lastStartedAt)
+        assertEquals(4, home.routines[0].setCount)
+        assertEquals(30L, home.routines[0].lastMinutes)
+        assertEquals(listOf(a), home.finishedWorkouts.map { it.routineId })
         assertNull("한 적이 없으면 비어 있다", home.routines[1].lastStartedAt)
         assertEquals("직접 고른 루틴이 맨 위", a, home.top?.id)
         assertEquals(a, home.pinnedRoutineId)
@@ -100,7 +103,8 @@ class HomeSnapshotTest {
         await(latest) { it?.inProgress == null }
 
         val wrong = synchronized(emitted) { emitted.toList() }.filter { home ->
-            if (home.inProgress != null) home.top?.id != a else home.top?.id != b
+            if (home.inProgress != null) home.top?.id != a || home.finishedWorkouts.isNotEmpty()
+            else home.top?.id != b || home.finishedWorkouts.map { it.id } != listOf(workoutId)
         }
         assertEquals("어긋난 조합", emptyList<HomeSnapshot>(), wrong)
         assertEquals(b, latest.value?.top?.id)

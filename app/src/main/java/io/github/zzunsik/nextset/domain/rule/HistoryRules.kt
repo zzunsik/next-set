@@ -22,7 +22,7 @@ fun Workout.stats(): WorkoutStats {
     return WorkoutStats(minutes = minutes, setCount = completed.size, volumeGrams = volume)
 }
 
-private fun SetValue.volumeGrams(): Long {
+internal fun SetValue.volumeGrams(): Long {
     val grams = weight?.grams ?: return 0
     val count = reps ?: return 0
     return grams.toLong() * count

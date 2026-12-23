@@ -23,6 +23,8 @@ import io.github.zzunsik.nextset.R
 import io.github.zzunsik.nextset.domain.model.BodyPart
 import io.github.zzunsik.nextset.ui.exercise.TestExercises.benchPress
 import io.github.zzunsik.nextset.ui.exercise.TestExercises.pushUp
+import io.github.zzunsik.nextset.ui.navigation.ExerciseFormKey
+import io.github.zzunsik.nextset.ui.navigation.ExerciseHistoryKey
 import io.github.zzunsik.nextset.ui.navigation.ExercisePickerKey
 import io.github.zzunsik.nextset.ui.navigation.ExercisePickerMode
 import io.github.zzunsik.nextset.ui.navigation.NavResults
@@ -77,6 +79,15 @@ class ExerciseNavigationTest {
                             }
                         }
                     }
+                    // 종목별 기록 화면 대신 그 화면의 "수정"만 둔다. 진짜 화면은 historyEntries가 잇는다.
+                    entry<ExerciseHistoryKey> { key ->
+                        Column {
+                            Text(HISTORY + key.exerciseId)
+                            Button(onClick = { stack.add(ExerciseFormKey(exerciseId = key.exerciseId)) }) {
+                                Text(EDIT)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -127,13 +138,17 @@ class ExerciseNavigationTest {
     }
 
     @Test
-    fun manageModeEditsAndDeletesCustomExercises() {
+    fun manageModeOpensTheHistoryAndEditsCustomExercisesFromThere() {
         launch(ExercisePickerMode.Manage)
         clickRow(TestExercises.customSledPush.nameKo)
+        compose.onNodeWithText(HISTORY + TestExercises.customSledPush.id).assertIsDisplayed()
+        compose.onNodeWithText(EDIT).performClick()
         compose.onNodeWithText(app.getString(R.string.exercise_form_edit_title)).assertIsDisplayed()
         compose.onNodeWithText(app.getString(R.string.exercise_form_delete)).performScrollTo().performClick()
         compose.onNodeWithText(app.getString(R.string.action_delete)).performClick()
 
+        compose.onNodeWithText(HISTORY + TestExercises.customSledPush.id).assertIsDisplayed()
+        backStack.removeAt(backStack.lastIndex)
         compose.onNodeWithText(app.getString(R.string.exercise_manage_title)).assertIsDisplayed()
         compose.onNodeWithText(TestExercises.customSledPush.nameKo).assertDoesNotExist()
         assertTrue("관리로 열면 아무것도 돌려주지 않는다", received.isEmpty())
@@ -142,5 +157,7 @@ class ExerciseNavigationTest {
     private companion object {
         const val RESULT = "test-caller"
         const val OPEN = "open picker"
+        const val HISTORY = "history of "
+        const val EDIT = "edit exercise"
     }
 }

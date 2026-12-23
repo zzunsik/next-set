@@ -4,6 +4,10 @@ import io.github.zzunsik.nextset.ui.navigation.replace
 import io.github.zzunsik.nextset.ui.navigation.navigate
 import io.github.zzunsik.nextset.ui.navigation.close
 import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
@@ -12,6 +16,7 @@ import io.github.zzunsik.nextset.domain.repository.RoutineRepository
 import io.github.zzunsik.nextset.domain.repository.SettingsRepository
 import io.github.zzunsik.nextset.domain.repository.WorkoutRepository
 import io.github.zzunsik.nextset.domain.rest.RestTimer
+import io.github.zzunsik.nextset.domain.rest.SetTimer
 import io.github.zzunsik.nextset.ui.navigation.ExercisePickerKey
 import io.github.zzunsik.nextset.ui.navigation.ExercisePickerMode
 import io.github.zzunsik.nextset.ui.navigation.NavResults
@@ -31,6 +36,7 @@ internal const val ADD_EXERCISE_RESULT = "workout/add-exercise"
  * - 끝내기: 운동 중 화면을 운동 요약(#27)으로 바꾼다. 요약의 "확인"과 뒤로 가기는 홈으로 간다.
  * - 버리기: 운동 중 화면을 닫는다.
  * - 종목 추가: 종목 고르기(#21)를 [ADD_EXERCISE_RESULT]로 열고 고른 종목을 끝에 더한다.
+ * - 알림에서 열기: 루틴과 달라진 운동의 "모든 세트 완료" 알림을 누르면 이 화면이 열리고 끝내기 물음을 이어 간다([finishRequest], #171).
  */
 fun EntryProviderScope<NavKey>.workoutEntries(
     backStack: MutableList<NavKey>,
@@ -40,6 +46,12 @@ fun EntryProviderScope<NavKey>.workoutEntries(
     settingsRepository: SettingsRepository? = null,
     exerciseRepository: ExerciseRepository? = null,
     restTimer: RestTimer? = null,
+    setTimer: SetTimer? = null,
+    /**
+     * 알림에서 열어 끝내기 물음을 이어 갈 운동(#171). 이 운동의 화면이 읽고 비운 뒤 묻는다. 값이 아니라 상태 객체라
+     * 이 화면이 이미 맨 위에 떠 있을 때 들어와도 바로 본다.
+     */
+    finishRequest: MutableState<Long?> = mutableStateOf(null),
 ) {
     entry<WorkoutKey> { key ->
         val viewModel = viewModel {
@@ -49,9 +61,17 @@ fun EntryProviderScope<NavKey>.workoutEntries(
                 workoutId = key.workoutId,
                 settingsRepository = settingsRepository,
                 exerciseRepository = exerciseRepository,
+                setTimer = setTimer,
             )
         }
         results.ResultEffect(pickedExercisesKey(ADD_EXERCISE_RESULT)) { ids -> viewModel.onExercisesPicked(ids) }
+        val request = finishRequest.value
+        LaunchedEffect(request) {
+            if (request == key.workoutId) {
+                finishRequest.value = null
+                viewModel.requestFinishWhenLoaded()
+            }
+        }
         val leave = { viewModel.onLeave { backStack.close(key) } }
         BackHandler(onBack = leave)
         WorkoutRoute(
@@ -60,6 +80,7 @@ fun EntryProviderScope<NavKey>.workoutEntries(
             onAddExercise = {
                 backStack.navigate(key, ExercisePickerKey(mode = ExercisePickerMode.Pick, resultName = ADD_EXERCISE_RESULT))
             },
+            restActive = restTimer?.state?.collectAsStateWithLifecycle()?.value?.workoutId == key.workoutId,
             onSetCompleted = { event ->
                 if (restTimer != null) {
                     // 휴식 중에 다른 세트를 완료하면 그 세트의 휴식 시간으로 다시 시작한다. 마지막 세트면 시작하지 않는다(제안).
@@ -68,12 +89,14 @@ fun EntryProviderScope<NavKey>.workoutEntries(
                 }
             },
             onSetUncompleted = { event -> restTimer?.stopForSet(event.setId) },
+            setTimerNow = { setTimer?.now() ?: 0L },
             restTimerBar = {
                 if (restTimer != null) WorkoutRestBarHost(restTimer, viewModel, key.workoutId, settingsRepository)
             },
             onExit = { destination ->
-                // 운동을 끝냈거나 버렸다. 휴식과 알림을 정리한다.
+                // 운동을 끝냈거나 버렸다. 휴식과 세트 타이머, 알림을 정리한다.
                 restTimer?.cancel()
+                setTimer?.cancel()
                 // 두 번 불려도 이 화면만 바꾼다.
                 when (destination) {
                     is WorkoutExit.Finished -> backStack.replace(key, WorkoutSummaryKey(destination.workoutId))

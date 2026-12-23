@@ -13,20 +13,22 @@ import io.github.zzunsik.nextset.domain.repository.ExerciseRepository
 import io.github.zzunsik.nextset.domain.repository.RoutineRepository
 import io.github.zzunsik.nextset.domain.repository.SettingsRepository
 import io.github.zzunsik.nextset.domain.repository.WorkoutRepository
-import io.github.zzunsik.nextset.domain.rule.RoutineUpdatePlan
+import io.github.zzunsik.nextset.domain.rest.FinishBlocker
+import io.github.zzunsik.nextset.domain.rest.FinishOutcome
+import io.github.zzunsik.nextset.domain.rest.WorkoutFinisher
+import io.github.zzunsik.nextset.domain.rest.finishBlocker
 import io.github.zzunsik.nextset.domain.rule.isFilled
 import io.github.zzunsik.nextset.domain.rule.isUntouched
-import io.github.zzunsik.nextset.domain.rule.planRoutineUpdate
 import io.github.zzunsik.nextset.domain.rule.recordSetIdsAgainst
 import io.github.zzunsik.nextset.domain.rule.suggestedValue
 import io.github.zzunsik.nextset.ui.component.NumberFieldKind
+import io.github.zzunsik.nextset.ui.component.NumberEntry
 import io.github.zzunsik.nextset.ui.component.NumberPadEvent
 import io.github.zzunsik.nextset.ui.component.NumberPadField
 import io.github.zzunsik.nextset.ui.component.NumberPadKey
 import io.github.zzunsik.nextset.ui.component.NumberPadSession
 import io.github.zzunsik.nextset.ui.component.numberFieldKinds
 import java.time.Instant
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -43,6 +45,9 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import io.github.zzunsik.nextset.domain.rule.setTimerElapsedSeconds
+import io.github.zzunsik.nextset.domain.rule.SetTimerAlert
+import io.github.zzunsik.nextset.domain.rest.SetTimer
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -92,8 +97,11 @@ class WorkoutViewModel(
     private val settingsRepository: SettingsRepository? = null,
     /** 종목의 휴식 시간을 고친다(REST-03). 없으면 고르기만 하고 저장하지 않는다. */
     private val exerciseRepository: ExerciseRepository? = null,
+    /** 시간 종목의 세트 타이머(LOG-18). 없으면 시작 버튼을 눌러도 아무 일도 없다. */
+    private val setTimer: SetTimer? = null,
 ) : ViewModel() {
     private val writes = Mutex()
+    private val finisher = WorkoutFinisher(workoutRepository, routineRepository, clock) { Log.w(TAG, "루틴에 반영하지 못했다", it) }
     private val previousCache = mutableMapOf<Pair<String, RecordType>, List<SetValue>>()
     private val local = MutableStateFlow(LocalState())
     private val eventChannel = Channel<WorkoutEvent>(Channel.BUFFERED)
@@ -117,20 +125,39 @@ class WorkoutViewModel(
         .mapLatest { (workout, finished) -> workout?.let { Stored(it, previousOf(it), it.recordSetIdsAgainst(finished)) } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    val uiState: StateFlow<WorkoutUiState> = combine(stored, local, defaultRest) { stored, local, defaultRest ->
+    private val runningTimer: Flow<SetTimerUi?> = (setTimer?.state ?: flowOf(null)).map { timer ->
+        timer?.takeIf { it.workoutId == workoutId && !it.finished }?.let { SetTimerUi(it.setId, it.endsAt, it.totalMillis) }
+    }
+
+    val uiState: StateFlow<WorkoutUiState> = combine(stored, local, defaultRest, runningTimer) { stored, local, defaultRest, timer ->
         if (stored == null) {
             WorkoutUiState(loading = true, dialog = local.dialog, defaultRestSeconds = defaultRest)
         } else {
             buildWorkoutUiState(stored.workout, stored.previous, local.numberPad, stored.records, local.dialog)
-                .copy(defaultRestSeconds = defaultRest)
+                .copy(defaultRestSeconds = defaultRest, expandedSetId = local.expandedSetId, followNextSet = local.followNextSet, setTimer = timer)
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, WorkoutUiState())
 
     init {
+        // 세트 타이머가 0이 되어 완료한 세트가 최고 기록이면 화면에서 완료할 때처럼 알린다(LOG-14).
+        setTimer?.let { timer ->
+            viewModelScope.launch {
+                timer.finished.collect { done ->
+                    if (done.workoutId == workoutId && done.isNewRecord) eventChannel.send(WorkoutEvent.NewRecord(done.exerciseName))
+                }
+            }
+        }
         // 운동이 지워졌거나(다른 곳에서 버림) 이미 끝났으면 홈으로 간다.
         viewModelScope.launch {
+            var incomplete: Set<Long>? = null
             workoutRepository.observeWorkout(workoutId).collect { workout ->
                 if (workout == null || !workout.isInProgress) exit(WorkoutExit.Home)
+                val sets = workout?.exercises?.flatMap { it.sets }.orEmpty()
+                // 화면 밖(알림의 '세트 완료', 세트 타이머)에서 완료하면 화면에서 완료할 때처럼 펼친 세트가 다음 세트로 간다(LOG-22).
+                // 숫자판을 열어 고치는 중이면 그대로 둔다.
+                val completedNow = incomplete?.let { before -> sets.any { it.isCompleted && it.id in before } } == true
+                if (completedNow) local.update { if (it.numberPad == null) it.copy(expandedSetId = null, followNextSet = true) else it }
+                incomplete = sets.filterNot { it.isCompleted }.map { it.id }.toSet()
             }
         }
     }
@@ -154,6 +181,44 @@ class WorkoutViewModel(
     }
 
     // ---- 세트 칸과 숫자판 ----
+
+    /** 한 세트만 펼친다. 펼친 세트의 머리를 다시 누르면 접는다(LOG-17). */
+    fun onSelectSet(setId: Long) {
+        if (uiState.value.findSet(setId) == null) return
+        local.update { state ->
+            val current = state.numberPad?.focused?.id?.setId ?: if (state.followNextSet) uiState.value.nextSet?.setId else state.expandedSetId
+            state.copy(expandedSetId = if (current == setId) null else setId, followNextSet = false, numberPad = null)
+        }
+    }
+
+    /** 숫자판과 같은 범위를 지킨다. 빠르게 누른 증감도 쓰기 순서마다 최신 저장 값에 적용한다. */
+    fun onAdjust(setId: Long, kind: NumberFieldKind, direction: Int) {
+        require(direction == -1 || direction == 1)
+        val (block, _) = uiState.value.findSet(setId) ?: return
+        if (kind !in block.recordType.numberFieldKinds()) return
+        val step = when (kind) {
+            NumberFieldKind.WEIGHT -> Weight.STEP_2_5KG.grams
+            NumberFieldKind.REPS -> 1
+            NumberFieldKind.DURATION -> 5
+        } * direction
+        if (local.value.numberPad?.focused?.id?.setId == setId) {
+            onFieldClick(setId, kind)
+            onNumberPadKey(NumberPadKey.Step(step))
+            return
+        }
+        write {
+            val workout = workoutRepository.observeWorkout(workoutId).first() ?: return@write
+            val exercise = workout.exercises.firstOrNull { item -> item.sets.any { it.id == setId } } ?: return@write
+            val set = exercise.sets.first { it.id == setId }
+            val amount = NumberEntry.of(kind, set.value.amountOf(kind)).press(NumberPadKey.Step(step)).amount
+            val value = when (kind) {
+                NumberFieldKind.WEIGHT -> set.value.copy(weight = amount?.let(::Weight))
+                NumberFieldKind.REPS -> set.value.copy(reps = amount)
+                NumberFieldKind.DURATION -> set.value.copy(durationSeconds = amount)
+            }
+            workoutRepository.updateSet(setId, value)
+        }
+    }
 
     /** 칸을 눌렀다. 같은 행이 열려 있으면 그 칸으로 옮기고, 아니면 그 행의 숫자판을 연다. */
     fun onFieldClick(setId: Long, kind: NumberFieldKind) {
@@ -190,11 +255,42 @@ class WorkoutViewModel(
         }
     }
 
+    // ---- 세트 타이머(LOG-18) ----
+
+    /** 시간 종목의 세트를 입력 칸의 시간부터 거꾸로 센다. 칸이 비었거나 이미 완료한 세트면 시작하지 않는다. */
+    fun onSetTimerStart(setId: Long) {
+        val timer = setTimer ?: return
+        val (block, row) = uiState.value.findSet(setId) ?: return
+        if (block.recordType != RecordType.DURATION || row.completed) return
+        val seconds = row.value.durationSeconds?.takeIf { it > 0 } ?: return
+        // 숫자판에서 고친 값은 이미 쓰기 순서에 들어가 있다. 타이머가 도는 동안 숫자판은 닫는다.
+        local.update { it.copy(numberPad = it.numberPad?.takeIf { pad -> pad.focused.id.setId != setId }) }
+        // 알림 시점은 시작하는 순간의 설정 값이다(SET-04).
+        viewModelScope.launch {
+            val alert = settingsRepository?.observeSettings()?.first()?.setTimerAlertSeconds ?: SetTimerAlert.DEFAULT_SECONDS
+            timer.start(workoutId, setId, seconds, alert)
+        }
+    }
+
+    /** 도중에 멈추면 지난 시간을 입력 칸에 넣는다. 완료는 사용자가 정한다(#114). */
+    fun onSetTimerStop() {
+        val timer = setTimer ?: return
+        val stopped = timer.stop()?.takeIf { it.workoutId == workoutId } ?: return
+        val elapsed = setTimerElapsedSeconds(stopped.totalSeconds, stopped.remainingMillis(timer.now()))
+        write {
+            val workout = workoutRepository.observeWorkout(workoutId).first() ?: return@write
+            val set = workout.exercises.flatMap { it.sets }.firstOrNull { it.id == stopped.setId } ?: return@write
+            workoutRepository.updateSet(stopped.setId, set.value.copy(durationSeconds = elapsed))
+        }
+    }
+
     // ---- 완료 체크 ----
 
     /** 체크 버튼. 안 한 세트는 완료하고(LOG-04), 완료한 세트는 완료를 푼다(제안). */
     fun onCheck(setId: Long) {
         val (_, row) = uiState.value.findSet(setId) ?: return
+        // 세는 중에 직접 완료하거나 완료를 풀면 타이머는 버린다.
+        setTimer?.stopForSet(setId)
         if (row.completed) {
             write { workoutRepository.uncompleteSet(setId) }
             eventChannel.trySend(WorkoutEvent.SetUncompleted(setId))
@@ -217,7 +313,7 @@ class WorkoutViewModel(
             local.update { it.copy(numberPad = NumberPadSession.open(fields, empty)) }
             return
         }
-        local.update { state -> state.copy(numberPad = state.numberPad?.takeIf { it.focused.id.setId != setId }) }
+        local.update { state -> state.copy(numberPad = state.numberPad?.takeIf { it.focused.id.setId != setId }, expandedSetId = null, followNextSet = true) }
         val restSeconds = storedExercise(block.id)?.exercise?.restSeconds
         write {
             val completion = workoutRepository.completeSet(setId, clock())
@@ -252,6 +348,8 @@ class WorkoutViewModel(
         val (block, row) = uiState.value.findSet(setId) ?: return
         val stored = storedExercise(block.id)?.sets?.firstOrNull { it.id == setId } ?: return
         lastDeleted = DeletedSet(block.id, row.position, stored.value, stored.completedAt)
+        setTimer?.stopForSet(setId)
+        if (uiState.value.expandedSet?.second?.id == setId) local.update { it.copy(expandedSetId = null, followNextSet = true, numberPad = null) }
         write { workoutRepository.deleteSet(setId) }
         eventChannel.trySend(WorkoutEvent.SetDeleted)
     }
@@ -283,6 +381,7 @@ class WorkoutViewModel(
 
     fun onRemoveExerciseConfirm(workoutExerciseId: Long) {
         dismissDialog()
+        if (uiState.value.expandedSet?.first?.id == workoutExerciseId) local.update { it.copy(expandedSetId = null, followNextSet = true, numberPad = null) }
         write { workoutRepository.removeExercise(workoutExerciseId) }
     }
 
@@ -363,15 +462,26 @@ class WorkoutViewModel(
      * 1. 완료한 세트가 없다 → 버릴지 묻는다(제안: 빈 기록을 남기지 않는다).
      * 2. 완료하지 않은 세트가 있다 → 기록에 남지 않는다고 알린다.
      * 3. 종목 구성이나 세트 수가 루틴과 다르다 → 루틴에 반영할지 묻는다(LOG-10).
+     *
+     * 물음의 판단과 끝내는 일은 알림의 '운동 끝내기'(#171)와 같은 [WorkoutFinisher]가 한다.
      */
     fun onFinishRequest() {
         val workout = stored.value?.workout ?: return
-        val sets = workout.exercises.flatMap { it.sets }
-        val completed = sets.count { it.isCompleted }
-        when {
-            completed == 0 -> showDialog(WorkoutDialog.NoCompletedSets)
-            completed < sets.size -> showDialog(WorkoutDialog.IncompleteSets(sets.size - completed))
-            else -> askRoutineChange()
+        when (val blocker = workout.finishBlocker()) {
+            FinishBlocker.NoCompletedSets -> showDialog(WorkoutDialog.NoCompletedSets)
+            is FinishBlocker.IncompleteSets -> showDialog(WorkoutDialog.IncompleteSets(blocker.count))
+            null -> askRoutineChange()
+        }
+    }
+
+    /**
+     * 알림에서 운동 중 화면을 열었을 때(#171, 루틴과 달라진 운동의 "모든 세트 완료"). 운동을 읽은 뒤 [onFinishRequest]와 같이 묻는다.
+     * 운동이 없거나 끝났으면 묻지 않는다.
+     */
+    fun requestFinishWhenLoaded() {
+        viewModelScope.launch {
+            val loaded = stored.first { it != null }?.workout ?: return@launch
+            if (loaded.isInProgress) onFinishRequest()
         }
     }
 
@@ -381,7 +491,7 @@ class WorkoutViewModel(
     private fun askRoutineChange() {
         dismissDialog()
         write {
-            if (routinePlan() != null) showDialog(WorkoutDialog.RoutineChange) else finish(applyToRoutine = false)
+            if (finisher.routinePlan(workoutId) != null) showDialog(WorkoutDialog.RoutineChange) else finish(applyToRoutine = false)
         }
     }
 
@@ -391,42 +501,25 @@ class WorkoutViewModel(
         write { finish(applyToRoutine = apply) }
     }
 
-    /** 루틴과 달라진 내용. 빈 운동이거나 루틴이 지워졌거나 달라진 것이 없으면 null이다. */
-    private suspend fun routinePlan(): RoutineUpdatePlan? {
-        val workout = workoutRepository.observeWorkout(workoutId).first() ?: return null
-        val routineId = workout.routineId ?: return null
-        val routine = routineRepository.observeRoutine(routineId).first() ?: return null
-        return planRoutineUpdate(workout, routine)
-    }
-
     /**
      * 운동을 끝낸다. [applyToRoutine]이면 먼저 루틴에 반영한다(LOG-10).
      * 반영이 실패하면 끝내지 않고 "루틴에 반영하지 못했어요." 대화상자를 띄운다(#80). 반영은 한 트랜잭션이라(#72) 루틴은
      * 반영 전 그대로이고 운동도 진행 중인 채 저장돼 있어 기록을 잃지 않는다. "다시 시도"나 "이번만 끝내기"를 고른다.
      */
     private suspend fun finish(applyToRoutine: Boolean) {
-        if (applyToRoutine && !applyRoutineUpdate()) {
+        // 끝낸 운동을 보고 "운동이 끝났다"로 홈에 먼저 가지 않게 막는다. 끝내지 못하면 푼다.
+        exited = true
+        val outcome = finisher.finish(workoutId, applyToRoutine)
+        if (outcome !is FinishOutcome.Done) {
+            exited = false
             showDialog(WorkoutDialog.RoutineUpdateFailed)
             return
         }
-        exited = true
-        val result = workoutRepository.finishWorkout(workoutId, clock())
         eventChannel.send(
             WorkoutEvent.Exit(
-                if (result == FinishResult.FINISHED) WorkoutExit.Finished(workoutId) else WorkoutExit.Home,
+                if (outcome.result == FinishResult.FINISHED) WorkoutExit.Finished(workoutId) else WorkoutExit.Home,
             ),
         )
-    }
-
-    /** 루틴에 반영한다. 실패하면 거짓이다. 취소는 그대로 넘긴다. */
-    private suspend fun applyRoutineUpdate(): Boolean = try {
-        routinePlan()?.let { routineRepository.applyRoutineUpdate(it) }
-        true
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Log.w(TAG, "루틴에 반영하지 못했다", e)
-        false
     }
 
     /**
@@ -480,6 +573,8 @@ class WorkoutViewModel(
     private data class LocalState(
         val numberPad: NumberPadSession<SetFieldId>? = null,
         val dialog: WorkoutDialog? = null,
+        val expandedSetId: Long? = null,
+        val followNextSet: Boolean = true,
     )
 
     private companion object {

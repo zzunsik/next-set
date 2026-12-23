@@ -4,7 +4,10 @@ import io.github.zzunsik.nextset.domain.model.OpenSourceNotice
 import io.github.zzunsik.nextset.domain.model.Settings
 import io.github.zzunsik.nextset.domain.model.ThemeMode
 import io.github.zzunsik.nextset.domain.repository.LicenseRepository
+import io.github.zzunsik.nextset.domain.model.RestEndSound
 import io.github.zzunsik.nextset.domain.repository.SettingsRepository
+import io.github.zzunsik.nextset.domain.rule.SetTimerAlert
+import java.time.Instant
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -26,6 +29,22 @@ class FakeSettingsRepository(initial: Settings? = Settings()) : SettingsReposito
 
     override suspend fun setNotificationPromptDeclined(declined: Boolean) =
         update { it.copy(notificationPromptDeclined = declined) }
+
+    override suspend fun setSetTimerAlertSeconds(seconds: Int) {
+        require(SetTimerAlert.isValid(seconds))
+        update { it.copy(setTimerAlertSeconds = seconds) }
+    }
+
+    override suspend fun setRestEndSound(sound: RestEndSound) = update { it.copy(restEndSound = sound) }
+
+    override suspend fun setUpdateCheckEnabled(enabled: Boolean) = update { it.copy(updateCheckEnabled = enabled) }
+
+    override suspend fun recordUpdateCheck(at: Instant, latestVersionName: String) =
+        update { it.copy(updateCheckedAt = at, latestReleaseVersion = latestVersionName) }
+
+    override suspend fun skipReleaseVersion(versionName: String) = update { it.copy(skippedReleaseVersion = versionName) }
+
+    override suspend fun markWhatsNewSeen(versionName: String) = update { it.copy(whatsNewSeenVersion = versionName) }
 
     private fun update(change: (Settings) -> Settings) {
         settings.value = change(settings.value ?: Settings())

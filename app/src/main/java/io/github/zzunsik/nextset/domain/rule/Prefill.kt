@@ -7,14 +7,14 @@ import io.github.zzunsik.nextset.domain.model.Target
 /**
  * 입력 칸에 미리 채울 값(LOG-03).
  * 1. 직전 기록에 같은 순번의 세트가 있으면 그 값
- * 2. 없으면 목표. 횟수는 목표 하한을 쓴다
+ * 2. 없으면 목표. 횟수는 목표 횟수 한 값([Target.reps], 예전 범위 값이면 하한)을 쓴다
  * 3. 그것도 없으면 빈칸
  * 기록 방식에 쓰지 않는 값은 비운다.
  */
 fun prefillValue(type: RecordType, previous: SetValue?, target: Target): SetValue {
     val value = previous ?: SetValue(
         weight = target.weight,
-        reps = target.repsMin ?: target.repsMax,
+        reps = target.reps,
         durationSeconds = target.durationSeconds,
     )
     return value.fitTo(type)

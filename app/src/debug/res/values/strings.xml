@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 디버그 빌드는 릴리스 앱 옆에 따로 설치되므로(#176) 런처와 설정 화면에서 구분되게 이름을 바꾼다. -->
+<resources>
+    <string name="app_name">다음 세트 (디버그)</string>
+</resources>

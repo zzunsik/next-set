@@ -10,6 +10,26 @@ import io.github.zzunsik.nextset.ui.component.NumberEntry
 import io.github.zzunsik.nextset.ui.component.NumberFieldKind
 import java.time.Duration
 import java.time.Instant
+import java.util.Locale
+
+/** 진행 표시의 경과 시간. 한 시간이 지나면 시·분·초로 적는다(LOG-16). */
+fun workoutElapsedClock(startedAt: Instant, now: Instant): String {
+    val seconds = Duration.between(startedAt, now).seconds.coerceAtLeast(0)
+    return if (seconds >= 3600) String.format(Locale.ROOT, "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
+    else String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
+}
+
+/** 경과 시간의 화면 낭독기 설명. "운동 시간 12분 34초", 한 시간이 지나면 "운동 시간 1시간 2분 3초"(#160). */
+@Composable
+fun workoutElapsedClockDescription(startedAt: Instant, now: Instant): String {
+    val seconds = Duration.between(startedAt, now).seconds.coerceAtLeast(0)
+    val rest = (seconds % 60).toInt()
+    return if (seconds >= 3600) {
+        stringResource(R.string.workout_elapsed_clock_description_hours, (seconds / 3600).toInt(), (seconds / 60 % 60).toInt(), rest)
+    } else {
+        stringResource(R.string.workout_elapsed_clock_description, (seconds / 60).toInt(), rest)
+    }
+}
 
 /** 시간 "1:30"(docs/DESIGN.md "숫자와 단위"). */
 fun durationText(seconds: Int): String = NumberEntry.displayTextOf(NumberFieldKind.DURATION, seconds)
@@ -31,18 +51,8 @@ fun shortSetText(type: RecordType, value: SetValue): String? = when (type) {
     RecordType.DURATION -> value.durationSeconds?.let(::durationText)
 }
 
-/** 목표 횟수 범위(LOG-05). "8~12", 같으면 "10", 한쪽만 있으면 그 값. 없으면 null이다. */
-@Composable
-fun repsRangeText(target: Target): String? {
-    val min = target.repsMin
-    val max = target.repsMax
-    return when {
-        min != null && max != null && min != max -> stringResource(R.string.target_range, min, max)
-        min != null -> min.toString()
-        max != null -> max.toString()
-        else -> null
-    }
-}
+/** 목표 횟수(LOG-05). 한 값이고 예전에 범위로 저장한 값은 하한이다([Target.reps], #153). 없으면 null이다. */
+fun repsTargetText(target: Target): String? = target.reps?.toString()
 
 /** 운동 시간. 분 단위이고 한 시간을 넘으면 시간과 분이다(docs/DESIGN.md "숫자와 단위"). */
 @Composable

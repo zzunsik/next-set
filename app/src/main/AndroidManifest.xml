@@ -9,6 +9,9 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- 새 버전 확인에만 쓴다(DATA-02, UPD-03). 접속하는 코드는 data/update/GitHubReleaseRepository.kt 하나다. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:name=".NextSetApplication"
         android:allowBackup="false"
@@ -21,6 +24,7 @@
         android:theme="@style/Theme.NextSet">
         <activity
             android:name=".MainActivity"
+            android:enableOnBackInvokedCallback="false"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -34,7 +38,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Workout rest timer that plays countdown cues while the app is in the background" />
+                android:value="Workout rest timer and timed-set timer that play countdown cues while the app is in the background" />
         </service>
         <receiver
             android:name=".rest.RestTimerActionReceiver"

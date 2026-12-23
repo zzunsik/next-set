@@ -36,7 +36,16 @@ class HistoryScreenshotTest {
 
     private fun captureSummary(scrollTo: String? = null) {
         compose.setContent {
-            NextSetTheme { WorkoutSummaryScreen(state = HistorySamples.report(), noteText = "", onNoteChange = {}, onConfirm = {}) }
+            NextSetTheme {
+                WorkoutSummaryScreen(
+                    state = HistorySamples.report(),
+                    noteText = "",
+                    onNoteChange = {},
+                    onConfirm = {},
+                    zone = HistorySamples.zone,
+                    today = HistorySamples.today,
+                )
+            }
         }
         scrollTo?.let { compose.onNodeWithTag(REPORT_LIST_TAG).performScrollToNode(hasText(it)) }
         compose.assertAccessible()
@@ -101,9 +110,9 @@ class HistoryScreenshotTest {
     @Config(qualifiers = "+night", fontScale = LARGE_FONT_SCALE)
     fun summaryDarkLargeFont() = captureSummary()
 
-    /** 아래로 내려 종목별 세트 기록과 세트 행의 최고 기록 배지, 메모 칸을 본다. */
+    /** 아래로 내려 종목별 세트 기록과 세트 행의 최고 기록 배지, 메모 행을 본다. */
     @Test
-    fun summaryScrolled() = captureSummary(scrollTo = "운동 메모")
+    fun summaryScrolled() = captureSummary(scrollTo = "운동 메모 남기기")
 
     // ---- 기록 상세·수정 ----
 

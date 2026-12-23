@@ -85,6 +85,14 @@
     <string name="settings_default_rest">휴식 시간 기본값</string>
     <string name="settings_default_rest_note">휴식 시간을 따로 정한 종목은 그 값을 따라요.</string>
     <string name="settings_theme_mode">화면 모드</string>
+    <string name="settings_set_timer_alert">세트 타이머 알림</string>
+    <string name="settings_set_timer_alert_note">시간 종목의 세트 타이머가 이만큼 남았을 때 소리나 진동으로 알려요. 끝날 때는 늘 알려요.</string>
+    <string name="set_timer_alert_off">끄기</string>
+    <string name="set_timer_alert_seconds">%1$d초 전</string>
+    <string name="settings_rest_end_sound">휴식 끝 소리</string>
+    <string name="settings_rest_end_sound_note">항상 울리기는 무음·진동 모드에서도 알람 음량으로 울려요. 방해 금지 모드에서는 울리지 않아요.</string>
+    <string name="rest_end_sound_follow_ringer">벨소리 모드 따르기</string>
+    <string name="rest_end_sound_always">항상 울리기</string>
     <string name="theme_mode_system">시스템 설정 따름</string>
     <string name="theme_mode_light">밝게</string>
     <string name="theme_mode_dark">어둡게</string>
@@ -97,6 +105,34 @@
     <string name="settings_source_code_url" translatable="false">https://github.com/zzunsik/next-set</string>
     <string name="settings_source_code_caption" translatable="false">github.com/zzunsik/next-set</string>
     <string name="settings_open_link_failed">주소를 열 브라우저를 찾지 못했어요. 브라우저 앱을 켠 뒤 다시 눌러 주세요.</string>
+    <!-- 새 버전 알림(UPD-01~UPD-06, #131) -->
+    <string name="update_release_url" translatable="false">https://github.com/zzunsik/next-set/releases/tag/v%1$s</string>
+    <string name="whats_new_title">%1$s에서 바뀐 것</string>
+    <string name="whats_new_close">새 기능 안내 닫기</string>
+    <string name="whats_new_more">자세히 보기</string>
+    <string-array name="whats_new_0_2_0">
+        <item>화면을 새 디자인으로 바꿨어요.</item>
+        <item>시간 종목에 세트 타이머가 생겼어요.</item>
+        <item>종목 이름을 누르면 그 종목의 기록과 흐름을 봐요.</item>
+        <item>새 버전이 나오면 홈에서 알려 드려요.</item>
+    </string-array>
+    <string name="update_notice_title">새 버전 %1$s%2$s 나왔어요.</string>
+    <string name="update_notice_caption">눌러서 받는 곳을 열어요.</string>
+    <string name="update_dialog_title">새 버전 %1$s</string>
+    <string name="update_dialog_text">릴리스 페이지에서 새 버전을 받아 설치해요. 기록은 그대로 남지만, 설치하기 전에 설정 &gt; 백업에서 백업 파일을 내보내 두세요.</string>
+    <string name="update_dialog_open">받으러 가기</string>
+    <string name="update_dialog_skip">이 버전 건너뛰기</string>
+    <string name="update_dialog_close">닫기</string>
+    <string name="settings_update_auto">새 버전 자동 확인</string>
+    <string name="settings_update_auto_note">켜 두면 앱을 열 때 하루에 한 번 GitHub에서 새 버전이 있는지 확인해요. 기록과 설정은 보내지 않아요.</string>
+    <string name="settings_update_auto_on">켜기</string>
+    <string name="settings_update_auto_off">끄기</string>
+    <string name="settings_update_check">새 버전 확인</string>
+    <string name="settings_update_checking">확인하는 중이에요.</string>
+    <string name="settings_update_available">새 버전 %1$s%2$s 있어요.</string>
+    <string name="settings_update_available_action">보기</string>
+    <string name="settings_update_latest">지금 버전이 최신이에요.</string>
+    <string name="settings_update_failed">새 버전을 확인하지 못했어요. 인터넷 연결을 확인한 뒤 다시 눌러 주세요.</string>
     <string name="settings_version">버전 %1$s</string>
 
     <!-- 백업(docs/DESIGN.md "백업", DATA-03, DATA-04) -->
@@ -156,6 +192,8 @@
     <string name="rest_next_set">다음 %1$s</string>
     <!-- %1$s 종목 이름, %2$s 값 "60kg × 10" -->
     <string name="rest_next_set_value">%1$s %2$s</string>
+    <!-- 알림의 다음 세트. "벤치 프레스 3/5세트"(#158) -->
+    <string name="rest_notification_set">%1$s %2$d/%3$d세트</string>
     <!-- 종목 머리의 휴식 시간 버튼. %1$s "2:00" -->
     <string name="rest_time_button">휴식 %1$s</string>
     <!-- %1$s 종목 이름, %2$s "2:00" -->
@@ -165,7 +203,20 @@
     <string name="rest_channel_ongoing">휴식 타이머</string>
     <string name="rest_channel_done">휴식 끝</string>
     <string name="rest_notification_title">휴식 중</string>
+    <string name="set_timer_notification_title">세트 타이머</string>
     <string name="rest_done_title">휴식 끝</string>
+    <!-- 휴식 끝 알림의 제목(#171). %1$s 방금 끝낸 세트 "벤치 프레스 2/5세트" -->
+    <string name="rest_done_title_with_set">%1$s 완료 · 휴식 끝</string>
+    <!-- 다음 세트가 다른 종목일 때(#171). %1$s "스쿼트 1/4세트 · 80kg × 8회" -->
+    <string name="rest_next_exercise">다음 종목 %1$s</string>
+    <!-- 알림에서 마지막 세트를 완료한 뒤(#171). %1$s 루틴 이름(빈 운동이면 "빈 운동") -->
+    <string name="workout_all_sets_done_title">%1$s 모든 세트 완료</string>
+    <!-- %1$s 운동 시간 "52분", %2$d 세트 수 -->
+    <string name="workout_all_sets_done_text">운동 시간 %1$s · %2$d세트</string>
+    <!-- 알림에서 운동을 끝낸 뒤(#171). 누르면 요약이 열린다 -->
+    <string name="workout_finished_notification_title">운동 완료</string>
+    <!-- %1$s 루틴 이름, %2$s 운동 시간 "52분", %3$d 세트 수 -->
+    <string name="workout_finished_notification_text">%1$s · %2$s · %3$d세트</string>
     <string name="notifications_enable">알림 켜기</string>
     <string name="settings_notifications_off">알림 꺼짐</string>
     <string name="settings_notifications_caption">켜면 다른 앱을 쓰는 동안에도 남은 휴식 시간이 보여요.</string>
@@ -196,12 +247,32 @@
     <string name="number_field_weight">무게</string>
     <string name="number_field_reps">횟수</string>
     <string name="number_field_duration">시간</string>
+    <string name="workout_progress_sets">세트</string>
+    <string name="workout_rest_label">휴식</string>
+    <string name="workout_rest_next_value">%1$s · %2$s</string>
+    <string name="workout_target_reps">목표 %1$s회</string>
+    <string name="workout_exercise_position">종목 %1$d/%2$d</string>
+    <string name="workout_next_exercise">다음 종목</string>
+    <string name="workout_set_count">%1$d세트</string>
+    <string name="workout_set_collapse">%1$d세트 접기</string>
+    <string name="workout_set_complete">세트 완료</string>
+    <string name="workout_set_uncomplete">완료 풀기</string>
+    <string name="workout_set_timer_start">타이머 시작</string>
+    <string name="workout_set_timer_start_description">%1$s %2$d세트 타이머 시작</string>
+    <string name="workout_set_timer_stop">멈춤</string>
+    <string name="workout_set_timer_stop_description">%1$s %2$d세트 타이머 멈춤</string>
+    <string name="workout_set_timer_remaining">남은 시간</string>
+    <string name="workout_set_uncomplete_description">%1$s %2$d세트 완료 풀기</string>
+    <string name="workout_value_decrease">%1$s 줄이기</string>
+    <string name="workout_value_increase">%1$s 늘리기</string>
 
     <!-- 운동 중(docs/DESIGN.md "운동 중", #24) -->
     <string name="workout_empty_title">빈 운동</string>
     <!-- 상단 바의 경과 시간. 한 시간을 넘으면 시간과 분(docs/DESIGN.md "숫자와 단위") -->
     <string name="workout_elapsed_minutes">%1$d분째</string>
     <string name="workout_elapsed_hours_minutes">%1$d시간 %2$d분째</string>
+    <string name="workout_elapsed_clock_description">운동 시간 %1$d분 %2$d초</string>
+    <string name="workout_elapsed_clock_description_hours">운동 시간 %1$d시간 %2$d분 %3$d초</string>
     <string name="workout_finish">끝내기</string>
     <string name="workout_more">운동 메뉴</string>
     <string name="workout_note">운동 메모</string>
@@ -211,7 +282,6 @@
     <string name="workout_empty">종목을 추가해 주세요.</string>
     <!-- 다음 세트 표시(NextSetDisplay). %1$d 종목의 세트 수, %2$d 몇 번째 -->
     <string name="next_set_label">다음 세트 · %1$d세트 중 %2$d번째</string>
-    <string name="next_set_previous">지난번 %1$s</string>
     <string name="next_set_enter_value">직접 입력</string>
     <string name="next_set_all_done">모든 세트를 끝냈어요.</string>
     <string name="next_set_finish">운동 끝내기</string>
@@ -232,13 +302,11 @@
     <string name="exercise_delete_last_set">마지막 세트 지우기</string>
     <string name="exercise_remove">종목 빼기</string>
     <string name="set_table_set">세트</string>
-    <string name="set_table_previous">지난번</string>
     <string name="set_table_kg">kg</string>
     <string name="set_table_reps">회</string>
     <!-- 목표 횟수 범위(LOG-05). 회 8~12 -->
     <string name="set_table_reps_range">회 %1$s</string>
     <string name="set_table_duration">시간</string>
-    <string name="target_range">%1$d~%2$d</string>
     <!-- 세트 행(SetRow). 순번 "1"이 숫자판의 "1" 키와 같게 읽히지 않도록 "1세트"로 읽힌다 -->
     <string name="set_number_description">%1$d세트</string>
     <!-- 칸과 체크 버튼의 이름. 종목과 순번을 붙여 행마다 다르게 읽힌다. %1$s 종목, %2$d 순번, %3$s 칸 이름 -->
@@ -249,6 +317,23 @@
     <string name="set_add_description">%1$s 세트 추가</string>
     <string name="set_deleted">세트를 지웠어요.</string>
     <!-- 최고 기록 표시(RecordBadge, LOG-14) -->
+    <string name="exercise_history_open">기록 보기</string>
+    <string name="exercise_history_edit">수정</string>
+    <string name="exercise_history_detail">%1$s · %2$s</string>
+    <string name="exercise_history_empty">아직 이 종목을 한 기록이 없어요.</string>
+    <string name="exercise_history_count">기록 %1$d번</string>
+    <string name="exercise_history_record_detail">%1$s · %2$s</string>
+    <string name="exercise_history_month_day">%1$d월 %2$d일</string>
+    <string name="exercise_history_year_month_day">%1$d년 %2$d월 %3$d일</string>
+    <string name="exercise_history_set_weight_reps">%1$s×%2$s</string>
+    <string name="exercise_history_sets_more">%1$s · 외 %2$d세트</string>
+    <string name="exercise_trend_weight">최고 무게 흐름</string>
+    <string name="exercise_trend_reps">최고 횟수 흐름</string>
+    <string name="exercise_trend_duration">최고 시간 흐름</string>
+    <string name="exercise_trend_same">그대로</string>
+    <string name="exercise_trend_single">두 번 이상 하면 흐름이 보여요.</string>
+    <string name="exercise_trend_description">최근 %1$d번의 %2$s. 처음 %3$s, 마지막 %4$s, 가장 높은 값 %5$s.</string>
+    <string name="exercise_trend_description_single">%1$s. 기록 하나, %2$s.</string>
     <string name="record_badge">최고 기록</string>
     <string name="record_new">%1$s 최고 기록이에요.</string>
     <!-- 끝내기의 순서(docs/DESIGN.md "운동 중") -->
@@ -276,8 +361,24 @@
     <!-- %1$d 전체 세트 수, %2$d 완료한 세트 수 -->
     <string name="home_resume_progress">%1$d세트 중 %2$d세트 완료</string>
     <string name="home_resume">이어서 하기</string>
-    <string name="home_start_empty">빈 운동 시작</string>
-    <string name="home_next_label">다음 차례</string>
+    <string name="home_start_empty">빈 운동</string>
+    <string name="home_next_label">다음 루틴</string>
+    <string name="home_weekday">%1$s요일</string>
+    <string name="home_date">%1$d월 %2$d일</string>
+    <string name="home_this_week">이번 주</string>
+    <string name="home_count_unit">회</string>
+    <string name="home_record_unit">kg × %1$d</string>
+    <string name="home_week_volume">주간 볼륨</string>
+    <string name="home_week_days">이번 주 %1$s에 운동함</string>
+    <string name="home_week_none">이번 주 운동 기록 없음</string>
+    <string name="home_week_summary">%1$s %2$d회</string>
+    <string name="home_record_today">오늘</string>
+    <string name="home_record_yesterday">어제</string>
+    <string name="home_record_days_ago">%1$d일 전</string>
+    <string name="home_record_detail">%1$s · %2$s</string>
+    <string name="home_routine_counts">종목 %1$d개 · %2$d세트</string>
+    <string name="home_routine_minutes">%1$s · 지난번 %2$d분</string>
+    <string name="home_week_volumes">월요일부터 일요일까지 볼륨: %1$s</string>
     <string name="home_pinned_label">직접 고름</string>
     <string name="home_unpin">자동 순서로</string>
     <string name="home_start">운동 시작</string>
@@ -290,7 +391,7 @@
     <string name="home_exercise_count">종목 %1$d개</string>
     <!-- 루틴 행의 보조 줄. %1$s 종목 수, %2$s 지난번 -->
     <string name="home_row_detail">%1$s · %2$s</string>
-    <string name="home_other_routines">다른 루틴</string>
+    <string name="home_other_routines">내 루틴</string>
     <string name="home_reorder">순서 편집</string>
     <string name="home_reorder_done">완료</string>
     <string name="home_pin">맨 위에 올리기</string>
@@ -323,19 +424,18 @@
     <string name="routine_delete">루틴 지우기</string>
     <string name="routine_delete_confirm">이 루틴을 지울까요? 운동 기록은 남아요.</string>
     <string name="routine_exercise_settings_action">종목 설정</string>
+    <string name="routine_exercise_expand">%1$s 세트 수와 목표 펼치기</string>
+    <string name="routine_exercise_collapse">%1$s 세트 수와 목표 접기</string>
     <!-- 루틴에서 종목을 뺀 뒤의 알림 줄. %1$s 종목 이름 -->
     <string name="routine_exercise_removed">루틴에서 %1$s 종목을 뺐어요.</string>
     <string name="action_undo">되돌리기</string>
-    <!-- 종목 행의 보조 줄 "3세트 · 60kg × 8~12회". %1$s 세트 수, %2$s 목표 -->
+    <!-- 종목 행의 보조 줄 "3세트 · 60kg × 10회". %1$s 세트 수, %2$s 목표 -->
     <string name="routine_row_detail">%1$s · %2$s</string>
     <string name="routine_set_count">%1$d세트</string>
     <string name="routine_target_weight">%1$skg</string>
-    <!-- 무게와 횟수 목표. %1$s 무게("60kg"), %2$s 횟수("8~12회") -->
+    <!-- 무게와 횟수 목표. %1$s 무게("60kg"), %2$s 횟수("10회") -->
     <string name="routine_target_weight_reps">%1$s × %2$s</string>
     <string name="routine_target_reps">%1$d회</string>
-    <string name="routine_target_reps_range">%1$d~%2$d회</string>
-    <string name="routine_target_reps_at_least">%1$d회 이상</string>
-    <string name="routine_target_reps_at_most">%1$d회 이하</string>
 
     <!-- 종목 설정(루틴 편집에서 종목 행을 누르면 열린다) -->
     <string name="routine_exercise_sets">세트 수</string>
@@ -346,12 +446,8 @@
     <string name="routine_target_weight_label">목표 무게</string>
     <string name="routine_target_reps_label">목표 횟수</string>
     <string name="routine_target_duration_label">목표 시간</string>
-    <string name="routine_target_reps_min">최소 횟수</string>
-    <string name="routine_target_reps_max">최대 횟수</string>
     <string name="unit_kg">kg</string>
     <string name="unit_reps">회</string>
-    <string name="range_separator">~</string>
-    <string name="routine_target_reps_invalid">최소 횟수가 최대 횟수보다 커요. 값을 고쳐 주세요.</string>
     <string name="routine_exercise_rest">휴식 시간</string>
     <!-- 휴식 시간을 따로 정하지 않은 종목. %1$s 설정의 기본값("2분") -->
     <string name="routine_exercise_rest_default">기본값 따름(%1$s)</string>
@@ -368,6 +464,13 @@
     <!-- 기록 행의 보조 줄 "48분 · 15세트 · 4,250kg". 볼륨이 없는 기록(횟수만, 시간 종목뿐)은 볼륨을 뺀다 -->
     <string name="history_row_detail">%1$s · %2$d세트 · %3$s</string>
     <string name="history_row_detail_no_volume">%1$s · %2$d세트</string>
+    <!-- 기록 목록 위의 타일(HIST-09). 이번 달 타일의 보조 줄 "34,120kg · 평균 49분". 볼륨이 0이면 평균만 적는다 -->
+    <string name="history_this_month">이번 달</string>
+    <string name="history_count_unit">회</string>
+    <string name="history_month_detail">%1$s · 평균 %2$s</string>
+    <string name="history_month_detail_no_volume">평균 %1$s</string>
+    <!-- 최고 기록 타일의 숫자 단위 "4개" -->
+    <string name="history_record_count_unit">개</string>
     <!-- 지난 운동 적기에서 날짜를 고른 뒤 묻는 것. %1$s 날짜 -->
     <string name="history_add_past_question">%1$s에 한 운동을 골라 주세요.</string>
     <string name="history_add_past_blank">빈 기록</string>
@@ -377,10 +480,22 @@
     <string name="summary_done_routine">%1$s 끝냈어요.</string>
     <!-- 끝소리를 정할 수 없는 루틴 이름(영어 낱말, 기호 등)의 결론 문장. %1$s 루틴 이름("Push Day") -->
     <string name="summary_done_routine_unknown_final">%1$s 루틴을 끝냈어요.</string>
-    <string name="summary_records">최고 기록 %1$d개를 세웠어요.</string>
-    <string name="report_duration">운동 시간</string>
-    <string name="report_sets">세트</string>
+    <!-- 결론 문장의 둘째 줄. %1$s 운동 시간("52분"), %2$d 세트 수 -->
+    <string name="summary_time_sets">%1$s, %2$d세트.</string>
+    <!-- 운동 요약의 머리 라벨. %1$s 루틴 이름, %2$s 날짜("3월 14일 (토)") -->
+    <string name="summary_label">%1$s · %2$s</string>
+    <!-- 기록 상세의 운동 시간과 세트 수. %1$s 운동 시간("52분"), %2$d 세트 수 -->
+    <string name="report_time_sets">%1$s · %2$d세트</string>
+    <!-- 최고 기록 면의 머리 -->
+    <string name="report_records_count">최고 기록 %1$d개</string>
+    <!-- 최고 기록 면의 보조 줄. %1$s 종목 이름, %2$s 이전 최고 기록("62.5kg", "5회") -->
+    <string name="report_record_previous">%1$s · 이전 %2$s</string>
     <string name="report_volume">볼륨</string>
+    <string name="report_recent_volumes">최근 5번 볼륨</string>
+    <!-- 최근 다섯 번 막대를 화면 낭독기에 읽는 문장. %1$d 건수, %2$s 오래된 것부터의 볼륨("600kg, 625kg") -->
+    <string name="report_recent_volumes_description">최근 %1$d번 볼륨. 오래된 것부터 %2$s. 맨 끝이 이번 운동이에요.</string>
+    <string name="report_exercise_volumes">종목별 볼륨</string>
+    <string name="report_note_add">운동 메모 남기기</string>
     <!-- 볼륨 "4,250kg" -->
     <string name="report_volume_value">%1$skg</string>
     <!-- 같은 루틴의 지난 기록과 견준 볼륨. %1$s "+120kg", "−50kg" -->

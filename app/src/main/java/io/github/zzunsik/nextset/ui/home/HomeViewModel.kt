@@ -1,5 +1,9 @@
 package io.github.zzunsik.nextset.ui.home
 
+import kotlinx.coroutines.flow.onEach
+import io.github.zzunsik.nextset.domain.rule.ReleaseVersion
+import io.github.zzunsik.nextset.domain.rule.WhatsNewDecision
+import io.github.zzunsik.nextset.domain.rule.whatsNewDecision
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.zzunsik.nextset.domain.model.Routine
@@ -8,6 +12,9 @@ import io.github.zzunsik.nextset.domain.repository.RoutineRepository
 import io.github.zzunsik.nextset.domain.repository.SettingsRepository
 import io.github.zzunsik.nextset.domain.repository.WorkoutRepository
 import io.github.zzunsik.nextset.domain.rule.isUntouched
+import io.github.zzunsik.nextset.domain.rule.HomeStats
+import io.github.zzunsik.nextset.domain.rule.homeStats
+import io.github.zzunsik.nextset.domain.rule.availableUpdate
 import io.github.zzunsik.nextset.ui.routine.SerialWriter
 import java.time.Instant
 import java.time.LocalDate
@@ -19,6 +26,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -42,6 +52,8 @@ data class HomeRoutineUi(
     val exerciseNames: List<String>,
     /** 이 루틴으로 마지막으로 운동한 날. 한 적이 없으면 null이다. */
     val lastDoneOn: LocalDate?,
+    val setCount: Int = 0,
+    val lastMinutes: Long? = null,
 )
 
 /** 운동을 시작하려다 진행 중인 운동 때문에 멈춘 시작. */
@@ -71,6 +83,11 @@ data class HomeUiState(
     /** 모든 루틴. 목록 순서대로(RTN-05). 순서 편집에서 쓴다. */
     val routines: List<HomeRoutineUi> = emptyList(),
     val dialog: HomeDialog? = null,
+    val stats: HomeStats? = null,
+    /** 알릴 새 버전의 versionName(UPD-05). 없으면 null이다. */
+    val update: String? = null,
+    /** 새 기능 카드를 보일 버전(WN-01). 없으면 null이다. */
+    val whatsNew: String? = null,
 )
 
 /**
@@ -83,6 +100,9 @@ data class HomeUiState(
  *   화면을 나갈 때 이미 버려지지만, 뒤로 가기가 아닌 길(앱 전환 뒤 프로세스 종료 등)로 남을 수 있다.
  *
  * @param newRoutineName "새 루틴"으로 만든 루틴의 이름. 문자열 리소스에서 받는다(NF-03).
+ * @param installedVersionName 설치된 앱의 versionName. 있으면 설정 저장소의 마지막 확인 결과로 새 버전 안내를 만든다(UPD-05).
+ *   새 기능 카드(WN-01)도 이 값으로 정한다.
+ * @param isFreshInstall 처음 설치한 뒤 업데이트한 적이 없다. 그러면 새 기능 카드 없이 지금 버전을 본 것으로 남긴다(WN-02).
  */
 class HomeViewModel(
     private val workoutRepository: WorkoutRepository,
@@ -91,10 +111,13 @@ class HomeViewModel(
     private val newRoutineName: String,
     private val clock: () -> Instant = Instant::now,
     private val zone: ZoneId = ZoneId.systemDefault(),
+    private val installedVersionName: String? = null,
+    private val isFreshInstall: Boolean = false,
 ) : ViewModel() {
     private val started = Channel<Long>(Channel.BUFFERED)
     private val writes = SerialWriter(viewModelScope)
     private val dialog = MutableStateFlow<HomeDialog?>(null)
+    private val shownAt = MutableStateFlow(clock())
 
     /** 시작했거나 이어서 할 운동. 화면은 이 운동의 운동 중 화면으로 간다. */
     val openWorkout: Flow<Long> = started.receiveAsFlow()
@@ -109,7 +132,23 @@ class HomeViewModel(
      * 그동안 끝낸 운동을 따라가지 못하고, 돌아왔을 때 화면이 지금 값(떠날 때의 이어서 하기 카드)으로 첫 프레임을 그린 뒤에야
      * 다시 읽은 값으로 바뀌었다(#101).
      */
-    val uiState: StateFlow<HomeUiState> = combine(routineRepository.observeHome(), dialog) { home, dialog ->
+    private val update: Flow<String?> = installedVersionName?.let { installed ->
+        settingsRepository.observeSettings()
+            .map { availableUpdate(installed, it.latestReleaseVersion, it.skippedReleaseVersion)?.name }
+            .distinctUntilChanged()
+    } ?: flowOf(null)
+
+    /** 새 기능 카드를 보일 버전(WN-01~WN-03). 처음 설치면 카드 없이 지금 버전을 남긴다. */
+    private val whatsNew: Flow<String?> = installedVersionName?.let { installed ->
+        settingsRepository.observeSettings()
+            .map { whatsNewDecision(installed, it.whatsNewSeenVersion, isFreshInstall) }
+            .distinctUntilChanged()
+            .onEach { if (it is WhatsNewDecision.RecordInstalled) settingsRepository.markWhatsNewSeen(it.versionName) }
+            .map { (it as? WhatsNewDecision.Show)?.versionName }
+            .distinctUntilChanged()
+    } ?: flowOf(null)
+
+    val uiState: StateFlow<HomeUiState> = combine(routineRepository.observeHome(), dialog, shownAt, update, whatsNew) { home, dialog, _, update, whatsNew ->
         val inProgress = home.inProgress?.let {
             val sets = it.exercises.flatMap { exercise -> exercise.sets }
             InProgressWorkoutUi(
@@ -122,7 +161,7 @@ class HomeViewModel(
             )
         }
         val routines = home.routines.map {
-            HomeRoutineUi(it.routine, it.exerciseNames, it.lastStartedAt?.atZone(zone)?.toLocalDate())
+            HomeRoutineUi(it.routine, it.exerciseNames, it.lastStartedAt?.atZone(zone)?.toLocalDate(), it.setCount, it.lastMinutes)
         }
         val topId = home.top?.id
         val topRoutine = routines.firstOrNull { it.routine.id == topId }
@@ -134,6 +173,9 @@ class HomeViewModel(
             others = if (inProgress != null) routines else routines.filterNot { it.routine.id == topId },
             routines = routines,
             dialog = dialog,
+            stats = homeStats(home.finishedWorkouts, clock(), zone),
+            update = update,
+            whatsNew = whatsNew,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState())
 
@@ -152,6 +194,7 @@ class HomeViewModel(
     /** 홈이 화면에 들어왔다(처음, 또는 다른 화면에서 돌아와서). 떠나는 동작을 다시 받는다. */
     fun onShown() {
         leaving = false
+        shownAt.value = clock()
     }
 
     /** 떠나는 동작을 하나만 받는다. 이미 받았으면 false다. */
@@ -214,6 +257,17 @@ class HomeViewModel(
     }
 
     fun dismissDialog() = dialog.update { null }
+
+    /** "이 버전 건너뛰기"(UPD-05). 그 버전은 다시 알리지 않는다. */
+    fun skipUpdate(versionName: String) {
+        viewModelScope.launch { settingsRepository.skipReleaseVersion(versionName) }
+    }
+
+    /** 새 기능 카드의 닫기(WN-02). 설치된 버전까지 본 것으로 남겨 그 버전의 카드를 다시 보이지 않는다. */
+    fun dismissWhatsNew() {
+        val seen = installedVersionName?.let(ReleaseVersion::parse)?.copy(rc = null)?.name ?: return
+        writes.enqueue { settingsRepository.markWhatsNewSeen(seen) }
+    }
 
     /** 루틴 행 메뉴의 "맨 위에 올리기"(HOME-03). */
     fun onPin(routineId: Long) {

@@ -5,7 +5,7 @@ import io.github.zzunsik.nextset.data.db.NextSetDatabase
 import io.github.zzunsik.nextset.data.db.RoutineEntity
 import io.github.zzunsik.nextset.data.db.RoutineExerciseEntity
 import io.github.zzunsik.nextset.data.db.Tables
-import io.github.zzunsik.nextset.data.db.WorkoutEntity
+import io.github.zzunsik.nextset.domain.rule.stats
 import io.github.zzunsik.nextset.domain.model.HomeRoutine
 import io.github.zzunsik.nextset.domain.model.HomeSnapshot
 import io.github.zzunsik.nextset.domain.model.Routine
@@ -18,7 +18,6 @@ import io.github.zzunsik.nextset.domain.rule.fitTo
 import io.github.zzunsik.nextset.domain.rule.requireSameItems
 import io.github.zzunsik.nextset.domain.rule.topRoutine
 import io.github.zzunsik.nextset.domain.rule.validateRoutineExercise
-import java.time.Instant
 import kotlinx.coroutines.flow.Flow
 
 internal class RoomRoutineRepository(private val database: NextSetDatabase) : RoutineRepository {
@@ -54,10 +53,11 @@ internal class RoomRoutineRepository(private val database: NextSetDatabase) : Ro
         val routines = routineDao.getAll().map { it.toModel() }
         val items = routines.associate { it.id to routineDao.getItems(it.id) }
         val names = exerciseDao.getByIds(items.values.flatten().map { it.exerciseId }.toSet()).associate { it.id to it.nameKo }
-        val lastStarted = workoutDao.getFinishedWorkouts()
+        val finished = workoutDao.getFinishedWorkouts().map { requireNotNull(database.readWorkout(it.id)) }
+        val lastStarted = finished
             .filter { it.routineId != null }
             .groupBy { it.routineId!! }
-            .mapValues { (_, workouts) -> Instant.ofEpochMilli(workouts.maxOf(WorkoutEntity::startedAt)) }
+            .mapValues { (_, workouts) -> workouts.maxOf { it.startedAt } }
         val pinnedRoutineId = settingsDao.get()?.pinnedRoutineId
         HomeSnapshot(
             inProgress = workoutDao.getInProgressId()?.let { database.readWorkout(it) },
@@ -66,10 +66,14 @@ internal class RoomRoutineRepository(private val database: NextSetDatabase) : Ro
                     routine = routine,
                     exerciseNames = items.getValue(routine.id).map { names.getValue(it.exerciseId) },
                     lastStartedAt = lastStarted[routine.id],
+                    setCount = items.getValue(routine.id).sumOf { it.setCount },
+                    lastMinutes = finished.filter { it.routineId == routine.id }.maxByOrNull { it.startedAt }
+                        ?.stats()?.minutes,
                 )
             },
             top = topRoutine(routines, pinnedRoutineId, routineDao.lastFinishedRoutineId()),
             pinnedRoutineId = pinnedRoutineId,
+            finishedWorkouts = finished,
         )
     }
 

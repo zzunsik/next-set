@@ -146,13 +146,13 @@ class RoutineExerciseScreenshotTest {
     @Config(qualifiers = "+night", fontScale = LARGE_FONT_SCALE)
     fun darkLargeFont() = capture(weightReps)
 
-    /** 횟수만 종목. 하한이 상한보다 커 오류 문구가 보이고, 세트 수가 1이라 "−"가 비활성이다. */
+    /** 횟수만 종목. 목표 횟수 칸이 하나이고 예전 범위 값(10~15)은 하한이 보인다(#153). 세트 수가 1이라 "−"가 비활성이다. */
     @Test
-    fun repsOnlyInvalidRange() = capture(
+    fun repsOnlyLegacyRange() = capture(
         RoutineExerciseUiState(
             exercise = TestExercises.pushUp,
             setCount = 1,
-            target = Target(repsMin = 15, repsMax = 10),
+            target = Target(repsMin = 10, repsMax = 15),
             loading = false,
         ),
     )

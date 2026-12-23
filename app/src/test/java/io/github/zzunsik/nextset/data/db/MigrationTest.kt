@@ -5,6 +5,7 @@ import androidx.room3.useReaderConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.zzunsik.nextset.domain.model.RestEndSound
 import java.io.File
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -72,6 +73,95 @@ class MigrationTest {
             }
             assertEquals(listOf("표본 종목|60000|10"), rows)
             assertEquals(60_000, wrInDao(database))
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun migratesFrom1To2WithTheDefaultSetTimerAlert() = runTest {
+        helper.createDatabase(1).apply {
+            SAMPLE_ROWS.forEach(::execSQL)
+            close()
+        }
+        // 2: app_settings.set_timer_alert_seconds를 더한다(#114). 기존 행은 처음 값 10초를 받는다.
+        val migrated = helper.runMigrationsAndValidate(2, NextSetDatabase.MIGRATIONS.toList())
+        try {
+            val row = migrated.prepare("SELECT default_rest_seconds, set_timer_alert_seconds FROM app_settings WHERE id = 1").use { statement ->
+                assertTrue(statement.step())
+                statement.getLong(0) to statement.getLong(1)
+            }
+            assertEquals(120L to 10L, row)
+        } finally {
+            migrated.close()
+        }
+    }
+
+    @Test
+    fun migratesFrom2To3WithUpdateCheckOnAndNothingRecorded() = runTest {
+        helper.createDatabase(1).apply {
+            SAMPLE_ROWS.forEach(::execSQL)
+            close()
+        }
+        helper.runMigrationsAndValidate(2, NextSetDatabase.MIGRATIONS.toList()).close()
+        // 3: app_settings의 새 버전 확인 열 넷(#131). 기존 행은 자동 확인 켬, 나머지는 비어 있다.
+        val migrated = helper.runMigrationsAndValidate(3, NextSetDatabase.MIGRATIONS.toList())
+        try {
+            val row = migrated.prepare(
+                "SELECT set_timer_alert_seconds, update_check_enabled, update_checked_at, latest_release_version, skipped_release_version " +
+                    "FROM app_settings WHERE id = 1",
+            ).use { statement ->
+                assertTrue(statement.step())
+                listOf(statement.getLong(0), statement.getLong(1), statement.isNull(2), statement.isNull(3), statement.isNull(4))
+            }
+            assertEquals(listOf<Any>(10L, 1L, true, true, true), row)
+        } finally {
+            migrated.close()
+        }
+    }
+
+    @Test
+    fun migratesFrom3To4WithNoWhatsNewSeen() = runTest {
+        helper.createDatabase(1).apply {
+            SAMPLE_ROWS.forEach(::execSQL)
+            close()
+        }
+        helper.runMigrationsAndValidate(3, NextSetDatabase.MIGRATIONS.toList()).close()
+        // 4: app_settings.whats_new_seen_version(#147). 기존 행은 비어 있어 업데이트한 사용자에게 새 기능 카드가 보인다.
+        val migrated = helper.runMigrationsAndValidate(4, NextSetDatabase.MIGRATIONS.toList())
+        try {
+            val row = migrated.prepare("SELECT whats_new_seen_version, update_check_enabled FROM app_settings WHERE id = 1").use { statement ->
+                assertTrue(statement.step())
+                listOf(statement.isNull(0), statement.getLong(1))
+            }
+            assertEquals(listOf<Any>(true, 1L), row)
+        } finally {
+            migrated.close()
+        }
+    }
+
+    @Test
+    fun migratesFrom4To5WithRestEndSoundFollowingTheRinger() = runTest {
+        helper.createDatabase(1).apply {
+            SAMPLE_ROWS.forEach(::execSQL)
+            close()
+        }
+        helper.runMigrationsAndValidate(4, NextSetDatabase.MIGRATIONS.toList()).close()
+        // 5: app_settings.rest_end_sound(#155). 기존 행은 지금까지의 동작인 벨소리 모드 따르기를 받는다.
+        val migrated = helper.runMigrationsAndValidate(5, NextSetDatabase.MIGRATIONS.toList())
+        try {
+            val row = migrated.prepare("SELECT rest_end_sound, set_timer_alert_seconds FROM app_settings WHERE id = 1").use { statement ->
+                assertTrue(statement.step())
+                statement.getText(0) to statement.getLong(1)
+            }
+            assertEquals("FOLLOW_RINGER" to 10L, row)
+        } finally {
+            migrated.close()
+        }
+        // 실제 Room으로 읽으면 처음 값이다.
+        val database = NextSetDatabase.build(context, file.absolutePath)
+        try {
+            assertEquals(RestEndSound.FOLLOW_RINGER, database.settingsDao().get()?.restEndSound)
         } finally {
             database.close()
         }

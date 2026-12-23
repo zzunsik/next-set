@@ -23,6 +23,9 @@ interface RestTimerEffects {
 
     fun cancelDone()
 
+    /** "운동 완료" 알림(#171)을 지운다. 앱이 화면에 나오면 부른다. 휴식을 정리할 때([cancelDone])는 지우지 않는다. */
+    fun cancelFinished() = Unit
+
     /** 휴식이 없어졌다(끝, 건너뛰기, 취소). 소리 장치를 놓는다. 서비스는 상태를 보고 스스로 멈춘다. */
     fun released()
 
@@ -93,6 +96,21 @@ class RestTimerController(
 
     override fun skip() = engine.skip()
 
+    /**
+     * 휴식 중 알림의 '건너뛰기'(#171 D). 신호 없이 휴식을 끝내고, 앱이 화면에 없으면 휴식이 끝났을 때와 같은 끝 알림을 남긴다.
+     * 알림 창이 비어 다음 세트를 누를 곳이 없어지지 않게 하려는 것이다. 앱이 떠 있으면(알림 창을 앱 위로 내림) 화면이 보이므로 띄우지 않는다.
+     * 앱 안의 휴식 바에서 건너뛰는 것은 [skip]이고 끝 알림이 없다.
+     */
+    fun skipFromNotification() {
+        val current = engine.state.value?.takeUnless { it.finished } ?: return
+        // 끝 알림은 휴식이 있는 동안 만든다. 알림 내용(끝낸 세트, 다음 세트)이 이 휴식을 따라가기 때문이다.
+        if (!appVisible) effects.postDone(current)
+        engine.skip()
+    }
+
+    /** 앱이 화면에 있는가. 화면이 꺼지면 액티비티가 멈추므로(`onStop`) 앱을 띄운 채 화면이 꺼져도 거짓이다. */
+    val isAppVisible: Boolean get() = appVisible
+
     override fun stopForSet(setId: Long) = engine.stopForSet(setId)
 
     override fun cancel() {
@@ -112,12 +130,14 @@ class RestTimerController(
     }
 
     /**
-     * 앱이 화면에 나왔다. 끝 알림을 지우고(docs/rest-timer.md "휴식이 끝났을 때" 4번), 휴식 중인데 서비스가 없으면
+     * 앱이 화면에 나왔다. 끝 알림과 "운동 완료" 알림을 지우고(docs/rest-timer.md "휴식이 끝났을 때" 4번), 휴식 중인데 서비스가 없으면
      * (프로세스가 죽었다 살아남) 서비스를 다시 띄운다.
      */
     fun onAppVisible(serviceRunning: Boolean) {
         appVisible = true
         effects.cancelDone()
+        // "운동 완료"(#171)도 지운다. 남아 있으면 다음 운동의 끝 알림과 한 묶음으로 접혀 '세트 완료'가 가려진다.
+        effects.cancelFinished()
         val current = engine.state.value
         if (current != null && !current.finished && !serviceRunning) effects.startService()
     }

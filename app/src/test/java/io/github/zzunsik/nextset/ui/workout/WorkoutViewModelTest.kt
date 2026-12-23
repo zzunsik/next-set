@@ -108,7 +108,99 @@ class WorkoutViewModelTest {
 
     private fun start(routineId: Long): Long = db { workouts.startFromRoutine(routineId, at(60)) }
 
+    // ---- 화면 밖에서 완료(LOG-22) ----
+
+    @Test
+    fun completingOutsideTheScreenMovesTheExpandedSetToTheNextSet() {
+        val id = start(routine())
+        val vm = viewModel(id)
+        val rows = vm.awaitState { it.exercises.isNotEmpty() }.exercises.first().sets
+        // 사용자가 다른 세트를 펼쳐 둔 사이 알림의 '세트 완료'가 다음 세트를 완료한다.
+        vm.onSelectSet(rows[2].id)
+        vm.awaitState { it.expandedSet?.second?.id == rows[2].id && !it.followNextSet }
+
+        db { workouts.completeSet(rows[0].id, at(61)) }
+
+        // 저장된 운동과 펼친 세트는 따로 흘러오므로 둘 다 바뀔 때까지 기다린다.
+        val after = vm.awaitState { state -> state.findSet(rows[0].id)?.second?.completed == true && state.followNextSet }
+        assertEquals("펼친 세트가 다음 세트로 간다", rows[1].id, after.expandedSet?.second?.id)
+    }
+
+    @Test
+    fun completingOutsideTheScreenKeepsAnOpenNumberPad() {
+        val id = start(routine())
+        val vm = viewModel(id)
+        val rows = vm.awaitState { it.exercises.isNotEmpty() }.exercises.first().sets
+        vm.onFieldClick(rows[2].id, NumberFieldKind.REPS)
+        vm.awaitState { it.numberPad?.focused?.id?.setId == rows[2].id }
+
+        db { workouts.completeSet(rows[0].id, at(61)) }
+
+        val after = vm.awaitState { state -> state.findSet(rows[0].id)?.second?.completed == true }
+        assertEquals("고치던 숫자판은 그대로다", rows[2].id, after.numberPad?.focused?.id?.setId)
+        assertEquals(rows[2].id, after.expandedSet?.second?.id)
+    }
+
     // ---- 미리 채우기(LOG-03) ----
+
+    @Test
+    fun onlyOneSetExpandsAndCompletionFollowsTheNextSet() {
+        val id = start(routine())
+        val vm = viewModel(id)
+        val rows = vm.awaitState { it.exercises.isNotEmpty() }.exercises.first().sets
+        assertEquals(rows[0].id, vm.uiState.value.expandedSet?.second?.id)
+        vm.onSelectSet(rows[1].id)
+        vm.awaitState { it.expandedSet?.second?.id == rows[1].id }
+        vm.onSelectSet(rows[1].id)
+        vm.awaitState { it.expandedSet == null && !it.followNextSet }
+        vm.onSelectSet(rows[0].id)
+        vm.awaitState { it.expandedSet?.second?.id == rows[0].id }
+        vm.onCheck(rows[0].id)
+        val finished = vm.awaitState { it.exercises.first().sets.first().completed }
+        assertEquals(rows[1].id, finished.expandedSet?.second?.id)
+    }
+
+    @Test
+    fun rapidPanelStepsAreSavedInOrderAndKeepCompletedSetsCompleted() {
+        val id = start(routine())
+        val vm = viewModel(id)
+        val setId = vm.awaitState { it.exercises.isNotEmpty() }.exercises.first().sets.first().id
+        repeat(10) { vm.onAdjust(setId, NumberFieldKind.WEIGHT, 1) }
+        vm.awaitState { it.findSet(setId)?.second?.value?.weight == Weight.kg(85) }
+        assertEquals(Weight.kg(85), stored(id).exercises.first().sets.first().value.weight)
+        vm.onCheck(setId)
+        vm.awaitState { it.findSet(setId)?.second?.completed == true }
+        vm.onAdjust(setId, NumberFieldKind.WEIGHT, -1)
+        val updated = vm.awaitState { it.findSet(setId)?.second?.value?.weight == Weight(82_500) }
+        assertTrue(updated.findSet(setId)!!.second.completed)
+    }
+
+    @Test
+    fun panelStepsFillEmptyValuesClampAndShareTheOpenNumberPad() {
+        val routineId = db {
+            routines.addRoutine("증감 테스트").also {
+                routines.addRoutineExercise(it, PULL_UP, 1)
+                routines.addRoutineExercise(it, PLANK, 1)
+            }
+        }
+        val id = start(routineId)
+        val vm = viewModel(id)
+        val blocks = vm.awaitState { it.exercises.size == 2 }.exercises
+        val repsId = blocks[0].sets.first().id
+        val timeId = blocks[1].sets.first().id
+        vm.onAdjust(repsId, NumberFieldKind.REPS, -1)
+        vm.awaitState { it.findSet(repsId)?.second?.value?.reps == 0 }
+        vm.onAdjust(timeId, NumberFieldKind.DURATION, 1)
+        vm.awaitState { it.findSet(timeId)?.second?.value?.durationSeconds == 5 }
+        vm.onFieldClick(timeId, NumberFieldKind.DURATION)
+        vm.awaitState { it.numberPad != null }
+        repeat(3) { vm.onAdjust(timeId, NumberFieldKind.DURATION, 1) }
+        val updated = vm.awaitState { it.findSet(timeId)?.second?.value?.durationSeconds == 20 }
+        assertEquals(20, updated.numberPad?.entry?.amount)
+        // 숫자판 값은 화면에 바로 보이고 저장은 쓰기 순서대로 뒤따른다. 저장된 값은 저장이 끝나기를 기다려 본다.
+        val saved = await(db.workouts.observeWorkout(id)) { it!!.exercises[1].sets.first().value.durationSeconds == 20 }!!
+        assertEquals(20, saved.exercises[1].sets.first().value.durationSeconds)
+    }
 
     @Test
     fun prefillsFromThePreviousRecord() {

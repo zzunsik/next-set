@@ -1,5 +1,6 @@
 package io.github.zzunsik.nextset.ui.component
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.expandVertically
@@ -68,7 +69,7 @@ fun NumberPad(
 ) {
     val colors = NextSetTheme.colors
     val spacing = NextSetTheme.spacing
-    Column(modifier = modifier.fillMaxWidth().background(colors.surface)) {
+    Column(modifier = modifier.fillMaxWidth().background(colors.bg)) {
         HorizontalDivider(color = colors.line)
         BoxWithConstraints(
             modifier = Modifier
@@ -125,7 +126,7 @@ private fun KeyRow(gap: Dp, content: @Composable () -> Unit) {
 }
 
 /**
- * 키 하나. 높이는 52dp 이상이고 글자가 커지면 늘어난다(NF-10). 모서리는 `radius.md`다.
+ * 키 하나. 높이는 52dp 이상이고 글자가 커지면 늘어난다(NF-10). 모서리는 `radius.row`다.
  * [description]이 있으면 화면 읽기 프로그램에 안의 글자 대신 이 이름을 알린다.
  */
 @Composable
@@ -149,7 +150,7 @@ private fun PadKey(
     Box(
         modifier = modifier
             .heightIn(min = NextSetTheme.sizes.numberPadKeyHeight)
-            .clip(NextSetTheme.radius.md)
+            .clip(NextSetTheme.radius.row)
             .background(background)
             .combinedClickable(
                 role = Role.Button,
@@ -166,7 +167,7 @@ private fun PadKey(
 private fun DigitKey(digit: Int, onKey: (NumberPadKey) -> Unit, width: Dp) {
     PadKey(
         onClick = { onKey(NumberPadKey.Digit(digit)) },
-        background = NextSetTheme.colors.bg,
+        background = NextSetTheme.colors.surface,
         modifier = Modifier.width(width).fillMaxHeight(),
     ) {
         Text(text = "$digit", style = NextSetTheme.typography.title, color = NextSetTheme.colors.text)
@@ -177,7 +178,7 @@ private fun DigitKey(digit: Int, onKey: (NumberPadKey) -> Unit, width: Dp) {
 private fun DecimalPointKey(onKey: (NumberPadKey) -> Unit, modifier: Modifier) {
     PadKey(
         onClick = { onKey(NumberPadKey.DecimalPoint) },
-        background = NextSetTheme.colors.bg,
+        background = NextSetTheme.colors.surface,
         modifier = modifier,
         description = stringResource(R.string.number_pad_decimal_point_description),
     ) {
@@ -206,14 +207,14 @@ private fun StepKey(kind: NumberFieldKind, amount: Int, onKey: (NumberPadKey) ->
     }
     PadKey(
         onClick = { onKey(NumberPadKey.Step(amount)) },
-        background = NextSetTheme.colors.bg,
+        background = NextSetTheme.colors.surface,
         modifier = modifier,
         description = description,
     ) {
         Text(
             text = text,
             style = NextSetTheme.typography.label,
-            color = NextSetTheme.colors.accent,
+            color = NextSetTheme.colors.accentText,
             textAlign = TextAlign.Center,
         )
     }
@@ -224,7 +225,7 @@ private fun StepKey(kind: NumberFieldKind, amount: Int, onKey: (NumberPadKey) ->
 private fun BackspaceKey(onKey: (NumberPadKey) -> Unit, modifier: Modifier) {
     PadKey(
         onClick = { onKey(NumberPadKey.Backspace) },
-        background = NextSetTheme.colors.bg,
+        background = NextSetTheme.colors.surface,
         modifier = modifier,
         description = stringResource(R.string.number_pad_backspace),
         onLongClick = { onKey(NumberPadKey.ClearAll) },
@@ -243,7 +244,7 @@ private fun BackspaceKey(onKey: (NumberPadKey) -> Unit, modifier: Modifier) {
 private fun CloseKey(onKey: (NumberPadKey) -> Unit, modifier: Modifier) {
     PadKey(
         onClick = { onKey(NumberPadKey.Close) },
-        background = NextSetTheme.colors.bg,
+        background = NextSetTheme.colors.surface,
         modifier = modifier,
         description = stringResource(R.string.number_pad_close),
     ) {
@@ -295,6 +296,8 @@ internal val LocalNumberPadOverlap = staticCompositionLocalOf<IntState?> { null 
  *   마지막 행도 덮이지 않는 자리까지 올릴 수 있다(docs/DESIGN.md `RestTimerBar`: 목록의 아래 여백을 늘린다).
  * - 본문의 [NumberInputField]는 선택된 동안 덮인 높이가 바뀌면 자기가 덮이지 않도록 목록을 밀어 올린다.
  *   그래서 숫자판이 올라와도 입력하는 칸이 가려지지 않는다.
+ * - 숫자판이 열려 있는 동안 시스템 뒤로 가기는 [NumberPadKey.Close]로 넘겨 숫자판만 닫는다(#159).
+ *   화면의 `BackHandler`는 이 틀보다 먼저 걸어야 한다(나중에 건 것이 먼저 받는다).
  *
  * @param numberPad 열린 숫자판의 키 구성. null이면 닫힌다. 보통 `session.padSpec`을 넘긴다.
  */
@@ -312,6 +315,8 @@ fun NumberPadScaffold(
     val overlap = remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val motion = NextSetMotion.standardSpatialDefault
+    // 숫자판이 열려 있으면 시스템 뒤로 가기는 숫자판만 닫는다(#159). 화면의 BackHandler보다 나중에 걸려 먼저 받는다.
+    BackHandler(enabled = numberPad != null) { onNumberPadKey(NumberPadKey.Close) }
     Box(modifier = modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalNumberPadOverlap provides overlap) {
             content(PaddingValues(bottom = with(density) { overlap.intValue.toDp() }))

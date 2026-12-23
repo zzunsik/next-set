@@ -1,7 +1,13 @@
 package io.github.zzunsik.nextset.ui.navigation
 
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.res.stringResource
 import io.github.zzunsik.nextset.R
 import androidx.compose.ui.Modifier
@@ -19,6 +25,8 @@ import io.github.zzunsik.nextset.domain.repository.RoutineRepository
 import io.github.zzunsik.nextset.domain.repository.SettingsRepository
 import io.github.zzunsik.nextset.domain.repository.WorkoutRepository
 import io.github.zzunsik.nextset.domain.rest.RestTimer
+import io.github.zzunsik.nextset.domain.rest.SetTimer
+import io.github.zzunsik.nextset.domain.update.UpdateChecker
 import io.github.zzunsik.nextset.ui.exercise.exerciseEntries
 import io.github.zzunsik.nextset.ui.history.historyEntries
 import io.github.zzunsik.nextset.ui.home.HomeRoute
@@ -45,23 +53,46 @@ fun NextSetNavDisplay(
     backupRepository: BackupRepository,
     modifier: Modifier = Modifier,
     restTimer: RestTimer? = null,
+    setTimer: SetTimer? = null,
+    installedVersionName: String? = null,
+    isFreshInstall: Boolean = false,
+    updateChecker: UpdateChecker? = null,
+    externalOpen: ExternalOpen? = null,
+    onExternalOpenHandled: () -> Unit = {},
 ) {
     val backStack = rememberNavBackStack(HomeKey)
     val results = remember { NavResults() }
+    // 알림에서 연 운동 중 화면이 끝내기 물음을 이어 갈 운동(#171). 그 화면이 읽고 비운다. 값이 아니라 상태 객체를 넘긴다:
+    // 화면이 이미 맨 위면 Navigation3가 그 화면을 새 인자로 다시 그리지 않아, 화면 안에서 읽어야 바뀐 것을 본다.
+    val finishRequest = rememberSaveable { mutableStateOf<Long?>(null) }
+    LaunchedEffect(externalOpen) {
+        when (val open = externalOpen ?: return@LaunchedEffect) {
+            is ExternalOpen.Summary -> backStack.openFromOutside(WorkoutSummaryKey(open.workoutId))
+            is ExternalOpen.FinishWorkout -> {
+                backStack.openFromOutside(WorkoutKey(open.workoutId))
+                finishRequest.value = open.workoutId
+            }
+        }
+        onExternalOpenHandled()
+    }
     val entries: EntryProviderScope<NavKey>.() -> Unit = {
         entry<HomeKey> {
             val newRoutineName = stringResource(R.string.routine_new)
             val viewModel = viewModel {
-                HomeViewModel(workoutRepository, routineRepository, settingsRepository, newRoutineName)
+                HomeViewModel(workoutRepository, routineRepository, settingsRepository, newRoutineName, installedVersionName = installedVersionName, isFreshInstall = isFreshInstall)
             }
             HomeRoute(
                 viewModel = viewModel,
                 onOpenWorkout = { backStack.navigate(HomeKey, WorkoutKey(it)) },
                 onOpenRoutine = { id, isNew -> backStack.navigate(HomeKey, RoutineEditKey(id, isNew)) },
+                onOpenHistory = { backStack.navigate(HomeKey, HistoryKey) },
             )
         }
-        workoutEntries(backStack, results, workoutRepository, routineRepository, settingsRepository, exerciseRepository, restTimer)
-        historyEntries(backStack, results, workoutRepository, routineRepository)
+        workoutEntries(
+            backStack, results, workoutRepository, routineRepository, settingsRepository, exerciseRepository, restTimer, setTimer,
+            finishRequest = finishRequest,
+        )
+        historyEntries(backStack, results, workoutRepository, routineRepository, exerciseRepository)
         routineEntries(backStack, results, routineRepository, exerciseRepository, settingsRepository)
         settingsEntries(
             backStack = backStack,
@@ -70,6 +101,7 @@ fun NextSetNavDisplay(
             onManageExercises = { backStack.navigate(SettingsKey, ExercisePickerKey(mode = ExercisePickerMode.Manage)) },
             onBackup = { backStack.navigate(SettingsKey, BackupKey) },
             onNotificationsAllowed = { restTimer?.onNotificationsAllowed() },
+            updateChecker = updateChecker,
         )
         backupEntries(backStack = backStack, backupRepository = backupRepository)
     }
@@ -107,6 +139,8 @@ fun NextSetNavHost(
         backStack = backStack,
         modifier = modifier,
         onBack = { backStack.removeLastOrNull() },
+        // 뒤로 가기 제스처 중에 지금 화면이 줄어들며 앞 화면을 미리 보이지 않게 한다(NF-12).
+        predictivePopTransitionSpec = { noPredictiveBackPreview() },
         entryDecorators = listOf(
             rememberSaveableStateHolderNavEntryDecorator(),
             // 화면마다 ViewModel 범위를 따로 잡는다.
@@ -118,3 +152,10 @@ fun NextSetNavHost(
         },
     )
 }
+
+/**
+ * 뒤로 가기 제스처 중의 전환(NF-12). 기본값은 지금 화면을 줄이고 앞 화면을 흐리게 드러낸다.
+ * 들어오고 나가는 움직임을 모두 없애서 제스처 동안 화면이 그대로 있고, 제스처를 마치면 앞 화면으로 바로 바뀐다.
+ */
+internal fun noPredictiveBackPreview(): ContentTransform =
+    ContentTransform(EnterTransition.None, ExitTransition.None)

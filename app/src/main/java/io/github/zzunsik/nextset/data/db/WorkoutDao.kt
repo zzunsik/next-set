@@ -118,6 +118,16 @@ internal interface WorkoutDao {
     )
     suspend fun deleteUncompletedSets(workoutId: Long)
 
+    /** 운동의 세트 수. [completed]면 완료한 세트, 아니면 완료하지 않은 세트를 센다. */
+    @Query(
+        """
+        SELECT COUNT(*) FROM workout_set
+        WHERE (completed_at IS NOT NULL) = :completed
+          AND workout_exercise_id IN (SELECT id FROM workout_exercise WHERE workout_id = :workoutId)
+        """,
+    )
+    suspend fun countSets(workoutId: Long, completed: Boolean): Int
+
     @Query(
         """
         DELETE FROM workout_exercise

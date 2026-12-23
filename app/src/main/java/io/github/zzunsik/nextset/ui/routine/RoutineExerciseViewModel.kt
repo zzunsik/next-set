@@ -30,30 +30,27 @@ import kotlinx.coroutines.launch
 /** 목표 입력 칸. 기록 방식에 따라 보이는 칸이 다르다([targetFields]). */
 enum class TargetField(val kind: NumberFieldKind) {
     WEIGHT(NumberFieldKind.WEIGHT),
-    REPS_MIN(NumberFieldKind.REPS),
-    REPS_MAX(NumberFieldKind.REPS),
+    REPS(NumberFieldKind.REPS),
     DURATION(NumberFieldKind.DURATION),
 }
 
-/** 기록 방식에 맞는 목표 칸(RTN-03). 무게와 횟수는 무게, 횟수 하한, 상한. 횟수만은 하한, 상한. 시간은 시간. */
+/** 기록 방식에 맞는 목표 칸(RTN-03). 무게와 횟수는 무게, 횟수. 횟수만은 횟수. 시간은 시간. 횟수는 한 칸이다(#153). */
 fun RecordType.targetFields(): List<TargetField> = when (this) {
-    RecordType.WEIGHT_REPS -> listOf(TargetField.WEIGHT, TargetField.REPS_MIN, TargetField.REPS_MAX)
-    RecordType.REPS -> listOf(TargetField.REPS_MIN, TargetField.REPS_MAX)
+    RecordType.WEIGHT_REPS -> listOf(TargetField.WEIGHT, TargetField.REPS)
+    RecordType.REPS -> listOf(TargetField.REPS)
     RecordType.DURATION -> listOf(TargetField.DURATION)
 }
 
-/** 목표의 칸 값. 무게는 그램, 횟수는 회, 시간은 초다. */
+/** 목표의 칸 값. 무게는 그램, 횟수는 회, 시간은 초다. 예전에 범위로 저장한 횟수는 하한을 보인다([Target.reps]). */
 fun Target.amountOf(field: TargetField): Int? = when (field) {
     TargetField.WEIGHT -> weight?.grams
-    TargetField.REPS_MIN -> repsMin
-    TargetField.REPS_MAX -> repsMax
+    TargetField.REPS -> reps
     TargetField.DURATION -> durationSeconds
 }
 
 fun Target.with(field: TargetField, amount: Int?): Target = when (field) {
     TargetField.WEIGHT -> copy(weight = amount?.let(::Weight))
-    TargetField.REPS_MIN -> copy(repsMin = amount)
-    TargetField.REPS_MAX -> copy(repsMax = amount)
+    TargetField.REPS -> withReps(amount)
     TargetField.DURATION -> copy(durationSeconds = amount)
 }
 
@@ -72,8 +69,6 @@ data class RoutineExerciseUiState(
 ) {
     val fields: List<TargetField> get() = exercise?.recordType?.targetFields().orEmpty()
 
-    /** 목표 횟수 하한이 상한보다 크다. 이 상태의 목표는 저장하지 않는다. */
-    val repsRangeInvalid: Boolean get() = !target.hasValidRepsRange
     val canDecreaseSets: Boolean get() = setCount > MIN_SET_COUNT
     val canIncreaseSets: Boolean get() = setCount < MAX_SET_COUNT
 }
@@ -82,7 +77,7 @@ data class RoutineExerciseUiState(
  * 루틴 종목 하나의 종목 설정(RTN-03, RTN-04, REST-03). 세트 수, 목표, 종목의 휴식 시간, "루틴에서 빼기".
  *
  * 세트 수와 목표는 화면에서 고친 값([draft])을 들고 있다가 고칠 때마다 저장한다(NF-09).
- * 목표 횟수 하한이 상한보다 크면 고칠 때까지 저장하지 않는다. 그동안 저장소에는 마지막으로 맞았던 값이 남는다.
+ * 목표 횟수는 한 값이라 하한·상한이 어긋날 일이 없다(#153).
  */
 class RoutineExerciseViewModel(
     private val routineRepository: RoutineRepository,
@@ -182,7 +177,7 @@ class RoutineExerciseViewModel(
                     exerciseId = removed.exercise.id,
                     exerciseName = removed.exercise.nameKo,
                     setCount = current?.setCount ?: removed.setCount,
-                    target = current?.target?.takeIf { it.hasValidRepsRange } ?: removed.target,
+                    target = current?.target ?: removed.target,
                     position = removed.position,
                 ),
             )
@@ -193,7 +188,6 @@ class RoutineExerciseViewModel(
 
     private fun update(next: Draft) {
         draft.value = next
-        if (!next.target.hasValidRepsRange) return
         writes.enqueue { routineRepository.updateRoutineExercise(routineExerciseId, next.setCount, next.target) }
     }
 

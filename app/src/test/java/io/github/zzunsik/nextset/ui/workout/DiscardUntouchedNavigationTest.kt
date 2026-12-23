@@ -116,6 +116,7 @@ class DiscardUntouchedNavigationTest {
         routine("등 루틴", PULL_UP)
         show()
         startTopRoutine("가슴 루틴")
+        compose.onNodeWithTag(WORKOUT_LIST_TAG).performScrollToNode(hasContentDescription("테스트 벤치 1세트 완료"))
         compose.onNodeWithContentDescription("테스트 벤치 1세트 완료").performClick()
         compose.waitUntil(TIMEOUT) { inProgress()?.exercises?.first()?.sets?.first()?.isCompleted == true }
 

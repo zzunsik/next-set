@@ -14,7 +14,7 @@ plugins {
 // versionCode는 versionName에서 계산한다: major * 10_000 + minor * 100 + patch(예: 0.1.0 → 100, 0.2.1 → 201).
 // 그래서 minor와 patch는 0~99만 쓴다. 시험판(-rc.N)은 정식판과 같은 versionCode를 쓴다.
 // 같은 계산이 scripts/release-version.mjs에 있고, CI가 릴리스 APK를 그 스크립트로 확인한다. 자세한 규칙은 AGENTS.md "릴리스".
-val appVersionName = "0.1.0"
+val appVersionName = "0.2.0-rc.1"
 val appVersionCode = run {
     val match = Regex("""(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?""").matchEntire(appVersionName)
         ?: throw GradleException("versionName은 MAJOR.MINOR.PATCH 또는 MAJOR.MINOR.PATCH-rc.N 꼴이어야 합니다: $appVersionName")
@@ -39,7 +39,9 @@ val releaseKeyPassword = releaseSigningValue("NEXTSET_RELEASE_KEY_PASSWORD") ?: 
 
 android {
     namespace = "io.github.zzunsik.nextset"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "io.github.zzunsik.nextset"
@@ -66,6 +68,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            // 디버그 빌드는 패키지 이름이 io.github.zzunsik.nextset.debug라서 서명한 릴리스 앱 옆에 따로 설치되고
+            // 기록(데이터베이스)도 따로 쓴다(#176). 앱 이름은 src/debug/res/values/strings.xml이 "다음 세트 (디버그)"로 바꾼다.
+            // 코드 패키지(namespace, Kotlin 패키지)는 그대로다.
+            applicationIdSuffix = ".debug"
+        }
         release {
             // 코드와 리소스를 줄인다(R8). 근거와 확인한 흐름은 docs/architecture.md "코드 축소(R8)".
             isMinifyEnabled = true

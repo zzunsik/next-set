@@ -3,6 +3,7 @@ package io.github.zzunsik.nextset.data.repository
 import io.github.zzunsik.nextset.data.db.NextSetDatabase
 import io.github.zzunsik.nextset.data.repository.TestExercises.BENCH
 import io.github.zzunsik.nextset.data.repository.TestExercises.SQUAT
+import io.github.zzunsik.nextset.domain.model.RestEndSound
 import io.github.zzunsik.nextset.domain.model.ThemeMode
 import io.github.zzunsik.nextset.domain.rule.restSecondsFor
 import kotlinx.coroutines.flow.first
@@ -52,10 +53,43 @@ class SettingsPersistenceTest {
     }
 
     @Test
+    fun restEndSoundStartsFollowingTheRingerAndIsKeptAfterReopening() = runTest {
+        // SET-05: 처음 값은 벨소리 모드 따르기다.
+        TestDb(NextSetDatabase.build(context)).use { db ->
+            assertEquals(RestEndSound.FOLLOW_RINGER, db.settings.observeSettings().first().restEndSound)
+            db.settings.setRestEndSound(RestEndSound.ALWAYS)
+        }
+        TestDb(NextSetDatabase.build(context)).use { db ->
+            assertEquals(RestEndSound.ALWAYS, db.settings.observeSettings().first().restEndSound)
+        }
+    }
+
+    @Test
     fun defaultRestIsKeptAfterReopeningTheDatabase() = runTest {
         TestDb(NextSetDatabase.build(context)).use { db -> db.settings.setDefaultRestSeconds(225) }
         TestDb(NextSetDatabase.build(context)).use { db ->
             assertEquals(225, db.settings.observeSettings().first().defaultRestSeconds)
+        }
+    }
+
+    @Test
+    fun updateCheckStateIsKeptAfterReopeningTheDatabase() = runTest {
+        val at = java.time.Instant.parse("2026-12-01T09:00:00Z")
+        TestDb(NextSetDatabase.build(context)).use { db ->
+            // 처음 값은 자동 확인 켬이고 확인한 적이 없다(UPD-02).
+            val first = db.settings.observeSettings().first()
+            assertEquals(true, first.updateCheckEnabled)
+            assertEquals(null, first.updateCheckedAt)
+            db.settings.setUpdateCheckEnabled(false)
+            db.settings.recordUpdateCheck(at, "0.2.0")
+            db.settings.skipReleaseVersion("0.2.0")
+        }
+        TestDb(NextSetDatabase.build(context)).use { db ->
+            val settings = db.settings.observeSettings().first()
+            assertEquals(false, settings.updateCheckEnabled)
+            assertEquals(at, settings.updateCheckedAt)
+            assertEquals("0.2.0", settings.latestReleaseVersion)
+            assertEquals("0.2.0", settings.skippedReleaseVersion)
         }
     }
 }

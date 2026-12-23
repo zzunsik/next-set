@@ -176,15 +176,15 @@ class RoutineViewModelTest {
         val (weightReps, reps, duration) = repository.itemsOf(id).map { it.id }
 
         assertEquals(
-            listOf(TargetField.WEIGHT, TargetField.REPS_MIN, TargetField.REPS_MAX),
+            listOf(TargetField.WEIGHT, TargetField.REPS),
             exerciseSettings(id, weightReps).uiState.value.fields,
         )
-        assertEquals(listOf(TargetField.REPS_MIN, TargetField.REPS_MAX), exerciseSettings(id, reps).uiState.value.fields)
+        assertEquals(listOf(TargetField.REPS), exerciseSettings(id, reps).uiState.value.fields)
         assertEquals(listOf(TargetField.DURATION), exerciseSettings(id, duration).uiState.value.fields)
     }
 
     @Test
-    fun weightAndRepRangeAreTypedWithTheNumberPadAndSaved() = runTest {
+    fun weightAndRepsAreTypedWithTheNumberPadAndSaved() = runTest {
         val id = routineWith("가슴", benchPress.id)
         val item = repository.itemsOf(id).single().id
         val vm = exerciseSettings(id, item)
@@ -194,14 +194,16 @@ class RoutineViewModelTest {
         vm.onNumberPadKey(NumberPadKey.DecimalPoint)
         vm.onNumberPadKey(NumberPadKey.Digit(5))
         vm.onNumberPadKey(NumberPadKey.Next)
-        vm.onNumberPadKey(NumberPadKey.Digit(8))
-        vm.onNumberPadKey(NumberPadKey.Next)
-        listOf(1, 2).forEach { vm.onNumberPadKey(NumberPadKey.Digit(it)) }
-        assertTrue("마지막 칸이라 다음 키가 완료다", vm.uiState.value.numberPad!!.isLastField)
+        listOf(1, 0).forEach { vm.onNumberPadKey(NumberPadKey.Digit(it)) }
+        assertTrue("횟수가 마지막 칸이라 다음 키가 완료다", vm.uiState.value.numberPad!!.isLastField)
         vm.onNumberPadKey(NumberPadKey.Next)
 
         assertNull("완료는 숫자판만 닫는다", vm.uiState.value.numberPad)
-        assertEquals(Target(weight = Weight(62_500), repsMin = 8, repsMax = 12), repository.itemsOf(id).single().target)
+        assertEquals(
+            "목표 횟수 한 값은 하한과 상한에 같게 저장한다",
+            Target(weight = Weight(62_500), repsMin = 10, repsMax = 10),
+            repository.itemsOf(id).single().target,
+        )
     }
 
     @Test
@@ -244,23 +246,20 @@ class RoutineViewModelTest {
         assertFalse(vm.uiState.value.canIncreaseSets)
     }
 
-    /** 입력 검증의 경계: 횟수 하한이 상한보다 크면 저장하지 않고 알린다. 같으면 저장한다. */
+    /** 예전에 범위로 저장한 목표 횟수(#153). 칸에는 하한이 보이고, 고치면 한 값으로 맞춰진다. */
     @Test
-    fun repRangeWithMinAboveMaxIsNotSaved() = runTest {
-        val id = routineWith("등", pushUp.id)
-        val vm = exerciseSettings(id, repository.itemsOf(id).single().id)
-        vm.onFieldClick(TargetField.REPS_MAX)
-        vm.onNumberPadKey(NumberPadKey.Digit(8))
-        vm.onFieldClick(TargetField.REPS_MIN)
-        vm.onNumberPadKey(NumberPadKey.Digit(9))
+    fun legacyRepRangeShowsTheLowerBoundAndEditingMakesItOneValue() = runTest {
+        val id = repository.addRoutine("등")
+        val item = repository.addRoutineExercise(id, pushUp.id, 3, Target(repsMin = 8, repsMax = 12))
+        val vm = exerciseSettings(id, item)
+        assertEquals(8, vm.uiState.value.target.amountOf(TargetField.REPS))
+        assertEquals("열기만 해서는 저장 값을 바꾸지 않는다", Target(repsMin = 8, repsMax = 12), repository.itemsOf(id).single().target)
 
-        assertTrue(vm.uiState.value.repsRangeInvalid)
-        assertEquals("마지막으로 맞았던 목표가 남는다", Target(repsMax = 8), repository.itemsOf(id).single().target)
+        vm.onFieldClick(TargetField.REPS)
+        assertEquals(8, vm.uiState.value.numberPad!!.focused.amount)
+        listOf(1, 5).forEach { vm.onNumberPadKey(NumberPadKey.Digit(it)) }
 
-        vm.onNumberPadKey(NumberPadKey.Backspace)
-        vm.onNumberPadKey(NumberPadKey.Digit(8))
-        assertFalse(vm.uiState.value.repsRangeInvalid)
-        assertEquals("하한과 상한이 같아도 된다", Target(repsMin = 8, repsMax = 8), repository.itemsOf(id).single().target)
+        assertEquals(Target(repsMin = 15, repsMax = 15), repository.itemsOf(id).single().target)
     }
 
     /** 목표를 비운 채 저장할 수 있다(RTN-04). */

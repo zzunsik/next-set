@@ -45,6 +45,10 @@ data class ExerciseFormKey(
 @Serializable
 data object HistoryKey : NavKey
 
+/** 종목별 기록(docs/DESIGN.md "종목별 기록", HIST-10~HIST-13). */
+@Serializable
+data class ExerciseHistoryKey(val exerciseId: String) : NavKey
+
 /** 설정(docs/DESIGN.md "설정"). 하단 내비게이션의 "설정" 탭이다. */
 @Serializable
 data object SettingsKey : NavKey
@@ -86,3 +90,12 @@ data class RoutineExerciseKey(val routineId: Long, val routineExerciseId: Long) 
 /** 백업 파일 내보내기와 가져오기(DATA-03, DATA-04). */
 @Serializable
 data object BackupKey : NavKey
+
+/** 알림이 열어 달라고 한 화면(#171). 화면 이동이 홈 위에 연다. */
+sealed interface ExternalOpen {
+    /** "운동 완료" 알림. 그 운동의 요약을 연다(LOG-15). */
+    data class Summary(val workoutId: Long) : ExternalOpen
+
+    /** 루틴과 달라진 운동의 "모든 세트 완료" 알림. 운동 중 화면을 열고 끝내기 물음(LOG-10)을 이어 간다. */
+    data class FinishWorkout(val workoutId: Long) : ExternalOpen
+}

@@ -23,6 +23,7 @@ import io.github.zzunsik.nextset.ui.exercise.EXERCISE_LIST_TAG
 import io.github.zzunsik.nextset.ui.exercise.TestExercises.pushUp
 import io.github.zzunsik.nextset.ui.home.HOME_LIST_TAG
 import io.github.zzunsik.nextset.ui.routine.FakeRoutineRepository
+import io.github.zzunsik.nextset.ui.routine.ROUTINE_EDIT_LIST_TAG
 import io.github.zzunsik.nextset.ui.settings.FakeBackupRepository
 import io.github.zzunsik.nextset.ui.settings.FakeLicenseRepository
 import io.github.zzunsik.nextset.ui.settings.FakeSettingsRepository
@@ -190,6 +191,9 @@ class DoubleTapNavigationTest {
 
         doubleTap(button(R.string.exercise_add_selected, 1))
 
+        // 새로 더한 종목이 펼쳐져 "종목 추가"가 화면 아래로 밀린다(#154). 펼친 행이 보이면 그 버튼까지 내린다.
+        waitFor(hasContentDescription(text(R.string.routine_exercise_collapse, pushUp.nameKo)))
+        compose.onNodeWithTag(ROUTINE_EDIT_LIST_TAG).performScrollToNode(routineEditor)
         waitFor(routineEditor)
         waitFor(hasText(pushUp.nameKo))
         val routine = routines.routines.value.single()

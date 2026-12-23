@@ -1,0 +1,115 @@
+package io.github.zzunsik.nextset.rest
+
+import android.app.NotificationManager
+import android.content.Context
+import android.media.AudioManager
+import android.os.Vibrator
+import android.os.VibratorManager
+import androidx.test.core.app.ApplicationProvider
+import io.github.zzunsik.nextset.domain.model.RestEndSound
+import io.github.zzunsik.nextset.domain.rest.RestCue
+import io.github.zzunsik.nextset.domain.rest.RestTimerRules
+import io.github.zzunsik.nextset.domain.rest.SetTimerCue
+import io.github.zzunsik.nextset.domain.rest.SignalOutput
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+/** 휴식 끝 소리 설정(SET-05, #155)에 따라 끝 신호를 어디로 내는지. 기기의 모드는 Robolectric으로 바꾼다. */
+@RunWith(RobolectricTestRunner::class)
+class RestEndSoundSignalerTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val audio = context.getSystemService(AudioManager::class.java)
+    private val notifications = context.getSystemService(NotificationManager::class.java)
+    private val vibrator: Vibrator = context.getSystemService(VibratorManager::class.java).defaultVibrator
+    private val played = mutableListOf<String>()
+    private var endSound = RestEndSound.ALWAYS
+
+    private val player = object : TonePlayer {
+        override fun play(cue: RestCue) {
+            played += "소리 $cue"
+        }
+
+        override fun playOnAlarm(cue: RestCue) {
+            played += "알람 $cue"
+        }
+
+        override fun playSetTimer(cue: SetTimerCue) {
+            played += "세트 $cue"
+        }
+    }
+    private val signaler = RestSignaler(context, endSound = { endSound }, tones = player)
+
+    @Before
+    fun setUp() {
+        shadowOf(vibrator).setHasVibrator(true)
+        notifications.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+    }
+
+    @Test
+    fun alwaysPlaysTheEndOnAlarmEvenInSilentAndVibrateMode() {
+        for (mode in listOf(AudioManager.RINGER_MODE_SILENT, AudioManager.RINGER_MODE_VIBRATE, AudioManager.RINGER_MODE_NORMAL)) {
+            audio.ringerMode = mode
+            assertEquals("모드 $mode", SignalOutput.ALARM, signaler.output(RestCue.END))
+        }
+        audio.ringerMode = AudioManager.RINGER_MODE_SILENT
+        signaler.signal(RestCue.END)
+        assertEquals(listOf("알람 END"), played)
+        assertFalse(shadowOf(vibrator).isVibrating)
+    }
+
+    @Test
+    fun alwaysDoesNotChangeEarlierCuesOrTheSetTimer() {
+        audio.ringerMode = AudioManager.RINGER_MODE_SILENT
+        signaler.signal(RestCue.WARNING)
+        signaler.signal(RestCue.COUNTDOWN)
+        signaler.signal(SetTimerCue.END)
+        assertEquals(emptyList<String>(), played)
+
+        audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
+        signaler.signal(RestCue.WARNING)
+        assertEquals(listOf("소리 WARNING"), played)
+    }
+
+    @Test
+    fun doNotDisturbSilencesTheEndEvenWithAlways() {
+        audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
+        notifications.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+        assertEquals(SignalOutput.NONE, signaler.output(RestCue.END))
+        signaler.signal(RestCue.END)
+        assertEquals(emptyList<String>(), played)
+    }
+
+    @Test
+    fun followRingerKeepsTheOldBehaviourAndIsReadForEverySignal() {
+        endSound = RestEndSound.FOLLOW_RINGER
+        audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
+        signaler.signal(RestCue.END)
+        audio.ringerMode = AudioManager.RINGER_MODE_VIBRATE
+        signaler.signal(RestCue.END)
+        assertTrue(shadowOf(vibrator).isVibrating)
+        // 휴식 중에 설정을 바꾸면 다음 끝 신호부터 따른다.
+        endSound = RestEndSound.ALWAYS
+        signaler.signal(RestCue.END)
+        assertEquals(listOf("소리 END", "알람 END"), played)
+    }
+
+    @Test
+    fun endChimeIsLongerThanTheOldBeepAndEndsBeforeTheRestIsCleared() {
+        // 예전 끝 소리는 짧은 비프 두 번(약 0.3초)이었다. 새 소리는 1초를 넘고, 휴식이 지워지기(2초) 전에 끝난다.
+        assertTrue(EndChime.durationMillis > 1_000)
+        assertTrue(EndChime.durationMillis < RestTimerRules.FINISHED_DISPLAY_MILLIS)
+        assertEquals((EndChime.SAMPLE_RATE * EndChime.durationMillis / 1000).toDouble(), EndChime.pcm.size.toDouble(), EndChime.SAMPLE_RATE / 100.0)
+        val peak = EndChime.pcm.maxOf { kotlin.math.abs(it.toInt()) }
+        assertTrue("충분히 크다", peak > Short.MAX_VALUE * 0.8)
+        assertTrue("잘리지 않는다", peak < Short.MAX_VALUE)
+        // 처음과 끝은 0 근처에서 시작하고 끝나 딸깍 소리가 없다.
+        assertTrue(kotlin.math.abs(EndChime.pcm.first().toInt()) < 100)
+        assertTrue(kotlin.math.abs(EndChime.pcm.last().toInt()) < 100)
+    }
+}
