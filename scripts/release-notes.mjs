@@ -66,9 +66,13 @@ export function readSha256(text) {
 }
 
 // apksigner verify --print-certs 출력에서 서명 인증서 SHA-256을 꺼내 AA:BB:… 꼴로 돌려준다.
-// 서명자가 하나가 아니면 거부한다.
+// 출력 꼴은 build-tools 버전마다 다르다. 예전 꼴은 `Signer #1 certificate SHA-256 digest: …`이고,
+// build-tools 37은 서명 방식을 붙여 `V2 Signer: certificate SHA-256 digest: …`(V3, V3.1도 같은 꼴)로 낸다(#188).
+// 서명 방식마다 같은 지문이 반복되면 하나로 본다. 지문이 없거나 서로 다른 지문이 있으면 거부한다.
+const CERT_SHA256_RE = /^(?:Signer #\d+|V\d+(?:\.\d+)? Signer(?: #\d+)?:) certificate SHA-256 digest: ([0-9a-fA-F]{64})\s*$/gm;
+
 export function readCertSha256(text) {
-  const digests = [...text.matchAll(/^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]{64})\s*$/gm)].map((m) => m[1]);
+  const digests = [...text.matchAll(CERT_SHA256_RE)].map((m) => m[1]);
   const unique = [...new Set(digests.map((d) => d.toLowerCase()))];
   if (unique.length !== 1) {
     throw new NotesError(`서명 인증서 SHA-256을 하나만 찾아야 합니다(찾은 수: ${unique.length}).`);
