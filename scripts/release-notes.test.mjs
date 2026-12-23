@@ -122,6 +122,34 @@ test('서명자 지문이 없거나 둘 이상이면 거부한다', () => {
   assert.throws(() => readCertSha256(two), NotesError);
 });
 
+// build-tools 37의 apksigner는 서명자 줄을 `V2 Signer: certificate …` 꼴로 낸다(#188).
+const CERT = '0123456789abcdef'.repeat(4);
+const CERT_COLON = '01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF';
+const signerV = (scheme, digest = CERT) => `${scheme} Signer: certificate DN: CN=Example
+${scheme} Signer: certificate SHA-256 digest: ${digest}
+${scheme} Signer: certificate SHA-1 digest: ${'1'.repeat(40)}
+${scheme} Signer: certificate MD5 digest: ${'2'.repeat(32)}
+`;
+
+test('서명 방식이 붙은 apksigner 출력(V2 Signer:)에서도 인증서 지문을 읽는다', () => {
+  assert.equal(readCertSha256(signerV('V2')), CERT_COLON);
+});
+
+test('서명 방식마다 같은 지문이 나오면 하나로 본다', () => {
+  assert.equal(readCertSha256(signerV('V2') + signerV('V3') + signerV('V3.1')), CERT_COLON);
+});
+
+test('서명 방식마다 지문이 다르면 거부한다', () => {
+  assert.throws(() => readCertSha256(signerV('V2') + signerV('V3', 'f'.repeat(64))), NotesError);
+});
+
+test('SHA-1·MD5 줄만 있으면 거부한다', () => {
+  const noSha256 = signerV('V2').split('\n').filter((line) => !line.includes('SHA-256')).join('\n');
+  assert.throws(() => readCertSha256(noSha256), NotesError);
+  const legacyNoSha256 = SIGNER.split('\n').filter((line) => !line.includes('SHA-256')).join('\n');
+  assert.throws(() => readCertSha256(legacyNoSha256), NotesError);
+});
+
 test('자리표시를 채우고 PR 목록을 접은 절로 붙인다', () => {
   const notes = buildNotes(SOURCE, { apkSha256: SHA, certSha256: 'AA:BB', prList: "## What's Changed\n* 지어낸 PR\n" });
   assert.ok(notes.includes(`SHA-256 \`${SHA}\``));
