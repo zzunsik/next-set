@@ -17,7 +17,10 @@ class AppTonePlayerTest {
     private val tones = mutableListOf<Pair<Int, Int>>()
     private val player = AppTonePlayer(
         newToneGenerator = { FakeToneGenerator(it) },
-        playEndChime = { usage -> log += "끝 ${if (usage == AudioAttributes.USAGE_ALARM) "알람" else "알림"}" },
+        playEndSound = { sound, usage ->
+            val name = if (sound === SetTimerEndTone) "세트 끝" else "끝"
+            log += "$name ${if (usage == AudioAttributes.USAGE_ALARM) "알람" else "알림"}"
+        },
     )
 
     private inner class FakeToneGenerator(stream: Int) : ToneGenerator(stream, 100) {
@@ -43,14 +46,14 @@ class AppTonePlayerTest {
     fun ordinaryCuesUseTheNotificationVolume() {
         RestCue.entries.forEach(player::play)
         SetTimerCue.entries.forEach(player::playSetTimer)
-        assertEquals(listOf("만듦 알림", "비프 알림", "비프 알림", "끝 알림", "비프 알림", "비프 알림", "끝 알림"), log)
+        assertEquals(listOf("만듦 알림", "비프 알림", "비프 알림", "끝 알림", "비프 알림", "비프 알림", "세트 끝 알림"), log)
     }
 
     @Test
     fun alarmCuesUseTheAlarmVolume() {
         RestCue.entries.forEach(player::playOnAlarm)
         SetTimerCue.entries.forEach(player::playSetTimerOnAlarm)
-        assertEquals(listOf("만듦 알람", "비프 알람", "비프 알람", "끝 알람", "비프 알람", "비프 알람", "끝 알람"), log)
+        assertEquals(listOf("만듦 알람", "비프 알람", "비프 알람", "끝 알람", "비프 알람", "비프 알람", "세트 끝 알람"), log)
     }
 
     @Test
@@ -78,5 +81,14 @@ class AppTonePlayerTest {
         player.release()
         player.playOnAlarm(RestCue.WARNING)
         assertEquals(listOf("만듦 알람", "비프 알람", "놓음 알람", "만듦 알람", "비프 알람"), log)
+    }
+
+    /** 세트 타이머는 끝 신호 직후 [AppTonePlayer.release]를 부른다. 비프 장치만 놓고 끝 소리는 건드리지 않는다. */
+    @Test
+    fun releaseRightAfterTheSetEndLetsOnlyTheBeepDeviceGo() {
+        player.playSetTimer(SetTimerCue.COUNTDOWN)
+        player.playSetTimer(SetTimerCue.END)
+        player.release()
+        assertEquals(listOf("만듦 알림", "비프 알림", "세트 끝 알림", "놓음 알림"), log)
     }
 }

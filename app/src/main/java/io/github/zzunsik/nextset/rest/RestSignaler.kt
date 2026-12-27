@@ -43,7 +43,8 @@ fun interface TonePlayer {
  * 휴식과 세트 타이머의 신호를 소리나 진동으로 낸다(REST-04, REST-05, SET-05, LOG-19). 신호마다 방해 금지 상태와
  * 벨소리 모드, 운동 중 소리 설정을 새로 읽어 휴식 중에 모드나 설정을 바꿔도 다음 신호부터 따른다(docs/rest-timer.md "소리와 진동").
  *
- * 끝나는 순간의 신호는 소리가 길고 여러 번 울리며, 진동도 두 번이라 앞의 신호와 구분된다.
+ * 끝나는 순간의 신호는 소리가 길고 진동도 두 번이라 앞의 신호와 구분된다. 끝 소리는 휴식([EndChime])과 세트
+ * 타이머([SetTimerEndTone])가 다르다(#207).
  *
  * @param endSound 운동 중 소리 설정(SET-05). 신호마다 부른다.
  */
@@ -142,7 +143,7 @@ class RestSignaler(
     }
 }
 
-/** 같은 소리와 진동을 쓰는 휴식의 신호. 남은 시간 알림은 휴식의 10초 전 신호와 같다(#192). */
+/** 같은 비프와 진동을 쓰는 휴식의 신호. 남은 시간 알림은 휴식의 10초 전 신호와 같다(#192). 끝 소리만 다르다(#207). */
 private fun SetTimerCue.asRestCue(): RestCue = when (this) {
     SetTimerCue.ALERT -> RestCue.WARNING
     SetTimerCue.COUNTDOWN -> RestCue.COUNTDOWN
@@ -153,41 +154,47 @@ private fun SetTimerCue.asRestCue(): RestCue = when (this) {
  * 앱이 내는 소리. 효과음 파일을 싣지 않는다(docs/rest-timer.md "소리").
  *
  * - 휴식 10초 전과 세트 타이머 알림, 둘의 카운트다운은 내장 톤(`ToneGenerator`)의 짧은 비프다.
- * - 끝 신호는 [EndChime]의 소리(약 1.8초)를 `AudioTrack`으로 낸다.
+ * - 끝 신호는 휴식이면 [EndChime](약 1.8초), 세트 타이머면 [SetTimerEndTone](1초)을 `AudioTrack`으로 낸다.
  * - 비프는 알림 스트림에, 끝 신호는 알림 용도(`USAGE_NOTIFICATION`)로 내 알림 음량을 따른다. "항상 울리기"면 둘 다
  *   알람(`STREAM_ALARM`, `USAGE_ALARM`)으로 내 알람 음량을 따르고 무음·진동 모드에서도 들린다(#155, #191).
  *
  * 장치를 만들지 못하면(오디오 자원이 모자람) 그 신호는 소리 없이 지나간다.
  *
  * @param newToneGenerator 받은 스트림에 내는 비프 장치를 만든다.
- * @param playEndChime 받은 용도로 끝 신호의 소리를 낸다.
+ * @param playEndSound 받은 소리를 받은 용도로 한 번 낸다.
  */
 class AppTonePlayer(
     private val newToneGenerator: (stream: Int) -> ToneGenerator = { ToneGenerator(it, VOLUME) },
-    private val playEndChime: (usage: Int) -> Unit = ::playEndChimeTrack,
+    private val playEndSound: (sound: EndSound, usage: Int) -> Unit = ::playEndSoundTrack,
 ) : TonePlayer {
     private var generator: ToneGenerator? = null
 
     /** [generator]가 소리를 내는 스트림. 장치는 만들 때 정한 스트림을 바꿀 수 없다. */
     private var generatorStream = AudioManager.STREAM_NOTIFICATION
 
-    override fun play(cue: RestCue) = play(cue, AudioManager.STREAM_NOTIFICATION, AudioAttributes.USAGE_NOTIFICATION)
+    override fun play(cue: RestCue) = playOnNotification(cue, EndChime)
 
-    override fun playOnAlarm(cue: RestCue) = play(cue, AudioManager.STREAM_ALARM, AudioAttributes.USAGE_ALARM)
+    override fun playOnAlarm(cue: RestCue) = playOnAlarm(cue, EndChime)
 
-    override fun playSetTimer(cue: SetTimerCue) = play(cue.asRestCue())
+    override fun playSetTimer(cue: SetTimerCue) = playOnNotification(cue.asRestCue(), SetTimerEndTone)
 
-    override fun playSetTimerOnAlarm(cue: SetTimerCue) = playOnAlarm(cue.asRestCue())
+    override fun playSetTimerOnAlarm(cue: SetTimerCue) = playOnAlarm(cue.asRestCue(), SetTimerEndTone)
 
-    private fun play(cue: RestCue, stream: Int, usage: Int) {
+    private fun playOnNotification(cue: RestCue, endSound: EndSound) =
+        play(cue, endSound, AudioManager.STREAM_NOTIFICATION, AudioAttributes.USAGE_NOTIFICATION)
+
+    private fun playOnAlarm(cue: RestCue, endSound: EndSound) =
+        play(cue, endSound, AudioManager.STREAM_ALARM, AudioAttributes.USAGE_ALARM)
+
+    private fun play(cue: RestCue, endSound: EndSound, stream: Int, usage: Int) {
         when (cue) {
             RestCue.WARNING -> beep(stream, 200)
             RestCue.COUNTDOWN -> beep(stream, 100)
-            RestCue.END -> playEndChime(usage)
+            RestCue.END -> playEndSound(endSound, usage)
         }
     }
 
-    /** 비프 장치만 놓는다. 끝 신호의 소리는 다 울린 뒤 스스로 놓는다(휴식은 끝 신호 2초 뒤 지워진다). */
+    /** 비프 장치만 놓는다. 끝 신호의 소리는 다 울린 뒤 스스로 놓는다(세트 타이머는 끝 신호 직후, 휴식은 2초 뒤 지워진다). */
     override fun release() {
         generator?.release()
         generator = null
@@ -212,9 +219,9 @@ class AppTonePlayer(
     }
 }
 
-/** [EndChime]을 [usage] 용도로 한 번 낸다. 다 울린 뒤 장치를 스스로 놓는다. */
-private fun playEndChimeTrack(usage: Int) {
-    val pcm = EndChime.pcm
+/** [sound]를 [usage] 용도로 한 번 낸다. 다 울린 뒤 장치를 스스로 놓는다. */
+private fun playEndSoundTrack(sound: EndSound, usage: Int) {
+    val pcm = sound.pcm
     val track = try {
         AudioTrack.Builder()
             .setAudioAttributes(
@@ -226,7 +233,7 @@ private fun playEndChimeTrack(usage: Int) {
             .setAudioFormat(
                 AudioFormat.Builder()
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setSampleRate(EndChime.SAMPLE_RATE)
+                    .setSampleRate(EndSound.SAMPLE_RATE)
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                     .build(),
             )
@@ -245,7 +252,7 @@ private fun playEndChimeTrack(usage: Int) {
         track.release()
         return
     }
-    Handler(Looper.getMainLooper()).postDelayed({ track.release() }, EndChime.durationMillis + RELEASE_MARGIN_MILLIS)
+    Handler(Looper.getMainLooper()).postDelayed({ track.release() }, sound.durationMillis + RELEASE_MARGIN_MILLIS)
 }
 
 private const val TAG = "RestTimer"

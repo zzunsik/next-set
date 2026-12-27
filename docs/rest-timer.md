@@ -672,7 +672,7 @@ Robolectric에서 알게 된 것
 - wake lock의 제한 시간은 휴식의 10분과 세트 시간 가운데 긴 쪽에 1분을 더한다. 세트 시간은 숫자판의 최대(59:59)를 넘지 않는다.
 - 신호 시각은 휴식과 같은 방식으로 끝나는 시각에서 매번 다시 계산한다(`SetTimerEngine`). 남은 시간 알림(SET-04), 5·4·3·2·1초 전의 카운트다운, 끝 신호다(#192). 카운트다운 시점은 휴식의 것(`RestTimerRules`)을 그대로 쓴다. 알림 시점이 5초면 카운트다운의 첫 신호와 겹치므로 한 번만 낸다. "끄기"는 남은 시간 알림만 끈다. 세트가 5초 이하면 남은 초부터 센다.
 - 낼 신호는 세트 시간으로 정한다. 시작한 뒤 신호를 세기까지 몇 ms가 걸려도 3초 세트의 3초 신호가 빠지지 않는다. 늦게 깨어나 다음 신호의 시각도 지났으면 앞의 신호는 버려 밀린 신호가 한꺼번에 나지 않는다. 끝 신호는 늦어도 낸다(#192).
-- 소리·진동·무음·방해 금지 판정과 운동 중 소리 설정(SET-05, #191)은 휴식 신호(REST-05)와 같다. 소리와 진동의 모양도 휴식과 같다(#192). 남은 시간 알림은 휴식 10초 전, 카운트다운은 휴식의 카운트다운, 끝은 휴식의 끝 신호를 쓴다. 소리 장치는 휴식과 따로 쥐고 타이머가 없어지면 놓는다.
+- 소리·진동·무음·방해 금지 판정과 운동 중 소리 설정(SET-05, #191)은 휴식 신호(REST-05)와 같다. 비프와 진동의 모양도 휴식과 같다(#192). 남은 시간 알림은 휴식 10초 전, 카운트다운은 휴식의 카운트다운, 끝은 휴식의 끝 진동을 쓴다. 끝 소리만 다르다(#207, 아래 "끝 소리"). 소리 장치는 휴식과 따로 쥐고 타이머가 없어지면 놓는다.
 - 0이 되면 끝 신호를 내고 저장소에서 그 세트를 완료한 뒤 휴식을 시작한다(`SetTimerCompletion`). 화면이 없어도 같은 길로 완료한다. 휴식 규칙은 화면에서 완료할 때와 같다.
 - 상태는 저장하지 않는다. 세는 도중 프로세스가 죽으면 타이머는 없어지고 세트는 미완료로 남는다. 앱을 다시 열어도 되살리지 않는다(#114 결정).
 
@@ -772,7 +772,8 @@ Live Updates와 부딪히는 점
 ### 끝 소리
 
 - 예전 끝 소리는 `ToneGenerator.TONE_PROP_BEEP2`(1200Hz 100ms 두 번, 약 0.3초)였다. 운동 중 음악이나 소음 속에서는 알아듣기 어렵다(이슈의 원인 후보 3).
-- 새 끝 소리는 앱이 만든 PCM이다(`rest/EndChime.kt`). 높아지는 짧은 소리 셋(약 1.3·1.6·2.1kHz)을 두 번, 모두 약 1.8초다. 가장 큰 진폭을 16비트 최대값의 90%로 맞춘다. 효과음 파일을 싣지 않는다. `AudioTrack`(정적 모드)으로 내고 다 울린 뒤 스스로 놓는다. 세트 타이머의 끝 신호도 같은 소리다.
+- 새 끝 소리는 앱이 만든 PCM이다(`rest/EndChime.kt`). 높아지는 짧은 소리 셋(약 1.3·1.6·2.1kHz)을 두 번, 모두 약 1.8초다. 가장 큰 진폭을 16비트 최대값의 90%로 맞춘다. 효과음 파일을 싣지 않는다. `AudioTrack`(정적 모드)으로 내고 다 울린 뒤 스스로 놓는다. 세트 타이머의 끝 신호도 같은 소리였다가 #207에서 바꿨다.
+- 세트 타이머의 끝 소리는 끊기지 않는 한 음 1초다(#207, `SetTimerEndTone`). 카운트다운의 비프가 길어진 것으로 들리게 `TONE_PROP_BEEP`과 같은 400Hz와 1200Hz를 같은 크기로 섞는다. 그 톤은 40ms짜리 한 번이라 `startTone()`에 긴 시간을 넘겨도 길어지지 않는다(문서: [AOSP `ToneGenerator.cpp`][tone-cpp], 2026-12-27 읽음). 앞뒤 8ms를 여닫아 딸깍 소리를 막고, 최대 진폭과 내는 방법(`AudioTrack`, 용도)은 휴식 끝 소리와 같다.
 - 용도는 알림(`USAGE_NOTIFICATION`)이라 알림 음량을 따른다. 10초 전과 카운트다운 비프는 그대로 `ToneGenerator`를 알림 스트림에 낸다. "항상 울리기"일 때는 다음 항목을 따른다.
 - 설정의 "운동 중 소리"(SET-05)가 "항상 울리기"면 휴식과 세트 타이머의 끝 신호를 용도 알람(`USAGE_ALARM`)으로, 비프를 알람 스트림(`STREAM_ALARM`)에 낸다(#191. #155에서는 휴식의 끝 신호만이었다). `ToneGenerator`는 만들 때 스트림이 정해지므로 설정이 바뀌면 쥐고 있던 것을 놓고 새로 만든다. 알람 스트림은 알람 음량을 따르고 벨소리 모드가 무음·진동이어도 꺼지지 않는다(문서: [AudioAttributes][ref-aa], [AudioManager][ref-am]). 방해 금지면 이때도 내지 않는다(`restEndSignalOutputFor`). 무음·진동 모드에서는 소리만 내고 진동은 따로 내지 않는다(이 PR의 판단).
 - 설정 값은 `app_settings.rest_end_sound`(스키마 버전 5)에 둔다. 이 기기의 설정이라 백업에 넣지 않는다(SET-04와 같다). `AppContainer`가 휴식 타이머나 세트 타이머를 만들 때부터 값을 계속 읽어 두고, 신호마다 지금 값을 쓴다.
@@ -913,6 +914,7 @@ API 레퍼런스
 [wl-bp]: https://developer.android.com/develop/background-work/background-tasks/awake/wakelock/best-practices
 [wl-vitals]: https://developer.android.com/topic/performance/vitals/excessive-wakelock
 [bg-audio]: https://developer.android.com/about/versions/17/changes/bg-audio
+[tone-cpp]: https://android.googlesource.com/platform/frameworks/av/+/refs/heads/main/media/libaudioclient/ToneGenerator.cpp
 [a17-all]: https://developer.android.com/about/versions/17/behavior-changes-all
 [a17-target]: https://developer.android.com/about/versions/17/behavior-changes-17
 [a15-all]: https://developer.android.com/about/versions/15/behavior-changes-all
