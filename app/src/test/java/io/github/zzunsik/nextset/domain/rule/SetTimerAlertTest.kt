@@ -1,5 +1,6 @@
 package io.github.zzunsik.nextset.domain.rule
 
+import io.github.zzunsik.nextset.domain.rest.SetTimerCue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -35,15 +36,29 @@ class SetTimerAlertTest {
 
     @Test
     fun pendingCuesIncludeTheAlertAndTheEnd() {
-        assertEquals(listOf(10, 0), pendingSetTimerCues(remainingMillis = 60_000, alertSeconds = 10))
-        assertEquals(listOf(10, 0), pendingSetTimerCues(remainingMillis = 10_000, alertSeconds = 10))
-        assertEquals(listOf(0), pendingSetTimerCues(remainingMillis = 9_999, alertSeconds = 10))
+        assertEquals(listOf(10, 5, 4, 3, 2, 1, 0), pendingSetTimerCues(remainingMillis = 60_000, alertSeconds = 10))
+        assertEquals(listOf(10, 5, 4, 3, 2, 1, 0), pendingSetTimerCues(remainingMillis = 10_000, alertSeconds = 10))
+        assertEquals(listOf(5, 4, 3, 2, 1, 0), pendingSetTimerCues(remainingMillis = 9_999, alertSeconds = 10))
     }
 
     @Test
     fun theEndCueRemainsWithoutAlert() {
-        assertEquals(listOf(0), pendingSetTimerCues(remainingMillis = 60_000, alertSeconds = null))
+        assertEquals(listOf(5, 4, 3, 2, 1, 0), pendingSetTimerCues(remainingMillis = 60_000, alertSeconds = null))
         assertEquals(listOf(0), pendingSetTimerCues(remainingMillis = 0, alertSeconds = null))
+    }
+
+    @Test
+    fun theAlertAtFiveIsTheFirstCountdownBeepNotAnExtraOne() {
+        assertEquals(listOf(5, 4, 3, 2, 1, 0), pendingSetTimerCues(remainingMillis = 30_000, alertSeconds = 5))
+        assertEquals(SetTimerCue.COUNTDOWN, setTimerCueAt(5))
+    }
+
+    @Test
+    fun cuesAreTheAlertThenTheCountdownThenTheEnd() {
+        assertEquals(
+            listOf(SetTimerCue.ALERT) + List(5) { SetTimerCue.COUNTDOWN } + SetTimerCue.END,
+            listOf(30, 5, 4, 3, 2, 1, 0).map(::setTimerCueAt),
+        )
     }
 
     @Test
