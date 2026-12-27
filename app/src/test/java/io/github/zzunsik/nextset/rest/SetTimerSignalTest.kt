@@ -3,12 +3,12 @@ package io.github.zzunsik.nextset.rest
 import android.app.NotificationManager
 import android.content.Context
 import android.media.AudioManager
+import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.test.core.app.ApplicationProvider
 import io.github.zzunsik.nextset.domain.rest.RestCue
 import io.github.zzunsik.nextset.domain.rest.SetTimerCue
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -40,9 +40,8 @@ class SetTimerSignalTest {
     @Test
     fun normalModePlaysTheSetTimerSound() {
         audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
-        signaler.signal(SetTimerCue.ALERT)
-        signaler.signal(SetTimerCue.END)
-        assertEquals(listOf(SetTimerCue.ALERT, SetTimerCue.END), tones)
+        SetTimerCue.entries.forEach(signaler::signal)
+        assertEquals(listOf(SetTimerCue.ALERT, SetTimerCue.COUNTDOWN, SetTimerCue.END), tones)
         assertFalse(shadowOf(vibrator).isVibrating)
     }
 
@@ -66,7 +65,10 @@ class SetTimerSignalTest {
     }
 
     @Test
-    fun theAlertVibratesTwiceShortly() {
-        assertArrayEquals(longArrayOf(0, 120, 100, 120), RestSignaler.SET_TIMER_ALERT_VIBRATION)
+    fun theVibrationsAreThoseOfTheRestTimer() {
+        // 알림은 200ms 한 번, 카운트다운은 80ms 한 번, 끝은 400ms 두 번이다.
+        assertEquals(VibrationEffect.createOneShot(200, VibrationEffect.DEFAULT_AMPLITUDE), RestSignaler.vibrationOf(SetTimerCue.ALERT))
+        assertEquals(VibrationEffect.createOneShot(80, VibrationEffect.DEFAULT_AMPLITUDE), RestSignaler.vibrationOf(SetTimerCue.COUNTDOWN))
+        assertEquals(VibrationEffect.createWaveform(longArrayOf(0, 400, 150, 400), -1), RestSignaler.vibrationOf(SetTimerCue.END))
     }
 }

@@ -73,7 +73,7 @@ class RestEndSoundSignalerTest {
             audio.ringerMode = mode
             played.clear()
             signalEveryCue()
-            assertEquals("모드 $mode", listOf("알람 WARNING", "알람 COUNTDOWN", "알람 END", "세트 알람 ALERT", "세트 알람 END"), played)
+            assertEquals("모드 $mode", listOf("알람 WARNING", "알람 COUNTDOWN", "알람 END", "세트 알람 ALERT", "세트 알람 COUNTDOWN", "세트 알람 END"), played)
         }
         assertFalse(shadowOf(vibrator).isVibrating)
     }
@@ -88,7 +88,7 @@ class RestEndSoundSignalerTest {
 
         audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
         signalEveryCue()
-        assertEquals(listOf("소리 WARNING", "소리 COUNTDOWN", "소리 END", "세트 ALERT", "세트 END"), played)
+        assertEquals(listOf("소리 WARNING", "소리 COUNTDOWN", "소리 END", "세트 ALERT", "세트 COUNTDOWN", "세트 END"), played)
     }
 
     @Test

@@ -14,6 +14,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class AppTonePlayerTest {
     private val log = mutableListOf<String>()
+    private val tones = mutableListOf<Pair<Int, Int>>()
     private val player = AppTonePlayer(
         newToneGenerator = { FakeToneGenerator(it) },
         playEndChime = { usage -> log += "끝 ${if (usage == AudioAttributes.USAGE_ALARM) "알람" else "알림"}" },
@@ -28,6 +29,7 @@ class AppTonePlayerTest {
 
         override fun startTone(toneType: Int, durationMs: Int): Boolean {
             log += "비프 $name"
+            tones += toneType to durationMs
             return true
         }
 
@@ -41,14 +43,21 @@ class AppTonePlayerTest {
     fun ordinaryCuesUseTheNotificationVolume() {
         RestCue.entries.forEach(player::play)
         SetTimerCue.entries.forEach(player::playSetTimer)
-        assertEquals(listOf("만듦 알림", "비프 알림", "비프 알림", "끝 알림", "비프 알림", "끝 알림"), log)
+        assertEquals(listOf("만듦 알림", "비프 알림", "비프 알림", "끝 알림", "비프 알림", "비프 알림", "끝 알림"), log)
     }
 
     @Test
     fun alarmCuesUseTheAlarmVolume() {
         RestCue.entries.forEach(player::playOnAlarm)
         SetTimerCue.entries.forEach(player::playSetTimerOnAlarm)
-        assertEquals(listOf("만듦 알람", "비프 알람", "비프 알람", "끝 알람", "비프 알람", "끝 알람"), log)
+        assertEquals(listOf("만듦 알람", "비프 알람", "비프 알람", "끝 알람", "비프 알람", "비프 알람", "끝 알람"), log)
+    }
+
+    @Test
+    fun theSetTimerBeepsOnceLikeTheRestTimer() {
+        player.playSetTimer(SetTimerCue.ALERT)
+        player.playSetTimer(SetTimerCue.COUNTDOWN)
+        assertEquals(listOf(ToneGenerator.TONE_PROP_BEEP to 200, ToneGenerator.TONE_PROP_BEEP to 100), tones)
     }
 
     @Test

@@ -24,6 +24,9 @@ class SetTimerControllerTest {
         override fun released() { log += "released" }
     }
 
+    /** 5초 전부터 1초마다의 신호. */
+    private val countdown = List(5) { "signal:COUNTDOWN" }
+
     private val completed = mutableListOf<SetTimerState>()
 
     private fun TestScope.controller(effects: FakeEffects, newRecord: Boolean = false) =
@@ -40,7 +43,7 @@ class SetTimerControllerTest {
         advanceTimeBy(61_000)
         runCurrent()
 
-        assertEquals(listOf("service", "signal:ALERT", "signal:END", "released"), effects.log)
+        assertEquals(listOf("service", "signal:ALERT") + countdown + listOf("signal:END", "released"), effects.log)
         assertEquals(listOf(10L), completed.map { it.setId })
         assertNull(timer.state.value)
     }
@@ -53,7 +56,7 @@ class SetTimerControllerTest {
         advanceTimeBy(11_000)
         runCurrent()
 
-        assertEquals(listOf("service", "signal:END", "released"), effects.log)
+        assertEquals(listOf("service") + countdown + listOf("signal:END", "released"), effects.log)
     }
 
     @Test
@@ -64,7 +67,7 @@ class SetTimerControllerTest {
         advanceTimeBy(61_000)
         runCurrent()
 
-        assertEquals(listOf("service", "signal:END", "released"), effects.log)
+        assertEquals(listOf("service") + countdown + listOf("signal:END", "released"), effects.log)
     }
 
     @Test

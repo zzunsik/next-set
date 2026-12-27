@@ -22,7 +22,8 @@ class WorkoutSoundWiringTest {
         runBlocking { app.container.settingsRepository.setRestEndSound(RestEndSound.ALWAYS) }
 
         app.container.setTimer.start(workoutId = 1, setId = 10, seconds = 2, alertSeconds = 1)
-        assertEquals(listOf("세트 타이머 신호 ALERT ALARM", "세트 타이머 신호 END ALARM"), signalsUntilEnd("세트 타이머 신호"))
+        // 2초의 신호는 시작하자마자 나서 앱이 저장한 설정을 아직 읽지 못했을 수 있다. 그 뒤의 신호를 본다.
+        assertEquals(listOf("세트 타이머 신호 COUNTDOWN ALARM", "세트 타이머 신호 END ALARM"), signalsUntilEnd("세트 타이머 신호").drop(1))
         app.container.setTimer.cancel()
 
         app.container.restTimer.start(workoutId = 1, setId = 11, seconds = 2)

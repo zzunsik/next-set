@@ -134,24 +134,25 @@ class RestSignaler(
             RestCue.END -> VibrationEffect.createWaveform(END_VIBRATION, -1)
         }
 
-        /** 세트 타이머의 진동. 남은 시간 알림은 짧게 두 번이라 휴식의 신호와 구분된다. 끝은 휴식의 끝과 같다. */
-        fun vibrationOf(cue: SetTimerCue): VibrationEffect = when (cue) {
-            SetTimerCue.ALERT -> VibrationEffect.createWaveform(SET_TIMER_ALERT_VIBRATION, -1)
-            SetTimerCue.END -> VibrationEffect.createWaveform(END_VIBRATION, -1)
-        }
-
-        /** 세트 타이머 알림의 진동: 쉼 0ms, 120ms 울림, 100ms 쉼, 120ms 울림. */
-        val SET_TIMER_ALERT_VIBRATION = longArrayOf(0, 120, 100, 120)
+        /** 세트 타이머의 진동. 휴식의 같은 신호와 같다(#192). */
+        fun vibrationOf(cue: SetTimerCue): VibrationEffect = vibrationOf(cue.asRestCue())
 
         /** 끝의 진동: 쉼 0ms, 400ms 울림, 150ms 쉼, 400ms 울림. */
         val END_VIBRATION = longArrayOf(0, 400, 150, 400)
     }
 }
 
+/** 같은 소리와 진동을 쓰는 휴식의 신호. 남은 시간 알림은 휴식의 10초 전 신호와 같다(#192). */
+private fun SetTimerCue.asRestCue(): RestCue = when (this) {
+    SetTimerCue.ALERT -> RestCue.WARNING
+    SetTimerCue.COUNTDOWN -> RestCue.COUNTDOWN
+    SetTimerCue.END -> RestCue.END
+}
+
 /**
  * 앱이 내는 소리. 효과음 파일을 싣지 않는다(docs/rest-timer.md "소리").
  *
- * - 10초 전과 카운트다운, 세트 타이머 알림은 내장 톤(`ToneGenerator`)의 짧은 비프다.
+ * - 휴식 10초 전과 세트 타이머 알림, 둘의 카운트다운은 내장 톤(`ToneGenerator`)의 짧은 비프다.
  * - 끝 신호는 [EndChime]의 소리(약 1.8초)를 `AudioTrack`으로 낸다.
  * - 비프는 알림 스트림에, 끝 신호는 알림 용도(`USAGE_NOTIFICATION`)로 내 알림 음량을 따른다. "항상 울리기"면 둘 다
  *   알람(`STREAM_ALARM`, `USAGE_ALARM`)으로 내 알람 음량을 따르고 무음·진동 모드에서도 들린다(#155, #191).
@@ -174,25 +175,15 @@ class AppTonePlayer(
 
     override fun playOnAlarm(cue: RestCue) = play(cue, AudioManager.STREAM_ALARM, AudioAttributes.USAGE_ALARM)
 
-    override fun playSetTimer(cue: SetTimerCue) =
-        playSetTimer(cue, AudioManager.STREAM_NOTIFICATION, AudioAttributes.USAGE_NOTIFICATION)
+    override fun playSetTimer(cue: SetTimerCue) = play(cue.asRestCue())
 
-    override fun playSetTimerOnAlarm(cue: SetTimerCue) =
-        playSetTimer(cue, AudioManager.STREAM_ALARM, AudioAttributes.USAGE_ALARM)
+    override fun playSetTimerOnAlarm(cue: SetTimerCue) = playOnAlarm(cue.asRestCue())
 
     private fun play(cue: RestCue, stream: Int, usage: Int) {
         when (cue) {
-            RestCue.WARNING -> beep(stream, ToneGenerator.TONE_PROP_BEEP, 200)
-            RestCue.COUNTDOWN -> beep(stream, ToneGenerator.TONE_PROP_BEEP, 100)
+            RestCue.WARNING -> beep(stream, 200)
+            RestCue.COUNTDOWN -> beep(stream, 100)
             RestCue.END -> playEndChime(usage)
-        }
-    }
-
-    /** 남은 시간 알림은 높이가 다른 짧은 소리 두 번(TONE_PROP_ACK)이라 휴식의 신호와 구분된다. 끝은 휴식의 끝과 같다. */
-    private fun playSetTimer(cue: SetTimerCue, stream: Int, usage: Int) {
-        when (cue) {
-            SetTimerCue.ALERT -> beep(stream, ToneGenerator.TONE_PROP_ACK, 300)
-            SetTimerCue.END -> playEndChime(usage)
         }
     }
 
@@ -202,7 +193,7 @@ class AppTonePlayer(
         generator = null
     }
 
-    private fun beep(stream: Int, tone: Int, millis: Int) {
+    private fun beep(stream: Int, millis: Int) {
         // 설정이 바뀌어 스트림이 달라졌으면 쥐고 있던 장치를 놓고 새로 만든다.
         if (generatorStream != stream) release()
         val generator = generator ?: try {
@@ -213,7 +204,7 @@ class AppTonePlayer(
         } catch (_: RuntimeException) {
             return
         }
-        generator.startTone(tone, millis)
+        generator.startTone(ToneGenerator.TONE_PROP_BEEP, millis)
     }
 
     private companion object {
