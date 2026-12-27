@@ -43,6 +43,7 @@ import io.github.zzunsik.nextset.ui.component.PrimaryButton
 import io.github.zzunsik.nextset.ui.settings.dateText
 import io.github.zzunsik.nextset.ui.theme.NextSetTheme
 import io.github.zzunsik.nextset.ui.workout.elapsedText
+import io.github.zzunsik.nextset.ui.workout.workoutDurationText
 import java.time.Instant
 import java.time.LocalDate
 
@@ -98,7 +99,7 @@ internal fun NextRoutineCard(
         )
         val counts = stringResource(R.string.home_routine_counts, routine.exerciseNames.size, routine.setCount)
         Text(
-            text = routine.lastMinutes?.let { stringResource(R.string.home_routine_minutes, counts, it) } ?: counts,
+            text = routine.lastMinutes?.let { stringResource(R.string.home_routine_last_duration, counts, workoutDurationText(it)) } ?: counts,
             style = NextSetTheme.typography.caption,
             color = colors.onAccent,
         )

@@ -65,7 +65,7 @@ class HomeScreenTest {
     fun topCardShowsTheNextRoutineAndStartsItWithOneTap() {
         show(HomeSamples.many)
         compose.onNodeWithText(text(R.string.home_next_label)).assertIsDisplayed()
-        compose.onNodeWithText(text(R.string.home_routine_minutes, text(R.string.home_routine_counts, 4, 12), 42)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.home_routine_last_duration, text(R.string.home_routine_counts, 4, 12), "42분")).assertIsDisplayed()
 
         compose.onNodeWithText(text(R.string.home_start)).performClick()
         assertEquals(listOf("start:2"), calls)
@@ -74,7 +74,7 @@ class HomeScreenTest {
     @Test
     fun tappingTheCardItselfAlsoStarts() {
         show(HomeSamples.many)
-        compose.onNodeWithText(text(R.string.home_routine_minutes, text(R.string.home_routine_counts, 4, 12), 42)).performClick()
+        compose.onNodeWithText(text(R.string.home_routine_last_duration, text(R.string.home_routine_counts, 4, 12), "42분")).performClick()
         assertEquals(listOf("start:2"), calls)
     }
 
