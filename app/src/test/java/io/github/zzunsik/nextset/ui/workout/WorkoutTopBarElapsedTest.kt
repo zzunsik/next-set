@@ -1,5 +1,6 @@
 package io.github.zzunsik.nextset.ui.workout
 
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -10,14 +11,18 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.height
 import io.github.zzunsik.nextset.ui.screenshot.LARGE_FONT_SCALE
 import io.github.zzunsik.nextset.ui.screenshot.SCREENSHOT_DEVICE
 import io.github.zzunsik.nextset.ui.theme.NextSetTheme
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.robolectric.RuntimeEnvironment
@@ -113,4 +118,51 @@ class WorkoutTopBarElapsedTest {
         assertEquals(before, listTop())
     }
 
+    @Test
+    fun onlyOneClockIsShownAroundTheTopBarEdge() = assertClockSwitchesAtTopBarEdge()
+
+    @Test
+    @Config(fontScale = LARGE_FONT_SCALE)
+    fun onlyOneClockIsShownAroundTheTopBarEdgeWithLargeFont() = assertClockSwitchesAtTopBarEdge()
+
+    /** 큰 숫자가 상단 바에 가려지기 시작하는 자리에서 경과 시간이 상단 바로 옮겨 가고, 목록은 들썩이지 않는다(#199). */
+    private fun assertClockSwitchesAtTopBarEdge() {
+        val listState = LazyListState()
+        compose.setContent {
+            NextSetTheme { WorkoutScreen(state = WorkoutSamples.many(), now = now, actions = WorkoutActions(), listState = listState) }
+        }
+        fun scrollTo(offset: Int) {
+            compose.runOnIdle { runBlocking { listState.scrollToItem(0, offset) } }
+            compose.waitForIdle()
+            assertEquals(0 to offset, listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset)
+        }
+        fun items() = listState.layoutInfo.visibleItemsInfo.associate { it.index to (it.offset to it.size) }
+        fun assertClock(where: String, inTopBar: Boolean) {
+            assertEquals("$where: 큰 숫자", if (inTopBar) 0 else 1, compose.onAllNodesWithText("32:00").fetchSemanticsNodes().size)
+            assertEquals("$where: 상단 바의 시간", if (inTopBar) 1 else 0,
+                compose.onAllNodesWithContentDescription("운동 시간 32분 0초").fetchSemanticsNodes().size)
+        }
+
+        scrollTo(0)
+        assertClock("맨 위", inTopBar = false)
+        val clock = compose.onNodeWithText("32:00").getBoundsInRoot()
+        val edge = with(compose.density) { (clock.top - listTop()).roundToPx() }
+        val height = with(compose.density) { clock.height.roundToPx() }
+
+        scrollTo(edge)
+        assertClock("큰 숫자가 상단 바에 닿은 자리", inTopBar = false)
+        val before = items()
+        scrollTo(edge + 1)
+        assertClock("큰 숫자가 가려지기 시작한 자리", inTopBar = true)
+        val after = items()
+        (before.keys intersect after.keys).forEach { index ->
+            val (offset, size) = before.getValue(index)
+            assertEquals("항목 $index", offset - 1 to size, after.getValue(index))
+        }
+        scrollTo(edge + height / 2)
+        assertClock("큰 숫자가 반쯤 가려진 자리", inTopBar = true)
+
+        scrollTo(0)
+        assertClock("다시 맨 위", inTopBar = false)
+    }
 }
