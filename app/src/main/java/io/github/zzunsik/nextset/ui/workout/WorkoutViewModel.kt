@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import io.github.zzunsik.nextset.domain.rule.setTimerElapsedSeconds
 import io.github.zzunsik.nextset.domain.rule.SetTimerAlert
+import io.github.zzunsik.nextset.domain.rest.RestTimer
 import io.github.zzunsik.nextset.domain.rest.SetTimer
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -99,6 +100,8 @@ class WorkoutViewModel(
     private val exerciseRepository: ExerciseRepository? = null,
     /** 시간 종목의 세트 타이머(LOG-18). 없으면 시작 버튼을 눌러도 아무 일도 없다. */
     private val setTimer: SetTimer? = null,
+    /** 휴식 타이머. 세트 타이머를 시작하면 끝낸다(LOG-18, #205). 휴식을 시작하는 것은 [WorkoutEvent.SetCompleted]를 받는 쪽이다. */
+    private val restTimer: RestTimer? = null,
 ) : ViewModel() {
     private val writes = Mutex()
     private val finisher = WorkoutFinisher(workoutRepository, routineRepository, clock) { Log.w(TAG, "루틴에 반영하지 못했다", it) }
@@ -257,7 +260,10 @@ class WorkoutViewModel(
 
     // ---- 세트 타이머(LOG-18) ----
 
-    /** 시간 종목의 세트를 입력 칸의 시간부터 거꾸로 센다. 칸이 비었거나 이미 완료한 세트면 시작하지 않는다. */
+    /**
+     * 시간 종목의 세트를 입력 칸의 시간부터 거꾸로 센다. 칸이 비었거나 이미 완료한 세트면 시작하지 않는다.
+     * 휴식 중이면 휴식을 끝낸다. 알림의 '타이머 시작'과 같다(#205). 두면 두 타이머의 카운트다운 소리가 겹친다.
+     */
     fun onSetTimerStart(setId: Long) {
         val timer = setTimer ?: return
         val (block, row) = uiState.value.findSet(setId) ?: return
@@ -268,7 +274,9 @@ class WorkoutViewModel(
         // 알림 시점은 시작하는 순간의 설정 값이다(SET-04).
         viewModelScope.launch {
             val alert = settingsRepository?.observeSettings()?.first()?.setTimerAlertSeconds ?: SetTimerAlert.DEFAULT_SECONDS
+            // 세트 타이머를 먼저 시작한다. 휴식을 먼저 끝내면 서비스가 둘 다 없다고 보고 멈출 수 있다(docs/rest-timer.md).
             timer.start(workoutId, setId, seconds, alert)
+            restTimer?.cancel()
         }
     }
 

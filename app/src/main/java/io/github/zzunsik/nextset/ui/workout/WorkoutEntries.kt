@@ -62,6 +62,7 @@ fun EntryProviderScope<NavKey>.workoutEntries(
                 settingsRepository = settingsRepository,
                 exerciseRepository = exerciseRepository,
                 setTimer = setTimer,
+                restTimer = restTimer,
             )
         }
         results.ResultEffect(pickedExercisesKey(ADD_EXERCISE_RESULT)) { ids -> viewModel.onExercisesPicked(ids) }
