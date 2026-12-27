@@ -211,7 +211,7 @@ internal fun restDurationText(seconds: Int): String {
 internal fun setTimerAlertLabel(seconds: Int): String =
     if (seconds == SetTimerAlert.OFF) stringResource(R.string.set_timer_alert_off) else stringResource(R.string.set_timer_alert_seconds, seconds)
 
-/** 휴식 끝 소리를 "벨소리 모드 따르기", "항상 울리기"로 적는다(SET-05). */
+/** 운동 중 소리를 "벨소리 모드 따르기", "항상 울리기"로 적는다(SET-05). */
 @Composable
 internal fun restEndSoundLabel(sound: RestEndSound): String = stringResource(
     when (sound) {

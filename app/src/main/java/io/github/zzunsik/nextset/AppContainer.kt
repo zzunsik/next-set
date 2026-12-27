@@ -108,8 +108,8 @@ class AppContainer(context: Context) {
     }
 
     /**
-     * 휴식 끝 소리 설정(SET-05). 신호를 낼 때 기다리지 않고 읽도록 앱 범위에서 저장소를 계속 본다.
-     * 휴식 타이머를 처음 쓸 때 읽기 시작하고, 첫 값을 읽기 전에는 처음 값(벨소리 모드 따르기)이다.
+     * 운동 중 소리 설정(SET-05). 신호를 낼 때 기다리지 않고 읽도록 앱 범위에서 저장소를 계속 본다.
+     * 휴식 타이머나 세트 타이머를 처음 쓸 때 읽기 시작하고, 첫 값을 읽기 전에는 처음 값(벨소리 모드 따르기)이다.
      */
     private val restEndSound: StateFlow<RestEndSound> by lazy {
         settingsRepository.observeSettings().map { it.restEndSound }
@@ -179,7 +179,7 @@ class AppContainer(context: Context) {
         SetTimerController(
             engine = SetTimerEngine(SystemClock::elapsedRealtime),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-            effects = AndroidSetTimerEffects(appContext),
+            effects = AndroidSetTimerEffects(appContext, signaler = RestSignaler(appContext, endSound = restEndSound::value)),
             complete = { state ->
                 setTimerCompletion(state)?.also { done ->
                     notificationSetActions.onSetTimerCompleted(done, appVisible = restTimer.isAppVisible)

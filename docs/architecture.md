@@ -561,7 +561,7 @@ erDiagram
 | `latest_release_version` | TEXT | 예 | 마지막 확인에서 읽은 최신 정식판의 versionName(UPD-04). 버전 3 |
 | `skipped_release_version` | TEXT | 예 | "이 버전 건너뛰기"로 고른 versionName(UPD-05). 버전 3 |
 | `whats_new_seen_version` | TEXT | 예 | 새 기능 카드를 본(닫은) 마지막 versionName(WN-02). 시험판은 `-rc.N`을 뗀 값. 비어 있으면 처음 설치인지로 정한다(docs/DESIGN.md "홈"). 스키마 버전 4에서 더했다(#147) |
-| `rest_end_sound` | TEXT | 아니오 | 휴식 끝 소리(SET-05). `FOLLOW_RINGER`(기본), `ALWAYS`. 스키마 버전 5에서 더했다(#155) |
+| `rest_end_sound` | TEXT | 아니오 | 운동 중 소리(SET-05). `FOLLOW_RINGER`(기본), `ALWAYS`. 스키마 버전 5에서 휴식 끝 소리로 더했고(#155), #191에서 뜻을 모든 신호로 넓히며 열 이름은 저장한 값을 이어 쓰려고 그대로 두었다 |
 
 - 행이 없으면 저장소 구현이 기본값을 돌려준다. 처음 쓸 때 행을 만든다.
 - 기본 휴식 시간의 초깃값은 120초(2분)다(협의). 늘리고 줄이는 폭 15초는 화면이 갖는 값이라 저장하지 않는다.
@@ -1178,7 +1178,7 @@ CI에서 빌드한 뒤 `git status --porcelain app/schemas`가 비어 있는지 
 | SET-01 | `app_settings.default_rest_seconds` | 저장소 | |
 | SET-02 | `app_settings.theme_mode` | 저장소, 화면 | `MainActivity`가 저장한 값으로 테마와 시스템 바를 정한다. API 31+에서는 `SystemNightModeSync`가 시스템 쪽 사본을 맞춰 시작 화면도 따른다 |
 | SET-03 | 없음 | `assets/licenses/`, 화면 | 위 "글꼴과 라이선스 고지" |
-| SET-05 | `app_settings.rest_end_sound` | 저장소, 화면, 타이머 | `AppContainer`가 값을 계속 읽어 `RestSignaler`의 끝 신호에 넘긴다(#155) |
+| SET-05 | `app_settings.rest_end_sound` | 저장소, 화면, 타이머 | `AppContainer`가 값을 계속 읽어 휴식과 세트 타이머의 `RestSignaler`에 넘긴다(#155, #191) |
 | DATA-01 | 전체 | `data` | 앱 내부 저장소의 데이터베이스 파일 하나 |
 | DATA-02 | 없음 | 빌드, 테스트 | 권한 허용 목록, 네트워크 접속 위치 테스트 |
 | DATA-03 | 전체 | `data/backup` | |

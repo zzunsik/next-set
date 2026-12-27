@@ -25,7 +25,7 @@ data class SettingsUiState(
     val themeMode: ThemeMode,
     /** 세트 타이머의 남은 시간 알림 시점(SET-04). 0은 끄기다. */
     val setTimerAlertSeconds: Int = SetTimerAlert.DEFAULT_SECONDS,
-    /** 휴식 끝 소리(SET-05). */
+    /** 운동 중 소리(SET-05). */
     val restEndSound: RestEndSound = RestEndSound.FOLLOW_RINGER,
     /** 앱을 열 때 새 버전을 확인한다(UPD-02). */
     val updateCheckEnabled: Boolean = true,

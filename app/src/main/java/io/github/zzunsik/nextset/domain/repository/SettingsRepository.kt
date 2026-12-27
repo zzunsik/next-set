@@ -23,7 +23,7 @@ interface SettingsRepository {
     /** SET-04. 고를 수 있는 값(끄기, 5초, 10초, 15초, 30초)이 아니면 [IllegalArgumentException]. */
     suspend fun setSetTimerAlertSeconds(seconds: Int)
 
-    /** 휴식 끝 소리(SET-05). */
+    /** 운동 중 소리(SET-05). */
     suspend fun setRestEndSound(sound: RestEndSound)
 
     /** 앱을 열 때 새 버전을 확인할지(UPD-02). */

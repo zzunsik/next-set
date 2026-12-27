@@ -6,8 +6,11 @@ import java.time.Instant
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 /**
- * 휴식 끝 소리(SET-05). [FOLLOW_RINGER]는 다른 신호처럼 벨소리 모드를 따르고(REST-05),
- * [ALWAYS]는 무음·진동 모드에서도 알람 음량으로 끝 신호를 소리로 낸다. 방해 금지 모드에서는 둘 다 내지 않는다.
+ * 운동 중 소리(SET-05). 휴식과 세트 타이머의 모든 신호에 쓴다. [FOLLOW_RINGER]는 벨소리 모드를 따르고(REST-05),
+ * [ALWAYS]는 무음·진동 모드에서도 알람 음량으로 소리를 낸다. 방해 금지 모드에서는 둘 다 내지 않는다.
+ *
+ * #191 전에는 휴식 끝 신호에만 써서 이름이 "휴식 끝 소리"였다. 저장한 값을 그대로 이어 쓰려고 열 이름
+ * (`app_settings.rest_end_sound`)을 두었고 코드 이름도 열과 같게 두었다.
  */
 enum class RestEndSound { FOLLOW_RINGER, ALWAYS }
 
@@ -19,7 +22,7 @@ data class Settings(
     val notificationPromptDeclined: Boolean = false,
     /** 세트 타이머의 남은 시간 알림 시점(초, SET-04). 0은 끄기다. */
     val setTimerAlertSeconds: Int = SetTimerAlert.DEFAULT_SECONDS,
-    /** 휴식 끝 소리(SET-05). */
+    /** 운동 중 소리(SET-05). */
     val restEndSound: RestEndSound = RestEndSound.FOLLOW_RINGER,
     /** 앱을 열 때 새 버전을 확인한다(UPD-02). */
     val updateCheckEnabled: Boolean = true,
