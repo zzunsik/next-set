@@ -16,6 +16,8 @@ import kotlinx.coroutines.withContext
  * 따라가지 않는다. GitHub API(`api.github.com`)는 인증 없는 요청 수에 한도가 있어 쓰지 않는다(#113).
  * 요청은 본문 없는 HEAD 하나이고 기록과 설정을 싣지 않는다. 새 HTTP 라이브러리 없이 [HttpURLConnection]을 쓴다.
  * `User-Agent`는 고정값 [USER_AGENT]로 정한다. 정하지 않으면 Android 기본값에 기기 모델과 OS 버전이 실린다(#182).
+ * HTTP 프록시를 거치면 플랫폼이 프록시로 보내는 CONNECT에 이 헤더 대신 시스템 속성 `http.agent`를 싣는다. 그래서 연결을 만들기
+ * 전에 속성도 같은 값으로 정한다(#198). 속성은 프로세스 전체가 함께 쓰지만 앱에서 접속하는 곳이 여기뿐이라 되돌리지 않는다.
  *
  * @param open 주소로 연결을 만든다. 테스트가 네트워크 없이 응답을 꾸밀 때 바꾼다.
  */
@@ -24,6 +26,7 @@ internal class GitHubReleaseRepository(
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ReleaseRepository {
     override suspend fun latestReleaseTag(): String? = withContext(dispatcher) {
+        System.setProperty(HTTP_AGENT_PROPERTY, USER_AGENT)
         val connection = try {
             open(URL(LATEST_URL))
         } catch (_: IOException) {
@@ -51,6 +54,7 @@ internal class GitHubReleaseRepository(
         const val LATEST_URL = "https://github.com/zzunsik/next-set/releases/latest"
         /** 기기·OS·앱 버전을 담지 않는 고정값이다(DATA-02). */
         const val USER_AGENT = "next-set"
+        private const val HTTP_AGENT_PROPERTY = "http.agent"
         private const val TAG_PREFIX = "https://github.com/zzunsik/next-set/releases/tag/"
         private const val TIMEOUT_MILLIS = 10_000
         private val TAG = Regex("^[A-Za-z0-9._-]{1,64}$")

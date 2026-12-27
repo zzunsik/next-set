@@ -5,10 +5,12 @@ import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 /** 최신 릴리스 태그 읽기(UPD-03, UPD-06). 네트워크 없이 응답을 꾸민 연결로 본다. */
@@ -38,6 +40,19 @@ class GitHubReleaseRepositoryTest {
     }
 
     private var opened: FakeConnection? = null
+    private var savedHttpAgent: String? = null
+
+    /** `http.agent`는 프로세스 전체가 함께 쓰므로 테스트가 끝나면 되돌린다. */
+    @Before
+    fun saveHttpAgent() {
+        savedHttpAgent = System.getProperty("http.agent")
+    }
+
+    @After
+    fun restoreHttpAgent() {
+        val saved = savedHttpAgent
+        if (saved == null) System.clearProperty("http.agent") else System.setProperty("http.agent", saved)
+    }
 
     private fun repository(code: Int, location: String?, failure: IOException? = null) = GitHubReleaseRepository(
         open = { url -> FakeConnection(url, code, location, failure).also { opened = it } },
@@ -90,5 +105,22 @@ class GitHubReleaseRepositoryTest {
         for (deviceInfo in listOf("Dalvik", "Linux", "Android", "Build/")) {
             assertFalse("User-Agent에 $deviceInfo", userAgent.contains(deviceInfo))
         }
+    }
+
+    @Test
+    fun fixesTheProxyUserAgentBeforeOpeningTheConnection() = runTest {
+        // Android가 앱을 띄울 때 넣는 기본값의 꼴이다. 프록시로 가는 CONNECT에는 요청 헤더 대신 이 속성이 실린다(#198, DATA-02).
+        System.setProperty("http.agent", "Dalvik/2.1.0 (Linux; U; Android 16; Test Model Build/TEST)")
+        var agentWhenOpened: String? = null
+        val repository = GitHubReleaseRepository(
+            open = { url ->
+                agentWhenOpened = System.getProperty("http.agent")
+                FakeConnection(url, 302, "https://github.com/zzunsik/next-set/releases/tag/v0.2.0")
+            },
+            dispatcher = Dispatchers.Unconfined,
+        )
+
+        assertEquals("v0.2.0", repository.latestReleaseTag())
+        assertEquals("next-set", agentWhenOpened)
     }
 }
