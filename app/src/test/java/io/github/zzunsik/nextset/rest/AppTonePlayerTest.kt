@@ -1,0 +1,73 @@
+package io.github.zzunsik.nextset.rest
+
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.ToneGenerator
+import io.github.zzunsik.nextset.domain.rest.RestCue
+import io.github.zzunsik.nextset.domain.rest.SetTimerCue
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** 신호를 알림과 알람 가운데 어느 음량으로 내는지, 비프 장치를 언제 새로 만들고 놓는지(SET-05, #191). */
+@RunWith(RobolectricTestRunner::class)
+class AppTonePlayerTest {
+    private val log = mutableListOf<String>()
+    private val player = AppTonePlayer(
+        newToneGenerator = { FakeToneGenerator(it) },
+        playEndChime = { usage -> log += "끝 ${if (usage == AudioAttributes.USAGE_ALARM) "알람" else "알림"}" },
+    )
+
+    private inner class FakeToneGenerator(stream: Int) : ToneGenerator(stream, 100) {
+        private val name = if (stream == AudioManager.STREAM_ALARM) "알람" else "알림"
+
+        init {
+            log += "만듦 $name"
+        }
+
+        override fun startTone(toneType: Int, durationMs: Int): Boolean {
+            log += "비프 $name"
+            return true
+        }
+
+        override fun release() {
+            log += "놓음 $name"
+            super.release()
+        }
+    }
+
+    @Test
+    fun ordinaryCuesUseTheNotificationVolume() {
+        RestCue.entries.forEach(player::play)
+        SetTimerCue.entries.forEach(player::playSetTimer)
+        assertEquals(listOf("만듦 알림", "비프 알림", "비프 알림", "끝 알림", "비프 알림", "끝 알림"), log)
+    }
+
+    @Test
+    fun alarmCuesUseTheAlarmVolume() {
+        RestCue.entries.forEach(player::playOnAlarm)
+        SetTimerCue.entries.forEach(player::playSetTimerOnAlarm)
+        assertEquals(listOf("만듦 알람", "비프 알람", "비프 알람", "끝 알람", "비프 알람", "끝 알람"), log)
+    }
+
+    @Test
+    fun changingTheSettingReleasesTheOldGeneratorAndMakesANewOne() {
+        player.play(RestCue.WARNING)
+        player.playOnAlarm(RestCue.COUNTDOWN)
+        player.play(RestCue.COUNTDOWN)
+        assertEquals(
+            listOf("만듦 알림", "비프 알림", "놓음 알림", "만듦 알람", "비프 알람", "놓음 알람", "만듦 알림", "비프 알림"),
+            log,
+        )
+    }
+
+    @Test
+    fun releaseLetsTheAlarmGeneratorGoAndTheNextBeepMakesANewOne() {
+        player.playOnAlarm(RestCue.WARNING)
+        player.release()
+        player.release()
+        player.playOnAlarm(RestCue.WARNING)
+        assertEquals(listOf("만듦 알람", "비프 알람", "놓음 알람", "만듦 알람", "비프 알람"), log)
+    }
+}

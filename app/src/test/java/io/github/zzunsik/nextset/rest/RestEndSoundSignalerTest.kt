@@ -20,7 +20,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
-/** 휴식 끝 소리 설정(SET-05, #155)에 따라 끝 신호를 어디로 내는지. 기기의 모드는 Robolectric으로 바꾼다. */
+/** 운동 중 소리 설정(SET-05, #155, #191)에 따라 신호를 어디로 내는지. 기기의 모드는 Robolectric으로 바꾼다. */
 @RunWith(RobolectricTestRunner::class)
 class RestEndSoundSignalerTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
@@ -41,6 +41,10 @@ class RestEndSoundSignalerTest {
 
         override fun playSetTimer(cue: SetTimerCue) {
             played += "세트 $cue"
+        }
+
+        override fun playSetTimerOnAlarm(cue: SetTimerCue) {
+            played += "세트 알람 $cue"
         }
     }
     private val signaler = RestSignaler(context, endSound = { endSound }, tones = player)
@@ -64,16 +68,47 @@ class RestEndSoundSignalerTest {
     }
 
     @Test
-    fun alwaysDoesNotChangeEarlierCuesOrTheSetTimer() {
+    fun alwaysPlaysEveryCueOnAlarmInEveryRingerMode() {
+        for (mode in listOf(AudioManager.RINGER_MODE_SILENT, AudioManager.RINGER_MODE_VIBRATE, AudioManager.RINGER_MODE_NORMAL)) {
+            audio.ringerMode = mode
+            played.clear()
+            signalEveryCue()
+            assertEquals("모드 $mode", listOf("알람 WARNING", "알람 COUNTDOWN", "알람 END", "세트 알람 ALERT", "세트 알람 END"), played)
+        }
+        assertFalse(shadowOf(vibrator).isVibrating)
+    }
+
+    @Test
+    fun followRingerPlaysEveryCueOnNotificationOnlyInNormalMode() {
+        endSound = RestEndSound.FOLLOW_RINGER
         audio.ringerMode = AudioManager.RINGER_MODE_SILENT
-        signaler.signal(RestCue.WARNING)
-        signaler.signal(RestCue.COUNTDOWN)
-        signaler.signal(SetTimerCue.END)
+        signalEveryCue()
         assertEquals(emptyList<String>(), played)
+        assertFalse(shadowOf(vibrator).isVibrating)
 
         audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
-        signaler.signal(RestCue.WARNING)
-        assertEquals(listOf("소리 WARNING"), played)
+        signalEveryCue()
+        assertEquals(listOf("소리 WARNING", "소리 COUNTDOWN", "소리 END", "세트 ALERT", "세트 END"), played)
+    }
+
+    @Test
+    fun doNotDisturbSilencesEveryCueEvenWithAlways() {
+        audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
+        for (filter in listOf(
+            NotificationManager.INTERRUPTION_FILTER_PRIORITY,
+            NotificationManager.INTERRUPTION_FILTER_ALARMS,
+            NotificationManager.INTERRUPTION_FILTER_NONE,
+        )) {
+            notifications.setInterruptionFilter(filter)
+            signalEveryCue()
+            assertEquals("필터 $filter", emptyList<String>(), played)
+        }
+        assertFalse(shadowOf(vibrator).isVibrating)
+    }
+
+    private fun signalEveryCue() {
+        RestCue.entries.forEach(signaler::signal)
+        SetTimerCue.entries.forEach(signaler::signal)
     }
 
     @Test

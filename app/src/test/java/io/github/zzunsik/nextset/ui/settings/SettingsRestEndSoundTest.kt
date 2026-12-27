@@ -18,7 +18,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** 설정의 "휴식 끝 소리"(SET-05, #155). */
+/** 설정의 "운동 중 소리"(SET-05, #155, #191). */
 class SettingsRestEndSoundViewModelTest {
     @get:Rule
     val main = MainDispatcherRule()
@@ -58,9 +58,9 @@ class SettingsRestEndSoundScreenTest {
                 )
             }
         }
-        compose.onNodeWithText("휴식 끝 소리").assertExists()
+        compose.onNodeWithText("운동 중 소리").assertExists()
         compose.onNodeWithText("벨소리 모드 따르기").performScrollTo().performClick()
-        compose.onNodeWithText("항상 울리기는 무음·진동 모드에서도 알람 음량으로 울려요. 방해 금지 모드에서는 울리지 않아요.").assertExists()
+        compose.onNodeWithText("휴식 타이머와 세트 타이머의 모든 소리에 적용돼요. 항상 울리기는 무음·진동 모드에서도 알람 음량으로 울려요. 방해 금지 모드에서는 울리지 않아요.").assertExists()
         compose.onNodeWithText("항상 울리기").performClick()
         assertEquals(listOf(RestEndSound.ALWAYS), chosen)
     }
