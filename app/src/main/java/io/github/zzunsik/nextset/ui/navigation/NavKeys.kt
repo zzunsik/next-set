@@ -9,6 +9,10 @@ import kotlinx.serialization.Serializable
 @Serializable
 data object HomeKey : NavKey
 
+/** 루틴(docs/DESIGN.md "루틴", RTN-06). 하단 내비게이션의 "루틴" 탭이다. 화면은 `routineEntries`가 잇는다. */
+@Serializable
+data object RoutineListKey : NavKey
+
 /** 종목 고르기의 두 가지 쓰임(docs/DESIGN.md "종목 고르기"). */
 @Serializable
 enum class ExercisePickerMode {

@@ -208,22 +208,14 @@ class HomeScreenTest {
         assertEquals(listOf("new"), calls)
     }
 
-    // RTN-05
+    // RTN-05는 루틴 화면이 맡는다(#212, RoutineListScreenTest).
 
     @Test
-    fun reorderShowsEveryRoutineAndOpensEditOnTap() {
+    fun listHasNoReorderButton() {
         show(HomeSamples.many)
-        scrollToText(text(R.string.home_reorder))
-        compose.onNodeWithText(text(R.string.home_reorder)).performClick()
-        compose.onNodeWithText(text(R.string.home_reorder_done)).assertIsDisplayed()
-        // 맨 위 카드의 루틴("등과 이두")도 목록에 들어온다.
-        scrollTo(hasContentDescription(text(R.string.home_routine_delete, "등과 이두")))
-        compose.onNodeWithContentDescription(text(R.string.home_routine_delete, "등과 이두")).assertExists()
-
-        scrollToText("하체")
-        compose.onNodeWithText("하체").performClick()
-        scrollTo(hasContentDescription(text(R.string.home_routine_delete, "어깨")))
-        compose.onNodeWithContentDescription(text(R.string.home_routine_delete, "어깨")).performClick()
-        assertEquals(listOf("edit:3", "delete:4"), calls)
+        scrollToText(text(R.string.routine_new))
+        compose.onNodeWithText(text(R.string.home_other_routines)).assertExists()
+        compose.onNodeWithText(text(R.string.routine_new)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.home_reorder)).assertDoesNotExist()
     }
 }

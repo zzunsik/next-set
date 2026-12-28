@@ -77,6 +77,7 @@
 
     <!-- 하단 내비게이션(docs/DESIGN.md "이동 구조") -->
     <string name="nav_home">홈</string>
+    <string name="nav_routines">루틴</string>
     <string name="nav_history">기록</string>
     <string name="nav_settings">설정</string>
 
@@ -392,9 +393,11 @@
     <!-- %1$s 날짜("11월 14일 (토)") -->
     <string name="home_last_done">지난번 %1$s</string>
     <string name="home_exercise_count">종목 %1$d개</string>
-    <!-- 루틴 행의 보조 줄. %1$s 종목 수, %2$s 지난번 -->
+    <!-- 루틴 행의 보조 줄. %1$s 종목 수, %2$s 지난번. 루틴 화면의 맨 위 루틴이면 %1$s "다음 루틴"이나 "직접 고름", %2$s 나머지 보조 줄 -->
     <string name="home_row_detail">%1$s · %2$s</string>
     <string name="home_other_routines">내 루틴</string>
+    <!-- 루틴 화면(docs/DESIGN.md "루틴"). 행과 메뉴의 글자는 홈과 함께 쓴다 -->
+    <string name="routine_list_title">루틴</string>
     <string name="home_reorder">순서 편집</string>
     <string name="home_reorder_done">완료</string>
     <string name="home_pin">맨 위에 올리기</string>
