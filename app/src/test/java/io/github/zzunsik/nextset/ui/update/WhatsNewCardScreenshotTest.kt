@@ -19,7 +19,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** 홈 맨 위의 새 기능 카드(WN-01). 0.2.0의 문구를 그대로 찍는다. */
+/** 홈 맨 위의 새 기능 카드(WN-01). 0.2.1의 문구를 그대로 찍는다. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = SCREENSHOT_DEVICE)
@@ -31,7 +31,7 @@ class WhatsNewCardScreenshotTest {
         compose.setContent {
             NextSetTheme {
                 Box(Modifier.background(NextSetTheme.colors.bg).padding(NextSetTheme.spacing.lg)) {
-                    WhatsNewCardFor(version = "0.2.0", onClose = {}, onMore = {}, modifier = Modifier.fillMaxWidth())
+                    WhatsNewCardFor(version = "0.2.1", onClose = {}, onMore = {}, modifier = Modifier.fillMaxWidth())
                 }
             }
         }

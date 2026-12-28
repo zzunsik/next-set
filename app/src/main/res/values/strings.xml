@@ -113,6 +113,12 @@
         <item>종목 이름을 누르면 그 종목의 기록과 흐름을 봐요.</item>
         <item>새 버전이 나오면 홈에서 알려 드려요.</item>
     </string-array>
+    <string-array name="whats_new_0_2_1">
+        <item>루틴 탭에서 루틴을 만들고, 고치고, 순서를 바꿔요.</item>
+        <item>운동 시간은 운동 시작을 누르거나 첫 세트를 완료할 때부터 흘러요.</item>
+        <item>타이머 소리가 미디어 음량을 따르고, 이어폰을 끼면 이어폰으로 나요.</item>
+        <item>휴식 시간을 10초 단위로 정해요.</item>
+    </string-array>
     <string name="update_notice_title">새 버전 %1$s%2$s 나왔어요.</string>
     <string name="update_notice_caption">눌러서 받는 곳을 열어요.</string>
     <string name="update_dialog_title">새 버전 %1$s</string>
