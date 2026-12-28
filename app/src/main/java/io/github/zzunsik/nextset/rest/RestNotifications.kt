@@ -90,7 +90,7 @@ class RestNotifications(private val context: Context) : WorkoutNotices {
 
     /**
      * 휴식 중 알림의 버튼. 순서대로 놓인다. 버튼을 더할 때는 여기에 더한다.
-     * 알림은 버튼을 3개까지 보여서 −15초는 앱 안의 휴식 바에만 둔다(#158 소유자 결정).
+     * 알림은 버튼을 3개까지 보여서 −10초는 앱 안의 휴식 바에만 둔다(#158 소유자 결정).
      */
     private fun restActions(next: NotificationNextSet?): List<NotificationCompat.Action> = listOfNotNull(
         NotificationCompat.Action(0, context.getString(R.string.rest_increase, RestTimerRules.STEP_SECONDS), action(RestTimerActionReceiver.ACTION_INCREASE)),

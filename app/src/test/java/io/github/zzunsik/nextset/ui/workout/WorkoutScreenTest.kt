@@ -313,4 +313,19 @@ class WorkoutScreenTest {
         val doneRow = block(2, "덤벨 플라이", listOf(done(14.0, 12)))
         assertTrue(WorkoutSamples.state(workout(doneRow)).exercises[0].sets[0].completed)
     }
+
+    /** 종목 머리의 휴식 시간 고르기(REST-03). #210 전에 15초 단위로 저장한 값도 고른 상태로 보인다. */
+    @Test
+    fun restTimeDialogOffersTenSecondStepsAndTheStoredValue() {
+        val picked = mutableListOf<Pair<String, Int?>>()
+        show(
+            WorkoutSamples.typical().copy(dialog = WorkoutDialog.RestTime("test-bench", "벤치 프레스", restSeconds = 75)),
+            WorkoutActions(onRestTimeChange = { id, seconds -> picked += id to seconds }),
+        )
+        fun option(label: String) = compose.onNode(hasText(label) and hasAnyAncestor(isDialog()))
+        option("1분 15초").performScrollTo().assertIsSelected()
+        option("1분 45초").assertDoesNotExist()
+        option("1분 10초").performScrollTo().performClick()
+        assertEquals(listOf<Pair<String, Int?>>("test-bench" to 70), picked)
+    }
 }

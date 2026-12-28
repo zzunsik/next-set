@@ -2,6 +2,8 @@ package io.github.zzunsik.nextset.ui.settings
 
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -77,10 +79,21 @@ class SettingsScreenTest {
         compose.onNodeWithText(text(R.string.settings_default_rest_note)).assertIsDisplayed()
         compose.onNodeWithText("30초").assertIsDisplayed()
 
-        compose.onNode(hasText("1분 15초") and hasClickAction() and hasAnyAncestor(isDialog())).performScrollTo().performClick()
+        compose.onNode(hasText("1분 10초") and hasClickAction() and hasAnyAncestor(isDialog())).performScrollTo().performClick()
 
-        assertEquals(listOf(75), restChanges)
+        assertEquals(listOf(70), restChanges)
         compose.onNode(isDialog()).assertDoesNotExist()
+    }
+
+    /** #210 전에 15초 단위로 저장한 값은 목록에 함께 보이고 고른 상태다. */
+    @Test
+    fun storedRestOffTheStepIsSelectedInTheDialog() {
+        show(SettingsUiState(defaultRestSeconds = 75, themeMode = ThemeMode.SYSTEM))
+        compose.onNodeWithText(text(R.string.settings_default_rest)).performClick()
+
+        compose.onNode(hasText("1분 15초") and hasClickAction() and hasAnyAncestor(isDialog())).performScrollTo().assertIsSelected()
+        compose.onNode(hasText("1분 10초") and hasClickAction() and hasAnyAncestor(isDialog())).assertIsNotSelected()
+        compose.onNode(hasText("1분 45초") and hasAnyAncestor(isDialog())).assertDoesNotExist()
     }
 
     @Test

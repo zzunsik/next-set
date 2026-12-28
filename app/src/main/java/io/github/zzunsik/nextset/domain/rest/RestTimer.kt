@@ -1,5 +1,6 @@
 package io.github.zzunsik.nextset.domain.rest
 
+import io.github.zzunsik.nextset.domain.model.Settings
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -53,7 +54,7 @@ data class RestTimerState(
     fun progress(now: Long): Float =
         if (totalMillis <= 0) 0f else (remainingMillis(now).toFloat() / totalMillis).coerceIn(0f, 1f)
 
-    /** "+15초"는 남은 시간이 10분이 될 때까지 누를 수 있다(docs/DESIGN.md `RestTimerBar`). */
+    /** "+10초"는 남은 시간이 10분이 될 때까지 누를 수 있다(docs/DESIGN.md `RestTimerBar`). */
     fun canIncrease(now: Long): Boolean = !finished && remainingMillis(now) < RestTimerRules.MAX_REMAINING_MILLIS
 }
 
@@ -61,10 +62,10 @@ data class RestTimerState(
 enum class RestCue { WARNING, COUNTDOWN, END }
 
 object RestTimerRules {
-    /** 늘리고 줄이는 폭(REST-02). */
-    const val STEP_SECONDS = 15
+    /** 늘리고 줄이는 폭(REST-02). 휴식 시간 고르기의 단위와 같다(#210). */
+    const val STEP_SECONDS = Settings.REST_STEP_SECONDS
 
-    /** "+15초"로 늘릴 수 있는 남은 시간의 끝(docs/DESIGN.md `RestTimerBar`). */
+    /** "+10초"로 늘릴 수 있는 남은 시간의 끝(docs/DESIGN.md `RestTimerBar`). */
     const val MAX_REMAINING_MILLIS = 10 * 60 * 1000L
 
     /** 끝난 뒤 "0:00"을 보이는 시간. */
