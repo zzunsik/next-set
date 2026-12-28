@@ -89,10 +89,21 @@ class RestTimerService : Service() {
                     // 다시 띄운 서비스에 다음 세트가 늦게 도착함, #158) 고친다.
                     if (current != shown && !controller.ongoingDismissed) notifications.updateOngoing(ongoing(current))
                     shown = current
+                    showZeroInTime(current)
                 }
             }
         }
         return START_NOT_STICKY
+    }
+
+    /** 0이 되기 직전에 알림을 한 번 더 올려 카운트다운을 "0:00" 글자로 바꾼다(#214). 그 전에 타이머가 바뀌면 collectLatest가 버린다. */
+    private suspend fun showZeroInTime(current: Shown) {
+        val endsAt = (if (current.showsSet) current.set?.endsAt else current.rest?.takeUnless { it.finished }?.endsAt) ?: return
+        val wait = endsAt - RestTimerRules.NOTIFICATION_ZERO_LEAD_MILLIS - SystemClock.elapsedRealtime()
+        // 이미 지났으면 방금 올린 알림이 "0:00"이다.
+        if (wait <= 0) return
+        delay(wait)
+        if (!controller.ongoingDismissed) notifications.updateOngoing(ongoing(current))
     }
 
     /**
@@ -106,18 +117,19 @@ class RestTimerService : Service() {
     }
 
     /** 휴식 중 알림의 내용. [refresh]는 알림을 다시 보내라는 요청의 차례다. */
-    private data class Shown(val rest: RestTimerState?, val set: SetTimerState?, val next: NotificationNextSet?, val refresh: Int)
+    private data class Shown(val rest: RestTimerState?, val set: SetTimerState?, val next: NotificationNextSet?, val refresh: Int) {
+        /** 휴식 중이 아니라 세트 타이머의 남은 시간을 보인다. */
+        val showsSet: Boolean get() = (rest == null || rest.finished) && set != null
+    }
 
-    private fun ongoing(shown: Shown) = ongoing(shown.rest, shown.set, shown.next)
-
-    /** 휴식 중이면 휴식 중 알림, 아니면 세트 타이머 알림이다. [next]는 휴식 중인 운동의 다음 세트다(LOG-22). */
-    private fun ongoing(rest: RestTimerState?, set: SetTimerState?, next: NotificationNextSet?): Notification {
+    /** 휴식 중이면 휴식 중 알림, 아니면 세트 타이머 알림이다. 다음 세트는 휴식 중인 운동의 것만 보인다(LOG-22). */
+    private fun ongoing(shown: Shown): Notification {
         val elapsed = SystemClock.elapsedRealtime()
         val wall = System.currentTimeMillis()
-        return if ((rest == null || rest.finished) && set != null) {
-            notifications.ongoingSetTimer(set, elapsed, wall)
+        return if (shown.showsSet && shown.set != null) {
+            notifications.ongoingSetTimer(shown.set, elapsed, wall)
         } else {
-            notifications.ongoing(rest, elapsed, wall, next?.takeIf { it.workoutId == rest?.workoutId })
+            notifications.ongoing(shown.rest, elapsed, wall, shown.next?.takeIf { it.workoutId == shown.rest?.workoutId })
         }
     }
 

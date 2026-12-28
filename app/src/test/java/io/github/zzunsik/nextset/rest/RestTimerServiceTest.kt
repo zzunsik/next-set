@@ -3,10 +3,14 @@ package io.github.zzunsik.nextset.rest
 import android.annotation.SuppressLint
 import android.app.NotificationManager
 import android.os.Looper
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.github.zzunsik.nextset.NextSetApplication
 import io.github.zzunsik.nextset.R
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -78,6 +82,55 @@ class RestTimerServiceTest {
         assertTrue("다 나면 멈춘다", service.isStoppedBySelf)
         assertNull(ongoing())
         controller.destroy()
+    }
+
+    /**
+     * 시스템이 세는 카운트다운은 0이 되면 "−00:01"로 넘어간다. 앱이 0이 된 뒤에 고치면 그 사이에 보인다(#214).
+     * 그래서 0이 되기 직전에, 카운트다운이 이미 0초를 보일 때 "0:00" 글자로 바꾼다.
+     */
+    @Test
+    fun theRestCountdownIsReplacedJustBeforeZero() {
+        timer.start(workoutId = 1, setId = 10, seconds = 60)
+        val controller = Robolectric.buildService(RestTimerService::class.java).create().startCommand(0, 1)
+        idleMain()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(59_000))
+        assertEquals("카운트다운이 0초를 보이기 전에는 시스템이 센다", listOf(false, false), zeroShown())
+
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(700))
+        assertEquals("접힌 알림과 펼친 알림", listOf(true, true), zeroShown())
+        assertFalse("머리줄의 카운트다운도 멈춘다", ongoing().extras.getBoolean(NotificationCompat.EXTRA_SHOW_CHRONOMETER))
+        assertEquals("아직 휴식 중이라 +10초와 건너뛰기가 있다", 2, ongoing().actions.size)
+
+        timer.adjust(10)
+        idleMain()
+        assertEquals("늘리면 다시 센다", listOf(false, false), zeroShown())
+        timer.skip()
+        idleMain()
+        controller.destroy()
+    }
+
+    @Test
+    fun theSetTimerCountdownIsReplacedJustBeforeZero() {
+        app.container.setTimer.start(workoutId = 1, setId = 10, seconds = 60, alertSeconds = 0)
+        val controller = Robolectric.buildService(RestTimerService::class.java).create().startCommand(0, 1)
+        idleMain()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(59_000))
+        assertEquals(listOf(false, false), zeroShown())
+
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(700))
+        assertEquals(listOf(true, true), zeroShown())
+        app.container.setTimer.cancel()
+        idleMain()
+        controller.destroy()
+    }
+
+    /** 접힌 알림과 펼친 알림이 카운트다운 대신 "0:00" 글자를 보이는가. */
+    private fun zeroShown(): List<Boolean> = ongoing().let { listOf(it.contentView, it.bigContentView) }.map { views ->
+        val root = views.apply(app, FrameLayout(app))
+        val zero = root.findViewById<TextView>(R.id.timer_ended)
+        val counting = root.findViewById<View>(R.id.timer_chronometer)
+        assertTrue("둘 가운데 하나만 보인다", (zero.visibility == View.VISIBLE) != (counting.visibility == View.VISIBLE))
+        zero.visibility == View.VISIBLE && zero.text.toString() == "0:00"
     }
 
     @Test

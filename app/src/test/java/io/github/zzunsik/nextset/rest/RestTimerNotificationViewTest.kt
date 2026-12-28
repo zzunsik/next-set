@@ -2,7 +2,9 @@ package io.github.zzunsik.nextset.rest
 
 import android.app.Notification
 import android.content.Context
+import android.os.SystemClock
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Chronometer
 import android.widget.FrameLayout
 import android.widget.RemoteViews
@@ -20,6 +22,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 /** 남은 시간을 크게 보이는 알림 모양(#155). 종목과 값은 지어낸 것이다. */
 @RunWith(RobolectricTestRunner::class)
@@ -75,6 +79,72 @@ class RestTimerNotificationViewTest {
         assertFalse(notification.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
         val chronometer = notification.contentView.inflate().findViewById<Chronometer>(R.id.timer_chronometer)
         assertEquals(100_500L, chronometer.base)
+    }
+
+    @Test
+    fun endedTimersShowZeroHoweverLateTheyAreDrawn() {
+        for ((name, build) in endedNotifications()) {
+            val now = SystemClock.elapsedRealtime()
+            val notification = build(now)
+            // 알림을 만든 뒤 늦게 그릴수록 시계가 앞서 간다. 멈춘 시간도 그리는 순간에 정해지면 0을 지나친다.
+            val shown = listOf(0L, 600L, 1_900L).associateWith { late ->
+                val wait = now + late - SystemClock.elapsedRealtime()
+                if (wait > 0) ShadowSystemClock.advanceBy(Duration.ofMillis(wait))
+                listOf(notification.contentView, notification.bigContentView).flatMap { it.inflate().shownTimes() }.map { it.text.toString() }
+            }
+            assertEquals(name, listOf(0L, 600L, 1_900L).associateWith { listOf("0:00", "0:00") }, shown)
+        }
+    }
+
+    @Test
+    fun drawnCountdownSwitchesToZeroAndBack() {
+        // 시스템은 같은 모양의 알림을 고칠 때 이미 그린 뷰를 다시 쓴다. 2초 안에 새 타이머가 시작되면 다시 센다.
+        val now = SystemClock.elapsedRealtime()
+        val running = notifications.ongoing(state.copy(endsAt = now + 90_000), now, 1_000_000)
+        val ended = notifications.ongoing(state.copy(endsAt = now, finished = true), now, 1_000_000)
+        for (pick in listOf<(Notification) -> RemoteViews>({ it.contentView }, { it.bigContentView })) {
+            val root = pick(running).inflate()
+            assertEquals(listOf("01:30"), root.shownTimes().map { it.text.toString() })
+            pick(ended).reapply(context, root)
+            assertEquals(listOf("0:00"), root.shownTimes().map { it.text.toString() })
+            pick(running).reapply(context, root)
+            assertEquals(listOf("01:30"), root.shownTimes().map { it.text.toString() })
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "ko")
+    fun screenReaderNameOfTheTimeStaysTheSame() {
+        val now = SystemClock.elapsedRealtime()
+        val running = notifications.ongoing(state.copy(endsAt = now + 90_000), now, 1_000_000)
+        for (views in listOf(running.contentView, running.bigContentView)) {
+            val time = views.inflate().shownTimes().single()
+            assertTrue("시스템이 세는 시간을 읽는다", time is Chronometer)
+            assertEquals(Chronometer(context).apply { base = now - 90_000 }.contentDescription, time.contentDescription)
+        }
+        for ((name, build) in endedNotifications()) {
+            val notification = build(now)
+            for (views in listOf(notification.contentView, notification.bigContentView)) {
+                assertEquals(name, "0초", views.inflate().shownTimes().single().contentDescription)
+            }
+        }
+    }
+
+    /** 0이 되어 멈춘 알림. 휴식의 끝과 마지막 세트의 끝이다. 인자는 알림을 만드는 시각이고 그때 0이 됐다. */
+    private fun endedNotifications(): Map<String, (Long) -> Notification> = mapOf(
+        "휴식의 끝" to { now -> notifications.ongoing(state.copy(endsAt = now, finished = true), now, 1_000_000) },
+        "마지막 세트의 끝" to { now ->
+            val set = SetTimerState(workoutId = 1, setId = 10, endsAt = now, totalMillis = 45_000, alertSeconds = 10, finished = true)
+            notifications.ongoingSetTimer(set, now, 1_000_000)
+        },
+    )
+
+    /** 화면에 보이는 시간 글자. 라벨과 다음 세트를 뺀, 보이는 글자다. */
+    private fun View.shownTimes(): List<TextView> = when {
+        visibility != View.VISIBLE -> emptyList()
+        this is ViewGroup -> (0 until childCount).flatMap { getChildAt(it).shownTimes() }
+        this is TextView && id != R.id.timer_label && id != R.id.timer_detail -> listOf(this)
+        else -> emptyList()
     }
 
     @Test
