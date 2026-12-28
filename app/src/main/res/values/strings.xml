@@ -87,7 +87,7 @@
     <string name="settings_default_rest_note">휴식 시간을 따로 정한 종목은 그 값을 따라요.</string>
     <string name="settings_theme_mode">화면 모드</string>
     <string name="settings_set_timer_alert">세트 타이머 알림</string>
-    <string name="settings_set_timer_alert_note">시간 종목의 세트 타이머가 이만큼 남았을 때 소리나 진동으로 알려요. 끝날 때는 늘 알려요.</string>
+    <string name="settings_set_timer_alert_note">시간 종목의 세트 타이머가 이만큼 남았을 때 짧은 신호로 알려요. 끝날 때는 늘 알려요.</string>
     <string name="set_timer_alert_off">끄기</string>
     <string name="set_timer_alert_seconds">%1$d초 전</string>
     <string name="theme_mode_system">시스템 설정 따름</string>
