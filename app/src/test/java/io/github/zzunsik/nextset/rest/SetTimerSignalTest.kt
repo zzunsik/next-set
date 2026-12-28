@@ -18,7 +18,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
-/** 세트 타이머의 신호도 휴식 신호와 같은 벨소리 모드 판정(REST-05)을 따른다(LOG-19). */
+/** 세트 타이머의 신호도 휴식 신호와 같은 판정(REST-05)을 따른다(LOG-19). 소리는 벨소리 모드와 상관없이 난다(#214). */
 @RunWith(RobolectricTestRunner::class)
 class SetTimerSignalTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
@@ -46,18 +46,24 @@ class SetTimerSignalTest {
     }
 
     @Test
-    fun vibrateModeVibrates() {
+    fun vibrateModePlaysSoundAndVibrates() {
         audio.ringerMode = AudioManager.RINGER_MODE_VIBRATE
         signaler.signal(SetTimerCue.ALERT)
         assertTrue(shadowOf(vibrator).isVibrating)
-        assertEquals(emptyList<SetTimerCue>(), tones)
+        assertEquals(listOf(SetTimerCue.ALERT), tones)
     }
 
     @Test
-    fun silentAndDoNotDisturbGiveNothing() {
+    fun silentModePlaysSoundOnly() {
         audio.ringerMode = AudioManager.RINGER_MODE_SILENT
-        signaler.signal(SetTimerCue.END)
-        audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
+        SetTimerCue.entries.forEach(signaler::signal)
+        assertEquals(listOf(SetTimerCue.ALERT, SetTimerCue.COUNTDOWN, SetTimerCue.END), tones)
+        assertFalse(shadowOf(vibrator).isVibrating)
+    }
+
+    @Test
+    fun doNotDisturbGivesNothing() {
+        audio.ringerMode = AudioManager.RINGER_MODE_VIBRATE
         notifications.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
         signaler.signal(SetTimerCue.ALERT)
         assertEquals(emptyList<SetTimerCue>(), tones)

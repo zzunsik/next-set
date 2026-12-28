@@ -1,6 +1,7 @@
 package io.github.zzunsik.nextset.rest
 
 import io.github.zzunsik.nextset.domain.rest.RestTimerEngine
+import io.github.zzunsik.nextset.domain.rest.RestTimerRules
 import io.github.zzunsik.nextset.domain.rest.SetTimerCue
 import io.github.zzunsik.nextset.domain.rest.SetTimerEngine
 import io.github.zzunsik.nextset.domain.rest.SetTimerFinished
@@ -89,6 +90,20 @@ class TimerToneTest {
         assertEquals(1568.0, pitch(warning), 5.0)
         assertEquals(1568.0, pitch(countdown), 5.0)
         assertEquals(2093.0, pitch(end), 5.0)
+    }
+
+    @Test
+    fun theEndToneIsLongerThanTheOldBeepAndEndsBeforeTheRestIsCleared() {
+        // 예전 끝 소리는 짧은 비프 두 번(약 0.3초)이었다. 지금 소리는 1초를 넘고, 휴식이 지워지기(2초) 전에 끝난다.
+        assertTrue(TimerTone.END.durationMillis > 1_000)
+        assertTrue(TimerTone.END.durationMillis < RestTimerRules.FINISHED_DISPLAY_MILLIS)
+        assertEquals((TimerTone.SAMPLE_RATE * TimerTone.END.durationMillis / 1000).toDouble(), TimerTone.END.pcm.size.toDouble(), TimerTone.SAMPLE_RATE / 100.0)
+        val peak = TimerTone.END.pcm.maxOf { abs(it.toInt()) }
+        assertTrue("충분히 크다", peak > Short.MAX_VALUE * 0.8)
+        assertTrue("잘리지 않는다", peak < Short.MAX_VALUE)
+        // 처음과 끝은 0 근처에서 시작하고 끝나 딸깍 소리가 없다.
+        assertTrue(abs(TimerTone.END.pcm.first().toInt()) < 100)
+        assertTrue(abs(TimerTone.END.pcm.last().toInt()) < 100)
     }
 
     /** 세트가 끝나며 휴식이 바로 시작되면 소리가 나는 동안 서비스가 한 번도 멈추지 않는다(Android 17의 백그라운드 소리 제한). */

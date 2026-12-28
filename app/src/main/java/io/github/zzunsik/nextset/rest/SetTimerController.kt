@@ -13,14 +13,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 
-/** 세트 타이머가 바깥에 시키는 일. 앱에서는 서비스와 소리 장치이고 테스트는 기록만 한다. */
+/** 세트 타이머가 바깥에 시키는 일. 앱에서는 서비스와 신호이고 테스트는 기록만 한다. */
 interface SetTimerEffects {
     /** 타이머가 시작됐다. 휴식 타이머의 포그라운드 서비스를 띄운다. 띄우지 못해도 앱 안의 타이머는 돈다. */
     fun startService()
 
     fun signal(cue: SetTimerCue)
 
-    /** 타이머가 없어졌다(끝, 멈춤, 취소). 소리 장치를 놓는다. */
+    /** 타이머가 없어졌다(끝, 멈춤, 취소). 나고 있던 짧은 소리를 멈춘다. 끝 신호의 소리는 끝까지 둔다. */
     fun released()
 }
 

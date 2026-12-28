@@ -250,6 +250,23 @@ class BackupImportTest {
         }
     }
 
+    /** 없앤 설정 "운동 중 소리"의 값은 백업 파일에 넣은 적이 없다. 옛 값이 남은 기기에서도 내보내기와 가져오기가 그대로 된다(#214). */
+    @Test
+    fun anOldWorkoutSoundValueStaysOutOfTheBackupFile() = runTest {
+        TestDb().seed().use { db ->
+            db.fillWithMadeUpRecords()
+            val before = db.backup().exportText(NOW)
+            val dao = db.database.settingsDao()
+            dao.upsert(dao.get()!!.copy(unusedRestEndSound = "ALWAYS"))
+            assertEquals(before, db.backup().exportText(NOW))
+
+            db.backup().replaceAll(db.backup().check(BackupSamples.read(1)))
+
+            assertEquals(90, db.settings.observeSettings().first().defaultRestSeconds)
+            assertEquals("ALWAYS", dao.get()!!.unusedRestEndSound)
+        }
+    }
+
     @Test
     fun lastExportedAtStartsEmptyAndFollowsMarkExported() = runTest {
         TestDb().use { db ->

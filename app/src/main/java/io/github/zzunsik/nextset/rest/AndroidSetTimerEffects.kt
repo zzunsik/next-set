@@ -6,7 +6,7 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import io.github.zzunsik.nextset.domain.rest.SetTimerCue
 
-/** [SetTimerController]의 바깥 일을 안드로이드로 한다. 소리 장치는 휴식과 따로 쥔다. */
+/** [SetTimerController]의 바깥 일을 안드로이드로 한다. 나고 있는 소리는 휴식과 따로 쥐어, 한쪽 타이머가 없어져도 다른 쪽 소리를 멈추지 않는다. */
 class AndroidSetTimerEffects(
     private val context: Context,
     private val signaler: RestSignaler = RestSignaler(context),

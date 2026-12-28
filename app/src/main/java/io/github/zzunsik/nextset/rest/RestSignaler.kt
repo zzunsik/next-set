@@ -14,46 +14,33 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Log
-import io.github.zzunsik.nextset.domain.model.RestEndSound
 import io.github.zzunsik.nextset.domain.rest.RestCue
 import io.github.zzunsik.nextset.domain.rest.RingerMode
 import io.github.zzunsik.nextset.domain.rest.SetTimerCue
 import io.github.zzunsik.nextset.domain.rest.SignalOutput
-import io.github.zzunsik.nextset.domain.rest.restEndSignalOutputFor
+import io.github.zzunsik.nextset.domain.rest.signalOutputFor
 
 /** 소리를 내는 곳. 테스트는 낸 소리를 적어 두는 가짜를 넘긴다. */
 fun interface TonePlayer {
     fun play(cue: RestCue)
 
-    /** 알람 음량으로 낸다(SET-05의 "항상 울리기"). */
-    fun playOnAlarm(cue: RestCue) = play(cue)
-
     /** 세트 타이머의 신호(LOG-19). */
     fun playSetTimer(cue: SetTimerCue) {}
-
-    /** 세트 타이머의 신호를 알람 음량으로 낸다(SET-05의 "항상 울리기"). */
-    fun playSetTimerOnAlarm(cue: SetTimerCue) = playSetTimer(cue)
 
     /** 타이머가 없어져 더 낼 소리가 없다. 끝 신호의 소리는 끊지 않는다. */
     fun release() {}
 }
 
 /**
- * 휴식과 세트 타이머의 신호를 소리나 진동으로 낸다(REST-04, REST-05, SET-05, LOG-19). 신호마다 방해 금지 상태와
- * 벨소리 모드, 운동 중 소리 설정을 새로 읽어 휴식 중에 모드나 설정을 바꿔도 다음 신호부터 따른다(docs/rest-timer.md "소리와 진동").
+ * 휴식과 세트 타이머의 신호를 소리와 진동으로 낸다(REST-04, REST-05, LOG-19). 신호마다 방해 금지 상태와
+ * 벨소리 모드를 새로 읽어 휴식 중에 모드를 바꿔도 다음 신호부터 따른다(docs/rest-timer.md "소리와 진동").
  *
  * 끝나는 순간의 신호는 소리가 높고 길며 진동도 두 번이라 앞의 신호와 구분된다. 휴식과 세트 타이머의 신호는 같다(#207).
- *
- * @param endSound 운동 중 소리 설정(SET-05). 신호마다 부른다.
  */
 class RestSignaler(
     context: Context,
-    private val endSound: () -> RestEndSound,
     private val tones: TonePlayer = AppTonePlayer(),
 ) {
-    /** 운동 중 소리 설정 없이(벨소리 모드 따르기) 쓴다. 테스트가 쓴다. */
-    constructor(context: Context, tones: TonePlayer = AppTonePlayer()) : this(context, { RestEndSound.FOLLOW_RINGER }, tones)
-
     private val audioManager = context.getSystemService(AudioManager::class.java)
     private val notificationManager = context.getSystemService(NotificationManager::class.java)
     private val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -63,33 +50,22 @@ class RestSignaler(
         context.getSystemService(Vibrator::class.java)
     }
 
-    /** 지금 신호를 낸다면 어떻게 낼지. 휴식과 세트 타이머의 모든 신호가 같은 판정을 쓴다(SET-05, #191). */
-    fun output(): SignalOutput =
-        restEndSignalOutputFor(doNotDisturb = doNotDisturb(), ringerMode = ringerMode(), endSound = endSound())
-
-    /** 지금 [cue]를 낸다면 어떻게 낼지. 신호의 종류와 상관없이 [output]과 같다. */
-    fun output(cue: RestCue): SignalOutput = output()
+    /** 지금 신호를 낸다면 어떻게 낼지. 휴식과 세트 타이머의 모든 신호가 같은 판정을 쓴다. */
+    fun output(): SignalOutput = signalOutputFor(doNotDisturb = doNotDisturb(), ringerMode = ringerMode())
 
     /** 타이머가 없어졌다. 나고 있던 짧은 소리를 멈춘다. */
     fun release() = tones.release()
 
-    fun signal(cue: RestCue) {
-        when (output(cue)) {
-            SignalOutput.SOUND -> tones.play(cue)
-            SignalOutput.ALARM -> tones.playOnAlarm(cue)
-            SignalOutput.VIBRATION -> vibrate(cue)
-            SignalOutput.NONE -> Unit
-        }
-    }
+    fun signal(cue: RestCue) = emit(vibrationOf(cue)) { tones.play(cue) }
 
-    /** 세트 타이머의 신호(LOG-19). 소리·진동·무음·방해 금지 판정과 운동 중 소리 설정은 휴식 신호(REST-05, SET-05)와 같다. */
-    fun signal(cue: SetTimerCue) {
-        when (output()) {
-            SignalOutput.SOUND -> tones.playSetTimer(cue)
-            SignalOutput.ALARM -> tones.playSetTimerOnAlarm(cue)
-            SignalOutput.VIBRATION -> vibrate(vibrationOf(cue))
-            SignalOutput.NONE -> Unit
-        }
+    /** 세트 타이머의 신호(LOG-19). 소리·진동·방해 금지 판정은 휴식 신호(REST-05)와 같다. */
+    fun signal(cue: SetTimerCue) = emit(vibrationOf(cue)) { tones.playSetTimer(cue) }
+
+    private fun emit(vibration: VibrationEffect, playSound: () -> Unit) {
+        val output = output()
+        if (output == SignalOutput.NONE) return
+        playSound()
+        if (output == SignalOutput.SOUND_AND_VIBRATION) vibrate(vibration)
     }
 
     /** `INTERRUPTION_FILTER_UNKNOWN`(읽지 못함)과 `ALL`은 꺼진 것으로 본다. */
@@ -106,8 +82,6 @@ class RestSignaler(
         AudioManager.RINGER_MODE_VIBRATE -> RingerMode.VIBRATE
         else -> RingerMode.NORMAL
     }
-
-    private fun vibrate(cue: RestCue) = vibrate(vibrationOf(cue))
 
     private fun vibrate(effect: VibrationEffect) {
         val vibrator = vibrator?.takeIf { it.hasVibrator() } ?: return
@@ -157,10 +131,10 @@ fun interface PlayingSound {
 /**
  * 앱이 내는 소리. 효과음 파일을 싣지 않는다(docs/rest-timer.md "타이머 소리").
  *
- * 휴식과 세트 타이머가 같은 소리([TimerTone])를 낸다. 모두 알림 음량을 따르고, "항상 울리기"면 알람 음량을 따라
- * 무음·진동 모드에서도 들린다(#155, #191). 용도는 [usage]가 정한다.
+ * 휴식과 세트 타이머가 같은 소리([TimerTone])를 낸다. 모두 미디어 소리라 이어폰이 연결돼 있으면 이어폰으로 나고
+ * 미디어 음량을 따른다(#214). 용도는 [USAGE]가 정한다. 오디오 포커스를 요청하지 않아 듣던 음악은 멈추거나 줄지 않는다.
  *
- * 소리마다 장치를 새로 만들고 다 울리면 놓는다. 그래서 앞 소리가 뒤 소리를 끊지 않고, 설정이 바뀌면 다음 소리부터 따른다.
+ * 소리마다 장치를 새로 만들고 다 울리면 놓는다. 그래서 앞 소리가 뒤 소리를 끊지 않고, 이어폰을 빼면 다음 소리부터 스피커로 난다.
  *
  * @param playSound 받은 소리를 받은 용도로 한 번 낸다. 장치를 만들지 못하면(오디오 자원이 모자람) 소리 없이 지나가고 null이다.
  */
@@ -170,24 +144,17 @@ class AppTonePlayer(
     /** 마지막으로 낸 짧은 소리(끝 신호가 아닌 것). 타이머가 없어지면 멈춘다. */
     private var shortSound: PlayingSound? = null
 
-    override fun play(cue: RestCue) = play(cue, onAlarm = false)
-
-    override fun playOnAlarm(cue: RestCue) = play(cue, onAlarm = true)
-
-    override fun playSetTimer(cue: SetTimerCue) = play(cue.asRestCue())
-
-    override fun playSetTimerOnAlarm(cue: SetTimerCue) = playOnAlarm(cue.asRestCue())
-
     /** 신호와 [release]는 서로 다른 스레드에서 올 수 있다. 막 내기 시작한 소리를 놓치지 않게 차례로 한다. */
     @Synchronized
-    private fun play(cue: RestCue, onAlarm: Boolean) {
-        val usage = usage(onAlarm)
+    override fun play(cue: RestCue) {
         when (cue) {
-            RestCue.WARNING -> shortSound = playSound(TimerTone.WARNING, usage)
-            RestCue.COUNTDOWN -> shortSound = playSound(TimerTone.COUNTDOWN, usage)
-            RestCue.END -> playSound(TimerTone.END, usage)
+            RestCue.WARNING -> shortSound = playSound(TimerTone.WARNING, USAGE)
+            RestCue.COUNTDOWN -> shortSound = playSound(TimerTone.COUNTDOWN, USAGE)
+            RestCue.END -> playSound(TimerTone.END, USAGE)
         }
     }
+
+    override fun playSetTimer(cue: SetTimerCue) = play(cue.asRestCue())
 
     /**
      * 나고 있던 짧은 소리를 멈춘다. 휴식을 건너뛰고 세트 타이머를 시작할 때 두 타이머의 소리가 겹치지 않는다(#205).
@@ -199,9 +166,10 @@ class AppTonePlayer(
         shortSound = null
     }
 
-    /** 모든 소리의 용도. 음량과 나가는 곳을 정한다. 여기서만 정한다. */
-    private fun usage(onAlarm: Boolean): Int =
-        if (onAlarm) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_NOTIFICATION
+    private companion object {
+        /** 모든 소리의 용도. 음량과 나가는 곳을 정한다. 여기서만 정한다. */
+        const val USAGE = AudioAttributes.USAGE_MEDIA
+    }
 }
 
 /** [tone]을 [usage] 용도로 한 번 낸다. 다 울린 뒤 장치를 스스로 놓는다. */

@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** 컨트롤러가 바깥에 시키는 일. 앱에서는 서비스, 알림, 소리 장치이고 테스트는 기록만 한다. */
+/** 컨트롤러가 바깥에 시키는 일. 앱에서는 서비스, 알림, 신호이고 테스트는 기록만 한다. */
 interface RestTimerEffects {
     /** 휴식이 시작됐다. 포그라운드 서비스를 띄운다. 띄우지 못해도(백그라운드 시작 제한) 앱 안의 타이머는 돈다. */
     fun startService()
@@ -26,7 +26,7 @@ interface RestTimerEffects {
     /** "운동 완료" 알림(#171)을 지운다. 앱이 화면에 나오면 부른다. 휴식을 정리할 때([cancelDone])는 지우지 않는다. */
     fun cancelFinished() = Unit
 
-    /** 휴식이 없어졌다(끝, 건너뛰기, 취소). 소리 장치를 놓는다. 서비스는 상태를 보고 스스로 멈춘다. */
+    /** 휴식이 없어졌다(끝, 건너뛰기, 취소). 나고 있던 짧은 소리를 멈춘다. 끝 신호의 소리는 끝까지 둔다. 서비스는 상태를 보고 스스로 멈춘다. */
     fun released()
 
     fun save(state: RestTimerState?)

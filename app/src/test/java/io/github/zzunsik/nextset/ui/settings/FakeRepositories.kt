@@ -4,7 +4,6 @@ import io.github.zzunsik.nextset.domain.model.OpenSourceNotice
 import io.github.zzunsik.nextset.domain.model.Settings
 import io.github.zzunsik.nextset.domain.model.ThemeMode
 import io.github.zzunsik.nextset.domain.repository.LicenseRepository
-import io.github.zzunsik.nextset.domain.model.RestEndSound
 import io.github.zzunsik.nextset.domain.repository.SettingsRepository
 import io.github.zzunsik.nextset.domain.rule.SetTimerAlert
 import java.time.Instant
@@ -34,8 +33,6 @@ class FakeSettingsRepository(initial: Settings? = Settings()) : SettingsReposito
         require(SetTimerAlert.isValid(seconds))
         update { it.copy(setTimerAlertSeconds = seconds) }
     }
-
-    override suspend fun setRestEndSound(sound: RestEndSound) = update { it.copy(restEndSound = sound) }
 
     override suspend fun setUpdateCheckEnabled(enabled: Boolean) = update { it.copy(updateCheckEnabled = enabled) }
 
