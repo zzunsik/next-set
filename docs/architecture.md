@@ -52,7 +52,7 @@ io.github.zzunsik.nextset
 │   ├── component/             여러 화면이 쓰는 요소(숫자판 등)
 │   ├── home/
 │   ├── workout/               운동 중, 요약
-│   ├── routine/
+│   ├── routine/               루틴 탭(#212), 루틴 편집, 종목 설정
 │   ├── exercise/
 │   ├── history/
 │   ├── settings/              설정, 오픈소스 라이선스
@@ -103,7 +103,7 @@ flowchart LR
 
 - Room 엔티티는 `data` 밖으로 내보내지 않는다. 화면 상태는 `domain` 모델만 본다.
 - 화면 상태는 저장소 인터페이스만 안다. 테스트에서는 가짜 저장소를 넘긴다.
-- 저장소의 Flow는 테이블이 바뀔 때마다 읽기 트랜잭션 하나에서 다시 읽는다(`NextSetDatabase.observe`). 그래서 Flow 하나의 값은 한 시점의 조합이지만, Flow 여럿을 화면 상태에서 `combine`하면 같은 쓰기 뒤에도 흐름마다 따로 다시 읽어 서로 어긋난 중간 조합이 나올 수 있다. 한 화면에서 함께 맞아야 하는 값은 저장소가 Flow 하나로 함께 읽어 내보낸다. 예) 홈은 진행 중인 운동, 루틴, 맨 위 루틴을 `RoutineRepository.observeHome()` 하나로 받는다. 따로 합치던 때는 운동을 끝낸 직후 맨 위 루틴이 목록에도 잠깐 보였다(#97).
+- 저장소의 Flow는 테이블이 바뀔 때마다 읽기 트랜잭션 하나에서 다시 읽는다(`NextSetDatabase.observe`). 그래서 Flow 하나의 값은 한 시점의 조합이지만, Flow 여럿을 화면 상태에서 `combine`하면 같은 쓰기 뒤에도 흐름마다 따로 다시 읽어 서로 어긋난 중간 조합이 나올 수 있다. 한 화면에서 함께 맞아야 하는 값은 저장소가 Flow 하나로 함께 읽어 내보낸다. 예) 홈은 진행 중인 운동, 루틴, 맨 위 루틴을 `RoutineRepository.observeHome()` 하나로 받는다. 루틴 탭(#212)도 루틴 목록과 맨 위 루틴이 함께 맞아야 하므로 같은 Flow를 쓰고 조회를 새로 만들지 않는다. 따로 합치던 때는 운동을 끝낸 직후 맨 위 루틴이 목록에도 잠깐 보였다(#97).
 - 모듈이 하나라서 컴파일러가 의존 방향을 지켜 주지 않는다. `domain` 아래 파일이 `android.`, `androidx.`, `.ui.`, `.data.`를 import하면 실패하는 단위 테스트를 #18에서 함께 넣는다(제안).
 
 ## 라이브러리 선택
@@ -235,7 +235,7 @@ Room 3은 Room 2와 다음이 다르다(공식).
 - 화면별 ViewModel 범위는 `lifecycle-viewmodel-navigation3`으로 잡는다. 이 아티팩트는 의존성이 풀리는 것까지만 확인했다(탐침).
 - `NavDisplay`, `entryProvider`, `rememberNavBackStack`을 쓰는 코드가 컴파일되는 것을 확인했다(탐침). 화면 테스트에서 그려지는지는 확인하지 않았다.
 - 뒤 화면이 앞 화면에 값을 돌려주는 API는 Navigation 3에 없다. 스택을 쥔 곳에서 `ui/navigation/NavResults`를 하나 만들어 화면들에 넘긴다. 뒤 화면은 값을 놓고 스택에서 빠지고, 앞 화면은 다시 그려질 때 `ResultEffect`로 한 번 꺼낸다. 값은 메모리에만 두므로 그 사이에 프로세스가 죽으면 잃는다. 종목 고르기가 고른 종목을 루틴 편집과 운동 중 화면에 돌려줄 때 쓴다(#21).
-- 화면은 스택을 직접 `add`·`remove`하지 않고 `ui/navigation/BackStackMoves.kt`의 `navigate(from, to)`, `close(key)`, `replace(key, to)`만 쓴다. 이동을 부른 화면이 스택의 맨 위일 때만 움직이므로, 버튼을 빠르게 두 번 눌러 두 번째 누르기가 화면 전환 중인 앞 화면에서 와도 같은 화면이 두 번 쌓이거나 두 화면이 닫히지 않는다. 시간으로 거르지 않아 기기 속도와 관계없다. `BackStackMovesTest`가 화면 코드에 직접 조작이 없는지 본다(#103). 누를 때 데이터를 만드는 홈의 버튼(운동 시작, 새 루틴)은 화면 상태가 홈이 다시 보일 때까지 두 번째 누르기를 받지 않는다.
+- 화면은 스택을 직접 `add`·`remove`하지 않고 `ui/navigation/BackStackMoves.kt`의 `navigate(from, to)`, `close(key)`, `replace(key, to)`만 쓴다. 이동을 부른 화면이 스택의 맨 위일 때만 움직이므로, 버튼을 빠르게 두 번 눌러 두 번째 누르기가 화면 전환 중인 앞 화면에서 와도 같은 화면이 두 번 쌓이거나 두 화면이 닫히지 않는다. 시간으로 거르지 않아 기기 속도와 관계없다. `BackStackMovesTest`가 화면 코드에 직접 조작이 없는지 본다(#103). 누를 때 데이터를 만드는 홈의 버튼(운동 시작, 새 루틴)은 화면 상태가 홈이 다시 보일 때까지 두 번째 누르기를 받지 않는다. 루틴 탭의 "새 루틴"도 같다(#212).
 
 ### 의존성 주입
 
@@ -1158,6 +1158,7 @@ CI에서 빌드한 뒤 `git status --porcelain app/schemas`가 비어 있는지 
 | RTN-03 | `routine_exercise.set_count`, `target_*` | 저장소, `domain` 검증 | 루틴 편집의 펼친 행과 종목 설정이 같은 열을 고친다(#154). 루틴 편집은 친 값을 화면 상태에 덮어 두고 쓰기를 차례로 보낸다. 종목 설정으로 가면 그 종목의 덮은 값을 버려 종목 설정이 고친 값을 보인다 |
 | RTN-04 | `routine_exercise` | `domain` 검증 | 세트 수 1 이상, 목표는 null 허용. 종목을 더할 때 목표는 비운다(지난 기록으로 채우지 않는다, #154) |
 | RTN-05 | `routine.position` | 저장소 | |
+| RTN-06 | `routine`, `app_settings.pinned_routine_id` | 화면, 화면 상태 | 홈과 같은 `observeHome()`을 쓴다. 스키마는 바꾸지 않는다 |
 | LOG-01 | `workout_exercise`, `workout_set` | 화면 | |
 | LOG-02 | `workout_set` | 화면, DAO | 직전 기록 열은 질의로 구한다 |
 | LOG-03 | `workout_set`, `workout_exercise.record_type`, `target_*` | `domain/rule`, DAO | "직전 기록". 같은 방식의 기록만 본다 |
