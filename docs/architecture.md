@@ -1140,7 +1140,7 @@ CI에서 빌드한 뒤 `git status --porcelain app/schemas`가 비어 있는지 
 | HOME-01 | `routine`, `workout` | 화면, 화면 상태 | 누르면 운동 시작 트랜잭션을 돈다 |
 | HOME-02 | `routine.position`, `workout` | `domain/rule`, DAO | "다음 차례 루틴" |
 | HOME-03 | `app_settings.pinned_routine_id` | `domain`, DAO | 운동을 끝낼 때 비운다 |
-| HOME-04 | `routine` | 화면 상태 | 맨 위 루틴을 뺀 나머지 |
+| HOME-04 | `routine` | 화면 상태 | 맨 위 루틴까지 모든 루틴 |
 | HOME-05 | `workout`(`routine_id` 비움) | 저장소 | |
 | HOME-06 | `workout`(`finished_at` 비움) | DAO, 화면 상태 | |
 | RTN-01 | `routine` | 저장소 | 삭제 전파는 외래 키 |
