@@ -135,16 +135,16 @@ class RestEndSoundSignalerTest {
     }
 
     @Test
-    fun endChimeIsLongerThanTheOldBeepAndEndsBeforeTheRestIsCleared() {
-        // 예전 끝 소리는 짧은 비프 두 번(약 0.3초)이었다. 새 소리는 1초를 넘고, 휴식이 지워지기(2초) 전에 끝난다.
-        assertTrue(EndChime.durationMillis > 1_000)
-        assertTrue(EndChime.durationMillis < RestTimerRules.FINISHED_DISPLAY_MILLIS)
-        assertEquals((EndChime.SAMPLE_RATE * EndChime.durationMillis / 1000).toDouble(), EndChime.pcm.size.toDouble(), EndChime.SAMPLE_RATE / 100.0)
-        val peak = EndChime.pcm.maxOf { kotlin.math.abs(it.toInt()) }
+    fun theEndToneIsLongerThanTheOldBeepAndEndsBeforeTheRestIsCleared() {
+        // 예전 끝 소리는 짧은 비프 두 번(약 0.3초)이었다. 지금 소리는 1초를 넘고, 휴식이 지워지기(2초) 전에 끝난다.
+        assertTrue(TimerTone.END.durationMillis > 1_000)
+        assertTrue(TimerTone.END.durationMillis < RestTimerRules.FINISHED_DISPLAY_MILLIS)
+        assertEquals((TimerTone.SAMPLE_RATE * TimerTone.END.durationMillis / 1000).toDouble(), TimerTone.END.pcm.size.toDouble(), TimerTone.SAMPLE_RATE / 100.0)
+        val peak = TimerTone.END.pcm.maxOf { kotlin.math.abs(it.toInt()) }
         assertTrue("충분히 크다", peak > Short.MAX_VALUE * 0.8)
         assertTrue("잘리지 않는다", peak < Short.MAX_VALUE)
         // 처음과 끝은 0 근처에서 시작하고 끝나 딸깍 소리가 없다.
-        assertTrue(kotlin.math.abs(EndChime.pcm.first().toInt()) < 100)
-        assertTrue(kotlin.math.abs(EndChime.pcm.last().toInt()) < 100)
+        assertTrue(kotlin.math.abs(TimerTone.END.pcm.first().toInt()) < 100)
+        assertTrue(kotlin.math.abs(TimerTone.END.pcm.last().toInt()) < 100)
     }
 }

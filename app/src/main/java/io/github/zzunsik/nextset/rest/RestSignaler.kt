@@ -6,7 +6,6 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
-import android.media.ToneGenerator
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -35,7 +34,7 @@ fun interface TonePlayer {
     /** 세트 타이머의 신호를 알람 음량으로 낸다(SET-05의 "항상 울리기"). */
     fun playSetTimerOnAlarm(cue: SetTimerCue) = playSetTimer(cue)
 
-    /** 휴식이 끝나 더 낼 소리가 없다. */
+    /** 타이머가 없어져 더 낼 소리가 없다. 끝 신호의 소리는 끊지 않는다. */
     fun release() {}
 }
 
@@ -43,8 +42,7 @@ fun interface TonePlayer {
  * 휴식과 세트 타이머의 신호를 소리나 진동으로 낸다(REST-04, REST-05, SET-05, LOG-19). 신호마다 방해 금지 상태와
  * 벨소리 모드, 운동 중 소리 설정을 새로 읽어 휴식 중에 모드나 설정을 바꿔도 다음 신호부터 따른다(docs/rest-timer.md "소리와 진동").
  *
- * 끝나는 순간의 신호는 소리가 길고 진동도 두 번이라 앞의 신호와 구분된다. 끝 소리는 휴식([EndChime])과 세트
- * 타이머([SetTimerEndTone])가 다르다(#207).
+ * 끝나는 순간의 신호는 소리가 높고 길며 진동도 두 번이라 앞의 신호와 구분된다. 휴식과 세트 타이머의 신호는 같다(#207).
  *
  * @param endSound 운동 중 소리 설정(SET-05). 신호마다 부른다.
  */
@@ -72,7 +70,7 @@ class RestSignaler(
     /** 지금 [cue]를 낸다면 어떻게 낼지. 신호의 종류와 상관없이 [output]과 같다. */
     fun output(cue: RestCue): SignalOutput = output()
 
-    /** 휴식이 끝났다. 소리 장치를 놓는다. */
+    /** 타이머가 없어졌다. 나고 있던 짧은 소리를 멈춘다. */
     fun release() = tones.release()
 
     fun signal(cue: RestCue) {
@@ -143,85 +141,72 @@ class RestSignaler(
     }
 }
 
-/** 같은 비프와 진동을 쓰는 휴식의 신호. 남은 시간 알림은 휴식의 10초 전 신호와 같다(#192). 끝 소리만 다르다(#207). */
+/** 같은 소리와 진동을 쓰는 휴식의 신호. 남은 시간 알림은 휴식의 10초 전 신호와 같다(#192). */
 private fun SetTimerCue.asRestCue(): RestCue = when (this) {
     SetTimerCue.ALERT -> RestCue.WARNING
     SetTimerCue.COUNTDOWN -> RestCue.COUNTDOWN
     SetTimerCue.END -> RestCue.END
 }
 
-/**
- * 앱이 내는 소리. 효과음 파일을 싣지 않는다(docs/rest-timer.md "소리").
- *
- * - 휴식 10초 전과 세트 타이머 알림, 둘의 카운트다운은 내장 톤(`ToneGenerator`)의 짧은 비프다.
- * - 끝 신호는 휴식이면 [EndChime](약 1.8초), 세트 타이머면 [SetTimerEndTone](1초)을 `AudioTrack`으로 낸다.
- * - 비프는 알림 스트림에, 끝 신호는 알림 용도(`USAGE_NOTIFICATION`)로 내 알림 음량을 따른다. "항상 울리기"면 둘 다
- *   알람(`STREAM_ALARM`, `USAGE_ALARM`)으로 내 알람 음량을 따르고 무음·진동 모드에서도 들린다(#155, #191).
- *
- * 장치를 만들지 못하면(오디오 자원이 모자람) 그 신호는 소리 없이 지나간다.
- *
- * @param newToneGenerator 받은 스트림에 내는 비프 장치를 만든다.
- * @param playEndSound 받은 소리를 받은 용도로 한 번 낸다.
- */
-class AppTonePlayer(
-    private val newToneGenerator: (stream: Int) -> ToneGenerator = { ToneGenerator(it, VOLUME) },
-    private val playEndSound: (sound: EndSound, usage: Int) -> Unit = ::playEndSoundTrack,
-) : TonePlayer {
-    private var generator: ToneGenerator? = null
-
-    /** [generator]가 소리를 내는 스트림. 장치는 만들 때 정한 스트림을 바꿀 수 없다. */
-    private var generatorStream = AudioManager.STREAM_NOTIFICATION
-
-    override fun play(cue: RestCue) = playOnNotification(cue, EndChime)
-
-    override fun playOnAlarm(cue: RestCue) = playOnAlarm(cue, EndChime)
-
-    override fun playSetTimer(cue: SetTimerCue) = playOnNotification(cue.asRestCue(), SetTimerEndTone)
-
-    override fun playSetTimerOnAlarm(cue: SetTimerCue) = playOnAlarm(cue.asRestCue(), SetTimerEndTone)
-
-    private fun playOnNotification(cue: RestCue, endSound: EndSound) =
-        play(cue, endSound, AudioManager.STREAM_NOTIFICATION, AudioAttributes.USAGE_NOTIFICATION)
-
-    private fun playOnAlarm(cue: RestCue, endSound: EndSound) =
-        play(cue, endSound, AudioManager.STREAM_ALARM, AudioAttributes.USAGE_ALARM)
-
-    private fun play(cue: RestCue, endSound: EndSound, stream: Int, usage: Int) {
-        when (cue) {
-            RestCue.WARNING -> beep(stream, 200)
-            RestCue.COUNTDOWN -> beep(stream, 100)
-            RestCue.END -> playEndSound(endSound, usage)
-        }
-    }
-
-    /** 비프 장치만 놓는다. 끝 신호의 소리는 다 울린 뒤 스스로 놓는다(세트 타이머는 끝 신호 직후, 휴식은 2초 뒤 지워진다). */
-    override fun release() {
-        generator?.release()
-        generator = null
-    }
-
-    private fun beep(stream: Int, millis: Int) {
-        // 설정이 바뀌어 스트림이 달라졌으면 쥐고 있던 장치를 놓고 새로 만든다.
-        if (generatorStream != stream) release()
-        val generator = generator ?: try {
-            newToneGenerator(stream).also {
-                generator = it
-                generatorStream = stream
-            }
-        } catch (_: RuntimeException) {
-            return
-        }
-        generator.startTone(ToneGenerator.TONE_PROP_BEEP, millis)
-    }
-
-    private companion object {
-        const val VOLUME = 100
-    }
+/** 내기 시작한 소리 하나. */
+fun interface PlayingSound {
+    /** 남은 소리를 내지 않는다. 이미 다 울렸으면 아무 일도 없다. */
+    fun stop()
 }
 
-/** [sound]를 [usage] 용도로 한 번 낸다. 다 울린 뒤 장치를 스스로 놓는다. */
-private fun playEndSoundTrack(sound: EndSound, usage: Int) {
-    val pcm = sound.pcm
+/**
+ * 앱이 내는 소리. 효과음 파일을 싣지 않는다(docs/rest-timer.md "타이머 소리").
+ *
+ * 휴식과 세트 타이머가 같은 소리([TimerTone])를 낸다. 모두 알림 음량을 따르고, "항상 울리기"면 알람 음량을 따라
+ * 무음·진동 모드에서도 들린다(#155, #191). 용도는 [usage]가 정한다.
+ *
+ * 소리마다 장치를 새로 만들고 다 울리면 놓는다. 그래서 앞 소리가 뒤 소리를 끊지 않고, 설정이 바뀌면 다음 소리부터 따른다.
+ *
+ * @param playSound 받은 소리를 받은 용도로 한 번 낸다. 장치를 만들지 못하면(오디오 자원이 모자람) 소리 없이 지나가고 null이다.
+ */
+class AppTonePlayer(
+    private val playSound: (tone: TimerTone, usage: Int) -> PlayingSound? = ::playOnAudioTrack,
+) : TonePlayer {
+    /** 마지막으로 낸 짧은 소리(끝 신호가 아닌 것). 타이머가 없어지면 멈춘다. */
+    private var shortSound: PlayingSound? = null
+
+    override fun play(cue: RestCue) = play(cue, onAlarm = false)
+
+    override fun playOnAlarm(cue: RestCue) = play(cue, onAlarm = true)
+
+    override fun playSetTimer(cue: SetTimerCue) = play(cue.asRestCue())
+
+    override fun playSetTimerOnAlarm(cue: SetTimerCue) = playOnAlarm(cue.asRestCue())
+
+    /** 신호와 [release]는 서로 다른 스레드에서 올 수 있다. 막 내기 시작한 소리를 놓치지 않게 차례로 한다. */
+    @Synchronized
+    private fun play(cue: RestCue, onAlarm: Boolean) {
+        val usage = usage(onAlarm)
+        when (cue) {
+            RestCue.WARNING -> shortSound = playSound(TimerTone.WARNING, usage)
+            RestCue.COUNTDOWN -> shortSound = playSound(TimerTone.COUNTDOWN, usage)
+            RestCue.END -> playSound(TimerTone.END, usage)
+        }
+    }
+
+    /**
+     * 나고 있던 짧은 소리를 멈춘다. 휴식을 건너뛰고 세트 타이머를 시작할 때 두 타이머의 소리가 겹치지 않는다(#205).
+     * 끝 신호의 소리는 끝까지 둔다. 세트 타이머는 끝 신호 직후, 휴식은 2초 뒤 이것을 부른다.
+     */
+    @Synchronized
+    override fun release() {
+        shortSound?.stop()
+        shortSound = null
+    }
+
+    /** 모든 소리의 용도. 음량과 나가는 곳을 정한다. 여기서만 정한다. */
+    private fun usage(onAlarm: Boolean): Int =
+        if (onAlarm) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_NOTIFICATION
+}
+
+/** [tone]을 [usage] 용도로 한 번 낸다. 다 울린 뒤 장치를 스스로 놓는다. */
+private fun playOnAudioTrack(tone: TimerTone, usage: Int): PlayingSound? {
+    val pcm = tone.pcm
     val track = try {
         AudioTrack.Builder()
             .setAudioAttributes(
@@ -233,7 +218,7 @@ private fun playEndSoundTrack(sound: EndSound, usage: Int) {
             .setAudioFormat(
                 AudioFormat.Builder()
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setSampleRate(EndSound.SAMPLE_RATE)
+                    .setSampleRate(TimerTone.SAMPLE_RATE)
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                     .build(),
             )
@@ -241,18 +226,26 @@ private fun playEndSoundTrack(sound: EndSound, usage: Int) {
             .setBufferSizeInBytes(pcm.size * 2)
             .build()
     } catch (e: RuntimeException) {
-        Log.w(TAG, "끝 신호 소리 장치를 만들지 못했다", e)
-        return
+        Log.w(TAG, "타이머 소리 장치를 만들지 못했다", e)
+        return null
     }
     try {
         track.write(pcm, 0, pcm.size)
         track.play()
     } catch (e: RuntimeException) {
-        Log.w(TAG, "끝 신호 소리를 내지 못했다", e)
+        Log.w(TAG, "타이머 소리를 내지 못했다", e)
         track.release()
-        return
+        return null
     }
-    Handler(Looper.getMainLooper()).postDelayed({ track.release() }, sound.durationMillis + RELEASE_MARGIN_MILLIS)
+    Handler(Looper.getMainLooper()).postDelayed({ track.release() }, tone.durationMillis + RELEASE_MARGIN_MILLIS)
+    return PlayingSound {
+        // 바로 놓으면 파형이 중간에서 끊겨 딸깍거릴 수 있다. 음량을 0으로 내리고 장치는 위에서 정한 때에 놓는다.
+        try {
+            track.setVolume(0f)
+        } catch (_: IllegalStateException) {
+            // 그 사이 다 울려 이미 놓았다.
+        }
+    }
 }
 
 private const val TAG = "RestTimer"
