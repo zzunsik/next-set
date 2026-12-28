@@ -33,7 +33,7 @@ class HomeScreenScreenshotTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun capture(state: HomeUiState = HomeSamples.many, reordering: Boolean = false) {
+    private fun capture(state: HomeUiState = HomeSamples.many) {
         compose.setContent {
             NextSetTheme {
                 TopLevelScaffold(current = HomeKey, onSelect = {}) { modifier ->
@@ -43,7 +43,6 @@ class HomeScreenScreenshotTest {
                         today = HomeSamples.today,
                         actions = HomeActions(),
                         modifier = modifier,
-                        initialReordering = reordering,
                     )
                 }
             }
@@ -181,13 +180,4 @@ class HomeScreenScreenshotTest {
     @Test
     @Config(qualifiers = "+night", fontScale = LARGE_FONT_SCALE)
     fun inProgressPromptDarkLargeFont() = capturePrompt()
-
-    // 순서 편집
-
-    @Test
-    fun reordering() = capture(reordering = true)
-
-    @Test
-    @Config(qualifiers = "+night", fontScale = LARGE_FONT_SCALE)
-    fun reorderingDarkLargeFont() = capture(reordering = true)
 }

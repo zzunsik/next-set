@@ -35,7 +35,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * 홈의 화면 상태(HOME-01~HOME-06, RTN-01, RTN-05). 메모리 데이터베이스와 진짜 저장소 구현으로 돌린다.
+ * 홈의 화면 상태(HOME-01~HOME-06, RTN-01). 메모리 데이터베이스와 진짜 저장소 구현으로 돌린다.
  * 저장은 데이터베이스 스레드에서 끝나므로 상태가 바뀔 때까지 기다린 뒤 견준다([awaitState]).
  */
 @RunWith(RobolectricTestRunner::class)
@@ -379,22 +379,6 @@ class HomeViewModelTest {
         assertFalse(state.topPinned)
         assertEquals(a, state.top?.routine?.id)
         assertEquals(1, db { workouts.observeHistory().first() }.size)
-    }
-
-    // RTN-05
-
-    @Test
-    fun routineListCanBeReordered() {
-        val a = routine("가슴", BENCH)
-        val b = routine("등", PULL_UP)
-        val c = routine("하체", SQUAT)
-        val vm = viewModel()
-        vm.awaitState { it.routines.size == 3 }
-
-        vm.reorder(listOf(c, a, b))
-        val state = vm.awaitState { s -> s.routines.map { it.routine.id } == listOf(c, a, b) && s.top?.routine?.id == c }
-        assertEquals(listOf(0, 1, 2), state.routines.map { it.routine.position })
-        assertTrue("한 적이 없으면 순서상 첫 루틴이 다음 차례", state.top?.routine?.id == c)
     }
 
     private companion object {
