@@ -60,7 +60,7 @@ class RestTimerServiceNextSetTest {
 
         val notification = ongoing()
         assertEquals("다음 지어낸 프레스 2/2세트 · 40kg × 8회", notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
-        assertEquals(listOf("+15초", "건너뛰기", "세트 완료"), notification.actions.map { it.title.toString() })
+        assertEquals(listOf("+10초", "건너뛰기", "세트 완료"), notification.actions.map { it.title.toString() })
 
         container.restTimer.skip()
         idleMain()

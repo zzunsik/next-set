@@ -31,9 +31,9 @@ class SettingsPersistenceTest {
             assertEquals(90, restSecondsFor(db.exercises.getExercise(BENCH)!!, settings))
             assertEquals(180, restSecondsFor(db.exercises.getExercise(SQUAT)!!, settings))
 
-            db.settings.setDefaultRestSeconds(45)
+            db.settings.setDefaultRestSeconds(40)
             val changed = db.settings.observeSettings().first()
-            assertEquals(45, restSecondsFor(db.exercises.getExercise(BENCH)!!, changed))
+            assertEquals(40, restSecondsFor(db.exercises.getExercise(BENCH)!!, changed))
             assertEquals(180, restSecondsFor(db.exercises.getExercise(SQUAT)!!, changed))
         }
     }
@@ -66,9 +66,9 @@ class SettingsPersistenceTest {
 
     @Test
     fun defaultRestIsKeptAfterReopeningTheDatabase() = runTest {
-        TestDb(NextSetDatabase.build(context)).use { db -> db.settings.setDefaultRestSeconds(225) }
+        TestDb(NextSetDatabase.build(context)).use { db -> db.settings.setDefaultRestSeconds(230) }
         TestDb(NextSetDatabase.build(context)).use { db ->
-            assertEquals(225, db.settings.observeSettings().first().defaultRestSeconds)
+            assertEquals(230, db.settings.observeSettings().first().defaultRestSeconds)
         }
     }
 

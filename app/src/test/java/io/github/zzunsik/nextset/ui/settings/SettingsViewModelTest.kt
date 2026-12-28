@@ -34,10 +34,10 @@ class SettingsViewModelTest {
         val viewModel = SettingsViewModel(repository)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect() }
 
-        viewModel.onDefaultRestChange(75)
+        viewModel.onDefaultRestChange(70)
 
-        assertEquals(75, repository.observeSettings().first().defaultRestSeconds)
-        assertEquals(75, viewModel.uiState.value?.defaultRestSeconds)
+        assertEquals(70, repository.observeSettings().first().defaultRestSeconds)
+        assertEquals(70, viewModel.uiState.value?.defaultRestSeconds)
     }
 
     @Test
@@ -45,7 +45,7 @@ class SettingsViewModelTest {
         val repository = FakeSettingsRepository()
         val viewModel = SettingsViewModel(repository)
 
-        listOf(15, 100, 315).forEach(viewModel::onDefaultRestChange)
+        listOf(20, 35, 75, 310).forEach(viewModel::onDefaultRestChange)
 
         assertEquals(Settings.DEFAULT_REST_SECONDS, repository.observeSettings().first().defaultRestSeconds)
     }

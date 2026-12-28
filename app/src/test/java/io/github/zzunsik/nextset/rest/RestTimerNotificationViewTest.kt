@@ -55,7 +55,7 @@ class RestTimerNotificationViewTest {
             NotificationCompat.DecoratedCustomViewStyle::class.java.name,
             notification.extras.getString(NotificationCompat.EXTRA_COMPAT_TEMPLATE),
         )
-        // 다음 세트를 저장소에서 받지 않았으면 +15초와 건너뛰기 둘이다. '세트 완료'는 다음 세트가 있을 때만 붙는다(REST-07, #158).
+        // 다음 세트를 저장소에서 받지 않았으면 +10초와 건너뛰기 둘이다. '세트 완료'는 다음 세트가 있을 때만 붙는다(REST-07, #158).
         assertEquals(2, notification.actions.size)
     }
 
