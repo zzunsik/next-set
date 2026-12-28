@@ -144,6 +144,21 @@ class HomeScreenScreenshotTest {
     // 이어서 하기
 
     @Test
+    fun resumeNotStarted() = capture(HomeSamples.resumeNotStarted)
+
+    @Test
+    @Config(fontScale = LARGE_FONT_SCALE)
+    fun resumeNotStartedLargeFont() = capture(HomeSamples.resumeNotStarted)
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun resumeNotStartedDark() = capture(HomeSamples.resumeNotStarted)
+
+    @Test
+    @Config(qualifiers = "+night", fontScale = LARGE_FONT_SCALE)
+    fun resumeNotStartedDarkLargeFont() = capture(HomeSamples.resumeNotStarted)
+
+    @Test
     fun resume() = capture(HomeSamples.resume)
 
     @Test

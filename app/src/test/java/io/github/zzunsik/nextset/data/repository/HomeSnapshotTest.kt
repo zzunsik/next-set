@@ -57,6 +57,7 @@ class HomeSnapshotTest {
         val b = routine("등", PULL_UP)
         db {
             val id = workouts.startFromRoutine(a, at(0))
+            workouts.startClock(id, at(0))
             val set = workouts.observeWorkout(id).first()!!.exercises.first().sets.first()
             workouts.completeSet(set.id, at(1))
             workouts.finishWorkout(id, at(30))

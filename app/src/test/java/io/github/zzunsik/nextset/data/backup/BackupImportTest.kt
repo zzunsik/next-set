@@ -112,6 +112,40 @@ class BackupImportTest {
         }
     }
 
+    /** 시작 전인 운동은 백업에서도 시작 전이고, 시작한 운동은 시작 시각을 지킨다(#213). */
+    @Test
+    fun theWorkoutClockSurvivesABackup() = runTest {
+        for (started in listOf(false, true)) {
+            val exported = TestDb().seed().use { source ->
+                val id = source.workouts.startEmpty(at(0))
+                if (started) source.workouts.startClock(id, at(5))
+                source.backup().exportText(NOW)
+            }
+            TestDb().use { target ->
+                target.backup().replaceAll(target.backup().check(exported))
+                val workout = target.workouts.observeInProgressWorkout().first()!!
+                assertEquals(started, workout.isStarted)
+                assertEquals(if (started) at(5) else at(0), workout.startedAt)
+            }
+        }
+    }
+
+    /** 이 값이 없던 백업의 진행 중인 운동은 이미 시작한 운동이다(#213). 끝났거나 완료한 세트가 있는 운동도 시작한 운동이다. */
+    @Test
+    fun workoutsInOldOrOddBackupsAreStarted() = runTest {
+        val old = BackupSamples.read(1)
+        val odd = old.replace("\"startedAt\":", "\"started\": false, \"startedAt\":")
+        for (text in listOf(old, odd)) {
+            TestDb().seed().use { db ->
+                db.backup().replaceAll(db.backup().check(text))
+                val inProgress = db.workouts.observeInProgressWorkout().first()!!
+                assertTrue(inProgress.isStarted)
+                assertEquals(Instant.ofEpochMilli(1794990000000), inProgress.startedAt)
+                assertEquals(listOf(true, true), db.workouts.observeFinishedWorkouts().first().map { it.isStarted })
+            }
+        }
+    }
+
     @Test
     fun oldBackupImportsAfterBuiltinExercisesChanged() = runTest {
         // 표본은 내장 종목 test-bench의 옛 이름을 갖고, test-squat와 test-plank가 없고,

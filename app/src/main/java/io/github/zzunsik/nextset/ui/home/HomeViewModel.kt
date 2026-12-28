@@ -40,7 +40,8 @@ data class InProgressWorkoutUi(
     val routineName: String?,
     val totalSets: Int,
     val completedSets: Int,
-    val startedAt: Instant,
+    /** 시작 시각. 운동을 열기만 하고 아직 시작하지 않았으면 null이다(#213). */
+    val startedAt: Instant?,
     /** 손대지 않은 운동이다(docs/DESIGN.md "한 번 눌러 시작"). 다른 운동을 시작할 때 묻지 않고 버린다. */
     val untouched: Boolean = false,
 )
@@ -91,7 +92,7 @@ data class HomeUiState(
 /**
  * 홈의 화면 상태(docs/DESIGN.md "홈"). 운동 중 화면(#24)이 쓰던 임시 홈 입구의 화면 상태를 넓힌 것이다.
  *
- * - 맨 위 카드, 루틴 행, "빈 운동 시작"은 한 번 눌러 운동을 시작한다(HOME-01, HOME-04, HOME-05).
+ * - 맨 위 카드, 루틴 행, "빈 운동"은 한 번 눌러 운동 중 화면을 연다. 시간은 거기서 시작한 때부터 흐른다(#213, HOME-01, HOME-04, HOME-05).
  * - 진행 중인 운동이 있으면 맨 위가 이어서 하기 카드다(HOME-06). 이때 루틴 행이나 "빈 운동 시작"을 누르면
  *   바로 시작하지 않고 묻는다(HOME-01의 예외). 묻는 것은 손댄 운동일 때뿐이고, 손대지 않은 운동은 묻지 않고 버린 뒤
  *   시작한다(docs/DESIGN.md "진행 중인 운동이 있을 때 다른 루틴을 시작하려 하면"). 손대지 않은 운동은 보통 운동 중
@@ -154,7 +155,7 @@ class HomeViewModel(
                 routineName = it.routineName,
                 totalSets = sets.size,
                 completedSets = sets.count { set -> set.isCompleted },
-                startedAt = it.startedAt,
+                startedAt = if (it.isStarted) it.startedAt else null,
                 untouched = it.isUntouched(),
             )
         }

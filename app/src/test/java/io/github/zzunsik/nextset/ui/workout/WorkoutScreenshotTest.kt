@@ -66,6 +66,38 @@ class WorkoutScreenshotTest {
     @Config(qualifiers = "+night", fontScale = LARGE_FONT_SCALE)
     fun darkLargeFont() = capture()
 
+    /** 루틴을 열고 아직 시작하지 않았다(#213). 시간은 0:00이고 운동 시작 버튼이 있다. */
+    @Test
+    fun notStarted() = capture(WorkoutSamples.many().copy(started = false))
+
+    @Test
+    @Config(fontScale = LARGE_FONT_SCALE)
+    fun notStartedLargeFont() = capture(WorkoutSamples.many().copy(started = false))
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun notStartedDark() = capture(WorkoutSamples.many().copy(started = false))
+
+    @Test
+    @Config(qualifiers = "+night", fontScale = LARGE_FONT_SCALE)
+    fun notStartedDarkLargeFont() = capture(WorkoutSamples.many().copy(started = false))
+
+    /** 빈 운동을 열고 아직 시작하지 않았다(#213). */
+    @Test
+    fun emptyNotStarted() = capture(WorkoutSamples.empty().copy(started = false))
+
+    @Test
+    @Config(fontScale = LARGE_FONT_SCALE)
+    fun emptyNotStartedLargeFont() = capture(WorkoutSamples.empty().copy(started = false))
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun emptyNotStartedDark() = capture(WorkoutSamples.empty().copy(started = false))
+
+    @Test
+    @Config(qualifiers = "+night", fontScale = LARGE_FONT_SCALE)
+    fun emptyNotStartedDarkLargeFont() = capture(WorkoutSamples.empty().copy(started = false))
+
     /** 빈 운동을 시작한 직후. */
     @Test
     fun emptyWorkout() = capture(WorkoutSamples.empty())

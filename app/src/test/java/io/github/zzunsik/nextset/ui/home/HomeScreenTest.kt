@@ -157,6 +157,24 @@ class HomeScreenTest {
         assertEquals(listOf("resume:10"), calls)
     }
 
+    /** 시작 전인 운동은 시간이 흐르지 않으므로 "32분째"를 적지 않는다(#213). */
+    @Test
+    fun aWorkoutThatHasNotStartedShowsNoElapsedTime() {
+        show(HomeSamples.resumeNotStarted)
+        compose.onNodeWithText("12세트 중 0세트 완료").assertIsDisplayed()
+        compose.onNodeWithText("분째", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("이어서 하기").assertIsDisplayed()
+    }
+
+    /** 운동 시작은 운동 중 화면의 버튼 이름이라 홈의 버튼은 "루틴 열기"다(#213). */
+    @Test
+    fun topCardButtonSaysOpenRoutine() {
+        show(HomeSamples.many)
+        compose.onNodeWithText("루틴 열기").assertIsDisplayed()
+        compose.onNodeWithContentDescription("등과 이두 열기").assertIsDisplayed()
+        compose.onNodeWithText("운동 시작").assertDoesNotExist()
+    }
+
     @Test
     fun inProgressPromptOffersResumeFinishAndCancel() {
         show(HomeSamples.inProgressPrompt)

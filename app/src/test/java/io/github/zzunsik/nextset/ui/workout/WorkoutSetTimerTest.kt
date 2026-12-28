@@ -160,6 +160,26 @@ class WorkoutSetTimerTest {
         assertNull(timer.state.value)
     }
 
+    // ---- 운동 시간(#213) ----
+
+    @Test
+    fun startingTheSetTimerStartsTheWorkoutClock() {
+        val workoutId = plankWorkout()
+        val vm = viewModel(workoutId)
+        val setId = vm.awaitState { it.exercises.size == 2 }.exercises[0].sets[0].id
+        vm.onSetTimerStart(setId)
+        plankSet(vm, 60)
+        assertFalse("칸이 비어 타이머가 시작되지 않았고 값만 고쳤다", vm.uiState.value.started)
+
+        vm.onSetTimerStart(setId)
+
+        assertEquals(at(70), vm.awaitState { it.started }.startedAt)
+        // 도중에 멈춰도 운동 시간은 계속 흐른다.
+        vm.awaitState { it.setTimer != null }
+        vm.onSetTimerStop()
+        assertTrue(vm.awaitState { it.setTimer == null }.started)
+    }
+
     // ---- 휴식 중에 시작(#205) ----
 
     /** [seconds]초 휴식을 시작한다. 앞 휴식의 끝 알림이 남아 있는 것으로 둔다. */

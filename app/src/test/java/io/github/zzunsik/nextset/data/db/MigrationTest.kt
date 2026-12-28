@@ -219,6 +219,27 @@ class MigrationTest {
         assertEquals(roundToRestStep(45) to before.map(::roundToRestStep), restsAfterUpdate(before.size))
     }
 
+    /** 진행 중인 운동이 있는 채로 업데이트한다(#213). 원래 시작 시각이 남고 시간이 계속 흐른다. */
+    @Test
+    fun updateKeepsTheWorkoutInProgressRunning() = runTest {
+        helper.createDatabase(1).apply {
+            SAMPLE_ROWS.forEach(::execSQL)
+            close()
+        }
+        helper.runMigrationsAndValidate(6, NextSetDatabase.MIGRATIONS.toList()).apply {
+            execSQL("INSERT INTO workout (id, routine_id, routine_name, started_at, finished_at) VALUES (2, 1, '표본 루틴', 5000, NULL)")
+            close()
+        }
+        val database = NextSetDatabase.build(context, file.absolutePath)
+        try {
+            val workouts = listOf(1L, 2L).map { database.workoutDao().getWorkout(it)!! }
+            assertEquals(listOf(true to 0L, true to 5000L), workouts.map { it.isStarted to it.startedAt })
+            assertEquals(2L, database.workoutDao().getInProgressId())
+        } finally {
+            database.close()
+        }
+    }
+
     private suspend fun wrInDao(database: NextSetDatabase): Int? =
         database.workoutDao().bestWeightReps("sample", WorkoutDao.NO_SET)?.weightG
 
