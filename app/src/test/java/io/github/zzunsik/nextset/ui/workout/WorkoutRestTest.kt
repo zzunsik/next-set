@@ -76,14 +76,14 @@ class WorkoutRestTest {
             }
         }
         compose.onNodeWithText("2:00").assertExists()
-        compose.onNodeWithText("+15초").performClick()
-        assertEquals(135_000L, engine.state.value!!.remainingMillis(now))
-        compose.onNodeWithText("−15초").performClick()
-        compose.onNodeWithText("−15초").performClick()
-        assertEquals(105_000L, engine.state.value!!.remainingMillis(now))
+        compose.onNodeWithText("+10초").performClick()
+        assertEquals(130_000L, engine.state.value!!.remainingMillis(now))
+        compose.onNodeWithText("−10초").performClick()
+        compose.onNodeWithText("−10초").performClick()
+        assertEquals(110_000L, engine.state.value!!.remainingMillis(now))
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(300)
-        compose.onNodeWithText("1:45").assertExists()
+        compose.onNodeWithText("1:50").assertExists()
         compose.onNodeWithContentDescription("휴식 건너뛰기").performClick()
         assertNull(engine.state.value)
     }
@@ -104,8 +104,8 @@ class WorkoutRestTest {
                 )
             }
         }
-        compose.onNodeWithText("+15초").assertIsNotEnabled()
-        compose.onNodeWithText("−15초").assertIsEnabled()
+        compose.onNodeWithText("+10초").assertIsNotEnabled()
+        compose.onNodeWithText("−10초").assertIsEnabled()
         compose.onNodeWithText("다음 스쿼트 100kg × 5").assertExists()
     }
 

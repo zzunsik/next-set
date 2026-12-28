@@ -95,6 +95,17 @@ class BackupImportTest {
         }
     }
 
+    /** #210 전의 백업에는 15초 단위 기본 휴식 시간이 있다. 가져온 값은 그대로 지키고 다시 내보내고 가져올 수 있다. */
+    @Test
+    fun defaultRestInOldFifteenSecondStepsImportsUnchanged() = runTest {
+        val old = BackupSamples.read(1).replace("\"defaultRestSeconds\": 90", "\"defaultRestSeconds\": 75")
+        TestDb().seed().use { db ->
+            db.backup().replaceAll(db.backup().check(old))
+            assertEquals(75, db.settings.observeSettings().first().defaultRestSeconds)
+            assertEquals(75, BackupCodec.decode(db.backup().exportText(NOW)).settings.defaultRestSeconds)
+        }
+    }
+
     @Test
     fun oldBackupImportsAfterBuiltinExercisesChanged() = runTest {
         // 표본은 내장 종목 test-bench의 옛 이름을 갖고, test-squat와 test-plank가 없고,

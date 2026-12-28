@@ -86,8 +86,8 @@ internal object BackupCodec {
     fun validate(file: BackupFile) {
         require(file.format == FORMAT) { "format이 다르다" }
         require(file.formatVersion == CURRENT_VERSION) { "지금 형식 버전이 아니다" }
-        require(Settings.isValidDefaultRest(file.settings.defaultRestSeconds)) {
-            "기본 휴식 시간 ${file.settings.defaultRestSeconds} 초는 고를 수 없는 값이다"
+        require(Settings.isImportableDefaultRest(file.settings.defaultRestSeconds)) {
+            "기본 휴식 시간 ${file.settings.defaultRestSeconds} 초는 받을 수 없는 값이다"
         }
 
         val exerciseIds = HashSet<String>()

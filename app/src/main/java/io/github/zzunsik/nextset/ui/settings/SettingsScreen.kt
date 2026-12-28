@@ -23,7 +23,7 @@ import io.github.zzunsik.nextset.R
 import io.github.zzunsik.nextset.domain.model.RestEndSound
 import io.github.zzunsik.nextset.domain.model.ThemeMode
 import io.github.zzunsik.nextset.domain.rule.SetTimerAlert
-import io.github.zzunsik.nextset.domain.rule.defaultRestChoices
+import io.github.zzunsik.nextset.domain.rule.restChoicesFor
 import io.github.zzunsik.nextset.ui.theme.NextSetTheme
 import io.github.zzunsik.nextset.ui.theme.ThemeMode as UiThemeMode
 
@@ -145,7 +145,7 @@ fun SettingsScreen(
         SettingsDialog.DefaultRest -> OptionDialog(
             title = stringResource(R.string.settings_default_rest),
             note = stringResource(R.string.settings_default_rest_note),
-            options = defaultRestChoices,
+            options = restChoicesFor(state?.defaultRestSeconds),
             selected = state?.defaultRestSeconds,
             label = { restDurationText(it) },
             onSelect = onDefaultRestChange,

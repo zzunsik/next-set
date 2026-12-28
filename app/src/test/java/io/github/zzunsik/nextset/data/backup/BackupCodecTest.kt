@@ -97,6 +97,9 @@ class BackupCodecTest {
             "겹치는 루틴" to sample.replace("\"id\": 3,", "\"id\": 7,"),
             "세부 부위가 부위와 맞지 않음" to sample.replace("\"subPart\": \"BICEPS\"", "\"subPart\": \"QUADS\""),
             "고를 수 없는 기본 휴식 시간" to sample.replace("\"defaultRestSeconds\": 90", "\"defaultRestSeconds\": 91"),
+            "어느 단위도 아닌 기본 휴식 시간" to sample.replace("\"defaultRestSeconds\": 90", "\"defaultRestSeconds\": 35"),
+            "너무 짧은 기본 휴식 시간" to sample.replace("\"defaultRestSeconds\": 90", "\"defaultRestSeconds\": 20"),
+            "너무 긴 기본 휴식 시간" to sample.replace("\"defaultRestSeconds\": 90", "\"defaultRestSeconds\": 310"),
             "세트 수 0" to sample.replace("\"setCount\": 4", "\"setCount\": 0"),
             "음수 무게" to sample.replace("\"weightG\": 62500", "\"weightG\": -1"),
             "횟수만 방식에 무게" to sample.replace(
