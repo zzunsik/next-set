@@ -52,7 +52,7 @@ internal data class MenuAction(val label: String, val onClick: () -> Unit)
 
 /**
  * 다음 차례 루틴 카드(docs/DESIGN.md `NextRoutineCard`, HOME-01~03).
- * 더보기 버튼을 뺀 카드 전체가 "운동 시작"과 같은 일을 한다.
+ * 더보기 버튼을 뺀 카드 전체가 "루틴 열기"와 같은 일을 한다.
  */
 @Composable
 internal fun NextRoutineCard(
@@ -145,7 +145,7 @@ internal fun ResumeCard(workout: InProgressWorkoutUi, now: Instant, onResume: ()
         )
         Text(
             text = stringResource(R.string.home_resume_progress, workout.totalSets, workout.completedSets) +
-                " · " + elapsedText(workout.startedAt, now),
+                workout.startedAt?.let { " · " + elapsedText(it, now) }.orEmpty(),
             style = NextSetTheme.typography.caption,
             color = colors.onAccent,
         )

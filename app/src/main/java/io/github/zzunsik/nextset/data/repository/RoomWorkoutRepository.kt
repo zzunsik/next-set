@@ -55,7 +55,7 @@ internal class RoomWorkoutRepository(private val database: NextSetDatabase) : Wo
         requireNoWorkoutInProgress()
         val routine = requireNotNull(routineDao.getById(routineId)) { "루틴 $routineId 가 없다" }
         val workoutId = workoutDao.insertWorkout(
-            WorkoutEntity(routineId = routine.id, routineName = routine.name, startedAt = now.toEpochMilli(), finishedAt = null),
+            WorkoutEntity(routineId = routine.id, routineName = routine.name, startedAt = now.toEpochMilli(), finishedAt = null, isStarted = false),
         )
         // 루틴 이름, 종목과 순서, 목표, 기록 방식, 세트 수를 복사한다. 그 뒤로 이 운동은 루틴 행을 읽지 않는다.
         routineDao.getItems(routineId).forEachIndexed { index, item ->
@@ -67,8 +67,12 @@ internal class RoomWorkoutRepository(private val database: NextSetDatabase) : Wo
     override suspend fun startEmpty(now: Instant): Long = database.withWriteTransaction {
         requireNoWorkoutInProgress()
         workoutDao.insertWorkout(
-            WorkoutEntity(routineId = null, routineName = null, startedAt = now.toEpochMilli(), finishedAt = null),
+            WorkoutEntity(routineId = null, routineName = null, startedAt = now.toEpochMilli(), finishedAt = null, isStarted = false),
         )
+    }
+
+    override suspend fun startClock(workoutId: Long, now: Instant) {
+        workoutDao.startClock(workoutId, now.toEpochMilli())
     }
 
     override fun observeFinishedWorkouts(): Flow<List<Workout>> = database.observe(*WORKOUT_TABLES) {
@@ -195,6 +199,8 @@ internal class RoomWorkoutRepository(private val database: NextSetDatabase) : Wo
         workoutDao.setCompletedAt(setId, now.toEpochMilli())
         val exercise = checkNotNull(workoutDao.getExercise(set.workoutExerciseId))
         workoutDao.markEdited(exercise.workoutId)
+        // 최고 기록은 시작 시각으로 앞뒤를 가리므로 운동을 읽기 전에 시작한다(#213).
+        workoutDao.startClock(exercise.workoutId, now.toEpochMilli())
         val workout = checkNotNull(workoutDao.getWorkout(exercise.workoutId))
         // 지난 기록을 고칠 때는 알리지 않는다. 같은 방식으로 적은 이전 운동이 없어도 알리지 않는다.
         val notify = workout.finishedAt == null &&

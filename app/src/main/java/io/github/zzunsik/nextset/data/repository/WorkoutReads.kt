@@ -34,6 +34,7 @@ internal fun WorkoutEntity.toModel(
         finishedAt = workout.finishedAt?.let(Instant::ofEpochMilli),
         note = workout.note,
         isEdited = workout.isEdited,
+        isStarted = workout.isStarted,
         exercises = exercises.map { exercise ->
             WorkoutExercise(
                 id = exercise.id,

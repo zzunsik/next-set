@@ -54,5 +54,8 @@ internal object HomeSamples {
 
     val resume = many.copy(inProgress = inProgressWorkout)
 
+    /** 값만 고치고 아직 시작하지 않은 운동(#213). */
+    val resumeNotStarted = many.copy(inProgress = inProgressWorkout.copy(completedSets = 0, startedAt = null))
+
     val inProgressPrompt = resume.copy(dialog = HomeDialog.InProgress(inProgressWorkout, PendingStart.FromRoutine(3)))
 }

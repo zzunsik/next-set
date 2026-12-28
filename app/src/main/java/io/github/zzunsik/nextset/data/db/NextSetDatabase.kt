@@ -45,6 +45,8 @@ import kotlinx.coroutines.flow.map
         AutoMigration(from = 3, to = 4),
         // 5: app_settings.rest_end_sound(#155).
         AutoMigration(from = 4, to = 5),
+        // 7: workout.is_started(#213). 이미 있던 운동은 시작한 운동이다. 6은 아래 MIGRATIONS에 있다.
+        AutoMigration(from = 6, to = 7),
     ],
 )
 abstract class NextSetDatabase : RoomDatabase() {
@@ -71,7 +73,7 @@ abstract class NextSetDatabase : RoomDatabase() {
         const val FILE_NAME = "next-set.db"
 
         /** 스키마 버전. 바꾸면 `app/schemas/`에 새 JSON이 생긴다. */
-        const val VERSION = 6
+        const val VERSION = 7
 
         /**
          * 6: 15초 단위로 저장한 휴식 시간을 10초 단위로 바꾼다(#217). 스키마는 5와 같고 값만 바뀐다.

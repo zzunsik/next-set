@@ -113,6 +113,9 @@ internal class RoomBackupRepository(
                         note = workout.note,
                         // 가져온 운동은 사용자의 기록이라 손댄 것으로 본다. 뒤로 가기만으로 버려지지 않는다(#73).
                         isEdited = true,
+                        // 끝났거나 완료한 세트가 있으면 파일의 값과 상관없이 시작한 운동이다(#213).
+                        isStarted = workout.started || workout.finishedAt != null ||
+                            workout.exercises.any { item -> item.sets.any { it.completedAt != null } },
                     ),
                 )
                 workout.exercises.forEachIndexed { position, item ->
@@ -200,6 +203,7 @@ internal class RoomBackupRepository(
                     startedAt = workout.startedAt,
                     finishedAt = workout.finishedAt,
                     note = workout.note,
+                    started = workout.isStarted,
                     exercises = exercisesByWorkout[workout.id].orEmpty().map { item ->
                         BackupWorkoutExercise(
                             exerciseId = item.exerciseId,

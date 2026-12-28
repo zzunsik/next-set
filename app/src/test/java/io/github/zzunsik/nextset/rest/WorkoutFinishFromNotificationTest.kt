@@ -70,6 +70,7 @@ class WorkoutFinishFromNotificationTest {
     private fun workout(vararg exercises: String, setCount: Int = 1): Long = runBlocking {
         val routineId = db.routines.addRoutine("가슴 루틴").also { id -> exercises.forEach { db.routines.addRoutineExercise(id, it, setCount) } }
         val id = db.workouts.startFromRoutine(routineId, at(60))
+        db.workouts.startClock(id, at(60))
         saved(id)!!.exercises.flatMap { it.sets }.forEach { db.workouts.updateSet(it.id, wr(60_000, 10)) }
         id
     }

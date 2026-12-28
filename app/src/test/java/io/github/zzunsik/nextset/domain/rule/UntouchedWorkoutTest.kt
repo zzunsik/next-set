@@ -36,7 +36,8 @@ class UntouchedWorkoutTest {
         edited: Boolean = false,
         note: String? = null,
         finishedAt: Instant? = null,
-    ) = Workout(1, 7, "루틴", Instant.EPOCH, finishedAt, note, exercises.toList(), isEdited = edited)
+        started: Boolean = finishedAt != null,
+    ) = Workout(1, 7, "루틴", Instant.EPOCH, finishedAt, note, exercises.toList(), isEdited = edited, isStarted = started)
 
     @Test
     fun freshlyStartedWorkoutIsUntouched() {
@@ -60,6 +61,12 @@ class UntouchedWorkoutTest {
     fun notesMakeItTouched() {
         assertFalse(workout(exercise(set(0)), note = "지어낸 메모").isUntouched())
         assertFalse(workout(exercise(set(0), note = "지어낸 종목 메모")).isUntouched())
+    }
+
+    @Test
+    fun aRunningClockMakesItTouched() {
+        assertFalse("운동 시작만 눌렀다(#213)", workout(exercise(set(0)), started = true).isUntouched())
+        assertFalse("빈 운동도 같다", workout(started = true).isUntouched())
     }
 
     @Test
