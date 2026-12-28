@@ -72,6 +72,8 @@ class RestTimerService : Service() {
         val now = Shown(controller.state.value, setTimer.state.value, nextSet.value, controller.notificationRefreshes.value)
         ServiceCompat.startForeground(this, RestNotifications.ONGOING_ID, ongoing(now), restServiceType(Build.VERSION.SDK_INT))
         shown = now
+        // 방금 알림이 다시 보였다. 휴식이 지운 세트 타이머 위에 떴다가 먼저 끝나도, 끝난 휴식 대신 세트 타이머를 보인다.
+        setTimer.onOngoingShown()
         if (job == null) {
             job = scope.launch {
                 combine(controller.state, setTimer.state, nextSet, controller.notificationRefreshes, ::Shown).collectLatest { current ->
@@ -87,7 +89,7 @@ class RestTimerService : Service() {
                     wakeLock.acquire(maxOf(RestTimerRules.MAX_REMAINING_MILLIS, current.set?.totalMillis ?: 0) + WAKE_LOCK_MARGIN_MILLIS)
                     // 방금 startForeground()로 올린 알림과 같으면 곧바로 한 번 더 보내지 않는다. 그 사이 바뀌었으면(알림 버튼으로
                     // 다시 띄운 서비스에 다음 세트가 늦게 도착함, #158) 고친다.
-                    if (current != shown && !controller.ongoingDismissed) notifications.updateOngoing(ongoing(current))
+                    if (current != shown && !dismissed(current)) notifications.updateOngoing(ongoing(current))
                     shown = current
                     showZeroInTime(current)
                 }
@@ -103,18 +105,22 @@ class RestTimerService : Service() {
         // 이미 지났으면 방금 올린 알림이 "0:00"이다.
         if (wait <= 0) return
         delay(wait)
-        if (!controller.ongoingDismissed) notifications.updateOngoing(ongoing(current))
+        if (!dismissed(current)) notifications.updateOngoing(ongoing(current))
     }
 
     /**
      * 0이 되어 끝난 세트 타이머의 끝 소리(1.3초)가 다 날 때까지 기다린다. 운동의 마지막 세트면 휴식이 이어지지 않아
      * 타이머가 끝 신호 직후 없어진다. 바로 멈추면 Android 17이 나고 있던 소리를 묵음으로 바꿀 수 있다(docs/rest-timer.md "서비스를 2초 더 둔다").
-     * 그동안 알림은 휴식이 끝났을 때처럼 0에 멈춘다.
+     * 그동안 알림은 휴식이 끝났을 때처럼 0에 멈춘다. 사용자가 지웠으면 다시 올리지 않는다.
      */
     private suspend fun waitForEndSound(ended: SetTimerState, current: Shown) {
-        if (!controller.ongoingDismissed) notifications.updateOngoing(ongoing(current.copy(set = ended.copy(finished = true))))
+        val zero = current.copy(set = ended.copy(finished = true))
+        if (!dismissed(zero)) notifications.updateOngoing(ongoing(zero))
         delay(RestTimerRules.FINISHED_DISPLAY_MILLIS)
     }
+
+    /** 사용자가 [shown]이 보일 타이머의 알림을 지웠는가. 휴식과 세트 타이머가 자리를 번갈아 쓰므로 타이머마다 따로 본다(#214). */
+    private fun dismissed(shown: Shown): Boolean = if (shown.showsSet) setTimer.ongoingDismissed else controller.ongoingDismissed
 
     /** 휴식 중 알림의 내용. [refresh]는 알림을 다시 보내라는 요청의 차례다. */
     private data class Shown(val rest: RestTimerState?, val set: SetTimerState?, val next: NotificationNextSet?, val refresh: Int) {

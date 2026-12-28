@@ -2,6 +2,7 @@ package io.github.zzunsik.nextset.rest
 
 import android.annotation.SuppressLint
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.os.Looper
 import android.view.View
 import android.widget.FrameLayout
@@ -124,6 +125,143 @@ class RestTimerServiceTest {
         controller.destroy()
     }
 
+    /** 운동의 마지막 세트다. 지운 알림은 끝나기 1초 전에도, 끝난 뒤 서비스가 남아 있는 2초에도 되살아나지 않는다(#214). */
+    @Test
+    fun theDismissedSetTimerNotificationNeverComesBack() {
+        val setTimer = app.container.setTimer
+        setTimer.start(workoutId = 1, setId = 10, seconds = 2, alertSeconds = 0)
+        val controller = Robolectric.buildService(RestTimerService::class.java).create().startCommand(0, 1)
+        val service = shadowOf(controller.get())
+        idleMain()
+        swipeOngoingAway()
+
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_100))
+        assertNull("끝나기 1초 전", ongoing())
+        assertFalse("알림을 지워도 서비스는 돈다", service.isStoppedBySelf)
+
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(900))
+        val deadline = System.nanoTime() + 10_000_000_000
+        while (setTimer.state.value != null && System.nanoTime() < deadline) Thread.sleep(20)
+        assertNull("타이머는 끝 신호 직후 없어진다", setTimer.state.value)
+        idleMain()
+        assertNull("끝난 순간", ongoing())
+
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_500))
+        assertNull("끝난 뒤 2초 동안", ongoing())
+        assertFalse("끝 소리가 나는 동안 멈추지 않는다", service.isStoppedBySelf)
+
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        assertTrue(service.isStoppedBySelf)
+        assertNull(ongoing())
+        controller.destroy()
+    }
+
+    @Test
+    fun aNewSetTimerShowsItsNotificationAfterADismissedOne() {
+        val setTimer = app.container.setTimer
+        setTimer.start(workoutId = 1, setId = 10, seconds = 60, alertSeconds = 0)
+        val controller = Robolectric.buildService(RestTimerService::class.java).create().startCommand(0, 1)
+        idleMain()
+        swipeOngoingAway()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(59_100))
+        assertNull("지운 타이머의 알림은 끝나기 1초 전에도 없다", ongoing())
+
+        setTimer.start(workoutId = 1, setId = 11, seconds = 60, alertSeconds = 0)
+        controller.startCommand(0, 2)
+        idleMain()
+        assertEquals(SET_TIMER_TITLE, ongoingTitle())
+        assertEquals(listOf(false, false), zeroShown())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(59_100))
+        assertEquals("새 타이머의 알림은 계속 고친다", listOf(true, true), zeroShown())
+        setTimer.cancel()
+        idleMain()
+        controller.destroy()
+    }
+
+    /** 두 타이머는 같은 자리의 알림을 번갈아 쓴다. 세트 타이머 알림을 지운 것이 늦게 전해져도 이어진 휴식의 알림을 막지 않는다. */
+    @Test
+    fun dismissingTheSetTimerDoesNotHideTheRestThatFollows() {
+        val setTimer = app.container.setTimer
+        setTimer.start(workoutId = 1, setId = 10, seconds = 60, alertSeconds = 0)
+        val controller = Robolectric.buildService(RestTimerService::class.java).create().startCommand(0, 1)
+        idleMain()
+        val dismissed: PendingIntent? = ongoing().deleteIntent
+        swipeOngoingAway()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(59_100))
+        assertNull(ongoing())
+
+        // 세트를 완료할 때처럼 휴식을 먼저 시작하고 세트 타이머가 없어진다.
+        timer.start(workoutId = 1, setId = 10, seconds = 60)
+        controller.startCommand(0, 2)
+        setTimer.cancel()
+        dismissed?.send()
+        idleMain()
+        assertEquals(REST_TITLE, ongoingTitle())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(59_100))
+        assertEquals("휴식 알림은 계속 고친다", listOf(true, true), zeroShown())
+        timer.skip()
+        idleMain()
+        controller.destroy()
+    }
+
+    @Test
+    fun dismissingTheRestDoesNotHideTheSetTimerThatFollows() {
+        val setTimer = app.container.setTimer
+        timer.start(workoutId = 1, setId = 10, seconds = 60)
+        val controller = Robolectric.buildService(RestTimerService::class.java).create().startCommand(0, 1)
+        idleMain()
+        val dismissed: PendingIntent? = ongoing().deleteIntent
+        swipeOngoingAway()
+
+        // 휴식 중에 시작할 때처럼 세트 타이머를 먼저 시작하고 휴식을 끝낸다(#205).
+        setTimer.start(workoutId = 1, setId = 11, seconds = 60, alertSeconds = 0)
+        controller.startCommand(0, 2)
+        timer.cancel()
+        dismissed?.send()
+        idleMain()
+        assertEquals(SET_TIMER_TITLE, ongoingTitle())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(59_100))
+        assertEquals("세트 타이머 알림은 계속 고친다", listOf(true, true), zeroShown())
+        setTimer.cancel()
+        idleMain()
+        controller.destroy()
+    }
+
+    /**
+     * 세트 타이머가 도는 동안 다른 세트를 완료하면 휴식 알림이 새로 뜬다. 앱이 포그라운드 서비스의 알림을 지우지 못할 수 있으므로,
+     * 그 휴식이 먼저 끝나면 끝난 휴식을 남겨 두지 않고 세트 타이머로 바꾼다.
+     */
+    @Test
+    fun theSetTimerReplacesTheRestShownAfterItsNotificationWasDismissed() {
+        val setTimer = app.container.setTimer
+        setTimer.start(workoutId = 1, setId = 10, seconds = 60, alertSeconds = 0)
+        val controller = Robolectric.buildService(RestTimerService::class.java).create().startCommand(0, 1)
+        idleMain()
+        swipeOngoingAway()
+        timer.start(workoutId = 1, setId = 20, seconds = 30)
+        controller.startCommand(0, 2)
+        idleMain()
+        assertEquals(REST_TITLE, ongoingTitle())
+
+        timer.skip()
+        idleMain()
+        assertEquals(SET_TIMER_TITLE, ongoingTitle())
+        setTimer.cancel()
+        idleMain()
+        controller.destroy()
+    }
+
+    /** 사용자가 알림을 밀어서 지운 것을 흉내 낸다. 시스템은 알림을 지우고 삭제 인텐트를 보낸다. */
+    private fun swipeOngoingAway() {
+        val delete = ongoing().deleteIntent
+        manager.cancel(RestNotifications.ONGOING_ID)
+        delete?.send()
+        idleMain()
+        assertNull(ongoing())
+    }
+
+    private fun ongoingTitle() = ongoing()?.extras?.getString(NotificationCompat.EXTRA_TITLE)
+
     /** 접힌 알림과 펼친 알림이 카운트다운 대신 "0:00" 글자를 보이는가. */
     private fun zeroShown(): List<Boolean> = ongoing().let { listOf(it.contentView, it.bigContentView) }.map { views ->
         val root = views.apply(app, FrameLayout(app))
@@ -162,5 +300,10 @@ class RestTimerServiceTest {
         AndroidRestTimerEffects(app).released()
 
         assertNull("휴식이 없어졌는데 휴식 중 알림이 남았다", ongoing())
+    }
+
+    private companion object {
+        const val REST_TITLE = "휴식 중"
+        const val SET_TIMER_TITLE = "세트 타이머"
     }
 }

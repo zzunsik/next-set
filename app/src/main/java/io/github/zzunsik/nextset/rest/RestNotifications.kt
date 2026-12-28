@@ -82,10 +82,11 @@ class RestNotifications(private val context: Context) : WorkoutNotices {
 
     /**
      * 세트 타이머가 도는 동안의 알림(LOG-18). 휴식 중 알림과 같은 자리(같은 ID와 채널), 같은 모양이고 남은 시간만 보인다.
-     * 휴식이 시작되면 서비스가 휴식 중 알림으로 바꾼다.
+     * 휴식이 시작되면 서비스가 휴식 중 알림으로 바꾼다. 지운 것은 휴식 중 알림과 따로 받는다(#214).
      */
     fun ongoingSetTimer(state: SetTimerState, nowElapsed: Long, nowWall: Long): Notification =
         timerBuilder(context.getString(R.string.set_timer_notification_title), null, state.remainingMillis(nowElapsed), nowElapsed, nowWall)
+            .setDeleteIntent(RestTimerActionReceiver.pendingIntent(context, RestTimerActionReceiver.ACTION_SET_TIMER_DISMISSED))
             .build()
 
     /**
