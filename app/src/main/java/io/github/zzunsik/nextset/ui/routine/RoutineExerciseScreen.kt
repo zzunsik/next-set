@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.zzunsik.nextset.R
 import io.github.zzunsik.nextset.domain.model.Target
-import io.github.zzunsik.nextset.domain.rule.restChoicesFor
+import io.github.zzunsik.nextset.domain.rule.defaultRestChoices
 import io.github.zzunsik.nextset.ui.component.NumberEntry
 import io.github.zzunsik.nextset.ui.component.NumberInputField
 import io.github.zzunsik.nextset.ui.component.NumberPadKey
@@ -152,7 +152,7 @@ internal fun restChoiceLabel(seconds: Int?, defaultRestSeconds: Int): String =
     }
 
 /**
- * 종목 휴식 시간을 고르는 대화상자. "기본값 따름"과 [restChoicesFor]의 값 가운데 고르고, 고르면 바로 닫는다(REST-03).
+ * 종목 휴식 시간을 고르는 대화상자. "기본값 따름"과 [defaultRestChoices] 가운데 고르고, 고르면 바로 닫는다(REST-03).
  * 종목 설정과 루틴 편집의 펼친 행(#170)이 함께 쓴다.
  */
 @Composable
@@ -160,7 +160,7 @@ internal fun RestChoiceDialog(selected: Int?, defaultRestSeconds: Int, onSelect:
     OptionDialog(
         title = stringResource(R.string.routine_exercise_rest),
         note = stringResource(R.string.routine_exercise_rest_note),
-        options = listOf<Int?>(null) + restChoicesFor(selected),
+        options = listOf<Int?>(null) + defaultRestChoices,
         selected = selected,
         label = { seconds -> restChoiceLabel(seconds, defaultRestSeconds) },
         onSelect = onSelect,

@@ -95,14 +95,20 @@ class BackupImportTest {
         }
     }
 
-    /** #210 전의 백업에는 15초 단위 기본 휴식 시간이 있다. 가져온 값은 그대로 지키고 다시 내보내고 가져올 수 있다. */
+    /** #210 전의 백업에는 15초 단위 휴식 시간이 있다. 업데이트할 때와 같이 10초 단위로 바꿔 넣는다(#217). */
     @Test
-    fun defaultRestInOldFifteenSecondStepsImportsUnchanged() = runTest {
+    fun restsInOldFifteenSecondStepsImportInTenSecondSteps() = runTest {
         val old = BackupSamples.read(1).replace("\"defaultRestSeconds\": 90", "\"defaultRestSeconds\": 75")
         TestDb().seed().use { db ->
             db.backup().replaceAll(db.backup().check(old))
-            assertEquals(75, db.settings.observeSettings().first().defaultRestSeconds)
-            assertEquals(75, BackupCodec.decode(db.backup().exportText(NOW)).settings.defaultRestSeconds)
+            assertEquals(80, db.settings.observeSettings().first().defaultRestSeconds)
+            // 표본의 종목 휴식 시간은 45초, 180초, 없음이다.
+            assertEquals(50, db.exercises.getExercise("custom-0b9f6c1e-3a57-4d2c-9e41-7f2a5c8d1e60")!!.restSeconds)
+            assertEquals(180, db.exercises.getExercise(BENCH)!!.restSeconds)
+            assertNull(db.exercises.getExercise(PULL_UP)!!.restSeconds)
+            val exported = db.backup().exportText(NOW)
+            assertTrue(exported.contains("\"defaultRestSeconds\": 80"))
+            assertTrue(exported.contains("\"restSeconds\": 50"))
         }
     }
 

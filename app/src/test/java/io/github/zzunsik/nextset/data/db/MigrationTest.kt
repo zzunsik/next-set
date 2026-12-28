@@ -6,6 +6,7 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.zzunsik.nextset.domain.model.RestEndSound
+import io.github.zzunsik.nextset.domain.rule.roundToRestStep
 import java.io.File
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -165,6 +166,57 @@ class MigrationTest {
         } finally {
             database.close()
         }
+    }
+
+    /** 5에서 6으로 올릴 표본. 값마다 종목 하나를 둔다. */
+    private suspend fun createVersion5(defaultRest: Int, exerciseRests: List<Int?>) {
+        helper.createDatabase(1).apply {
+            SAMPLE_ROWS.forEach(::execSQL)
+            close()
+        }
+        helper.runMigrationsAndValidate(5, NextSetDatabase.MIGRATIONS.toList()).apply {
+            execSQL("UPDATE app_settings SET default_rest_seconds = $defaultRest")
+            exerciseRests.forEachIndexed { index, rest ->
+                execSQL(
+                    "INSERT INTO exercise (id, name_ko, name_en, aliases, body_part, sub_part, equipment, record_type, is_builtin, is_archived, rest_seconds) " +
+                        "VALUES ('rest-$index', '표본 $index', NULL, '', 'CHEST', NULL, 'BARBELL', 'WEIGHT_REPS', 0, 0, $rest)",
+                )
+            }
+            close()
+        }
+    }
+
+    /** 앱이 여는 방식 그대로 열어 기본 휴식 시간과 [count]개 종목의 휴식 시간을 읽는다. */
+    private suspend fun restsAfterUpdate(count: Int): Pair<Int?, List<Int?>> {
+        val database = NextSetDatabase.build(context, file.absolutePath)
+        try {
+            return database.settingsDao().get()?.defaultRestSeconds to
+                List(count) { database.exerciseDao().getById("rest-$it")!!.restSeconds }
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun updateMovesFifteenSecondRestsToTenSecondSteps() = runTest {
+        // 6: 15초 단위로 저장한 휴식 시간을 10초 단위로 바꾼다(#217). 가운데 값은 올린다.
+        val before = listOf(45, 75, 105, 285, 90, 120, null)
+        createVersion5(defaultRest = 75, exerciseRests = before)
+        assertEquals(80 to listOf(50, 80, 110, 290, 90, 120, null), restsAfterUpdate(before.size))
+    }
+
+    @Test
+    fun updateKeepsRestsAlreadyInTenSecondSteps() = runTest {
+        createVersion5(defaultRest = 90, exerciseRests = listOf(null, 30, 300))
+        assertEquals(90 to listOf(null, 30, 300), restsAfterUpdate(3))
+    }
+
+    /** 규칙이 SQL과 Kotlin 두 곳에 있다. 업데이트와 백업 가져오기의 결과가 갈리면 여기서 걸린다. */
+    @Test
+    fun updateRoundsRestsLikeBackupImport() = runTest {
+        val before = (1..310).toList()
+        createVersion5(defaultRest = 45, exerciseRests = before)
+        assertEquals(roundToRestStep(45) to before.map(::roundToRestStep), restsAfterUpdate(before.size))
     }
 
     private suspend fun wrInDao(database: NextSetDatabase): Int? =

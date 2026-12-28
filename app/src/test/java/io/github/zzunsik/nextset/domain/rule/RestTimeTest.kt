@@ -49,16 +49,16 @@ class RestTimeTest {
     }
 
     @Test
-    fun storedValueOffTheStepIsShownInOrder() {
-        assertEquals(listOf(30, 40, 45, 50), restChoicesFor(45).take(4))
-        assertEquals(listOf(60, 70, 75, 80), restChoicesFor(75).subList(3, 7))
-        assertEquals(29, restChoicesFor(75).size)
+    fun oldFifteenSecondStepsRoundUpToSelectableChoices() {
+        assertEquals(listOf(50, 80, 110, 290), listOf(45, 75, 105, 285).map(::roundToRestStep))
+        assertTrue((30..300 step 15).map(::roundToRestStep).all { it in defaultRestChoices })
     }
 
     @Test
-    fun choicesStayTheSameWithoutAValueOffTheStep() {
-        assertEquals(defaultRestChoices, restChoicesFor(null))
-        assertEquals(defaultRestChoices, restChoicesFor(70))
+    fun roundingGoesToTheNearestStepAndNeverToZero() {
+        assertEquals(listOf(70, 80, 80), listOf(74, 75, 76).map(::roundToRestStep))
+        assertEquals(defaultRestChoices, defaultRestChoices.map(::roundToRestStep))
+        assertEquals(10, roundToRestStep(1))
     }
 
     @Test

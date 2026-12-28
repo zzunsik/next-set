@@ -564,7 +564,7 @@ erDiagram
 | `rest_end_sound` | TEXT | 아니오 | 운동 중 소리(SET-05). `FOLLOW_RINGER`(기본), `ALWAYS`. 스키마 버전 5에서 휴식 끝 소리로 더했고(#155), #191에서 뜻을 모든 신호로 넓히며 열 이름은 저장한 값을 이어 쓰려고 그대로 두었다 |
 
 - 행이 없으면 저장소 구현이 기본값을 돌려준다. 처음 쓸 때 행을 만든다.
-- 기본 휴식 시간의 초깃값은 120초(2분)다(협의). 늘리고 줄이는 폭 10초는 코드가 갖는 값이라 저장하지 않는다. 새로 저장하는 기본 휴식 시간은 10초 단위만 받고, 백업에서 가져올 때는 #210 전의 15초 단위 값도 받는다(`Settings.isImportableDefaultRest`).
+- 기본 휴식 시간의 초깃값은 120초(2분)다(협의). 늘리고 줄이는 폭 10초는 코드가 갖는 값이라 저장하지 않는다. 기본 휴식 시간은 10초 단위만 저장한다. #210 전에 15초 단위로 저장한 값은 스키마 버전 6이 10초 단위로 바꾸고, 백업에서 가져올 때도 같은 규칙으로 바꾼다(#217, 아래 "가져오기", "스키마 버전 관리").
 - `notification_prompt_declined`는 휴식 바의 '알림 켜기'를 눌러 뜬 시스템 창에서 알림을 거절했는지다(협의). 1이면 버튼을 숨기고 설정 화면에서만 안내한다. 언제 1로 바꾸는지는 휴식 타이머 설계(#16)가 정한다.
 - `whats_new_seen_version`과 새 버전 확인 열 넷은 이 기기의 상태라 백업에 넣지 않고, 백업을 가져와도 그대로 둔다.
 - `set_timer_alert_seconds`는 이 기기의 설정으로 두고 백업에 넣지 않는다. 백업 형식 버전을 올리지 않으려고 미뤘다(#114). 백업을 가져와도 그 기기의 값을 그대로 둔다.
@@ -856,6 +856,7 @@ fun nextRoutine(routines: List<Routine>, lastRoutineId: Long?): Routine? {
 
 - 쉬는 시간은 주로 동작에 따라 달라진다. 스쿼트는 길게, 컬은 짧게 쉰다.
 - 적용 순서는 종목의 값, 없으면 설정의 기본값이다. 기본값의 초깃값은 2분이다(협의).
+- 고르기 목록은 설정과 같은 10초 단위다. 예전에 15초 단위로 정한 값은 기본값과 같은 규칙으로 바꾸고, 비어 있는 종목은 그대로 비워 둔다(#217).
 - 루틴마다 다르게 쉬고 싶다는 요구가 생기면 `routine_exercise`에 null을 허용하는 열을 더하고 그 값을 먼저 본다. 기존 데이터는 바뀌지 않는다.
 
 ## 내장 종목
@@ -1045,6 +1046,7 @@ fun nextRoutine(routines: List<Routine>, lastRoutineId: Long?): Routine? {
 - 진행 중인 운동이 기기에 있어도 가져오기를 막지 않는다. 3번의 확인 문구에 "이 기기에서 진행 중인 운동도 지워져요."를 더해 묻는다. 진행 중인 운동은 파일 안의 것으로 바뀐다(파일에 있으면 이어서 할 수 있다).
 - 기록 양은 끝난 운동 기록의 수와 루틴의 수로 센다. 진행 중인 운동은 세지 않는다.
 - 루틴 번호와 운동 기록 번호는 가져올 때 데이터베이스가 새로 매긴다. 파일의 루틴 `id`는 가리키는 데만 쓴다. 순서(`position`)는 배열 순서로 0부터 다시 매긴다.
+- 휴식 시간은 검사를 마친 뒤 10초 단위로 바꿔 넣는다(`roundToRestStep`, #217). 가까운 값으로 맞추고 가운데면 올린다(75 → 80). 기본 휴식 시간은 30초부터 5분까지의 10초 단위와 #210 전의 15초 단위만 받고(`Settings.isImportableDefaultRest`), 35초나 310초는 손상으로 거부한다. 형식 버전은 올리지 않는다.
 - 파일은 들여쓰기 두 칸으로 적는다. 사람이 열어 볼 수 있게 하려는 것이고 크기는 늘어난다.
 
 | 후보 | 장점 | 단점 |
@@ -1080,7 +1082,7 @@ fun nextRoutine(routines: List<Routine>, lastRoutineId: Long?): Routine? {
 5. 첫 릴리스 태그를 달기 전까지는 버전 1을 고쳐 쓴다. 설치한 사용자가 없기 때문이다. 첫 릴리스부터 위 규칙을 적용한다.
 6. 열을 더하는 것처럼 단순한 변경은 자동 마이그레이션(`@AutoMigration`)을 쓰고, 데이터를 옮겨야 하면 손으로 쓴다. 둘 다 같은 테스트를 거친다.
 
-버전 1은 첫 릴리스(v0.1.0)에 들어갔다. 버전 2는 `app_settings.set_timer_alert_seconds`(기본 10)를 더하는 자동 마이그레이션이다(#114). 버전 3은 `app_settings`에 새 버전 확인의 열 넷(`update_check_enabled` 기본 1, 나머지는 비어 있음)을 더하는 자동 마이그레이션이다(#131). 버전 4는 `app_settings.whats_new_seen_version`(#147), 버전 5는 `app_settings.rest_end_sound`(기본 `FOLLOW_RINGER`, #155)를 더하는 자동 마이그레이션이다. `MigrationTest`가 버전마다 다음 버전으로 가는 테스트를 갖는다.
+버전 1은 첫 릴리스(v0.1.0)에 들어갔다. 버전 2는 `app_settings.set_timer_alert_seconds`(기본 10)를 더하는 자동 마이그레이션이다(#114). 버전 3은 `app_settings`에 새 버전 확인의 열 넷(`update_check_enabled` 기본 1, 나머지는 비어 있음)을 더하는 자동 마이그레이션이다(#131). 버전 4는 `app_settings.whats_new_seen_version`(#147), 버전 5는 `app_settings.rest_end_sound`(기본 `FOLLOW_RINGER`, #155)를 더하는 자동 마이그레이션이다. 버전 6은 스키마를 바꾸지 않고 `app_settings.default_rest_seconds`와 `exercise.rest_seconds`의 15초 단위 값을 10초 단위로 바꾸는 손으로 쓴 마이그레이션이다(#217). 규칙은 백업 가져오기의 `roundToRestStep`과 같고 `MigrationTest`가 둘을 견준다. `MigrationTest`가 버전마다 다음 버전으로 가는 테스트를 갖는다.
 
 1차 검토 뒤에 더한 열 셋(`exercise.sub_part`, `workout_exercise.record_type`, `app_settings.notification_prompt_declined`)은 5번에 따라 버전 1에 넣는다. 마이그레이션은 쓰지 않는다. 릴리스 뒤에 `record_type` 같은 사본 열을 더하게 되면 손으로 쓴 마이그레이션에서 원본 열의 값으로 채운다.
 

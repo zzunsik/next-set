@@ -7,7 +7,9 @@ import androidx.room3.Room
 import androidx.room3.RoomDatabase
 import androidx.room3.migration.Migration
 import androidx.room3.withReadTransaction
+import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -69,10 +71,27 @@ abstract class NextSetDatabase : RoomDatabase() {
         const val FILE_NAME = "next-set.db"
 
         /** 스키마 버전. 바꾸면 `app/schemas/`에 새 JSON이 생긴다. */
-        const val VERSION = 5
+        const val VERSION = 6
 
-        /** 손으로 쓴 마이그레이션. 1에서 2, 2에서 3은 열을 더하기만 해서 자동 마이그레이션으로 한다. */
-        val MIGRATIONS: Array<Migration> = emptyArray()
+        /**
+         * 6: 15초 단위로 저장한 휴식 시간을 10초 단위로 바꾼다(#217). 스키마는 5와 같고 값만 바뀐다.
+         * 백업에서 가져올 때 쓰는 `roundToRestStep`과 같은 규칙이고, 둘이 같은지는 `MigrationTest`가 본다.
+         */
+        private val ROUND_REST_SECONDS = object : Migration(5, 6) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
+                    "UPDATE app_settings SET default_rest_seconds = MAX(10, (default_rest_seconds + 5) / 10 * 10) " +
+                        "WHERE default_rest_seconds % 10 <> 0",
+                )
+                // 비어 있는(기본값을 따르는) 종목은 조건에 걸리지 않아 그대로다.
+                connection.execSQL(
+                    "UPDATE exercise SET rest_seconds = MAX(10, (rest_seconds + 5) / 10 * 10) WHERE rest_seconds % 10 <> 0",
+                )
+            }
+        }
+
+        /** 손으로 쓴 마이그레이션. 열을 더하기만 하는 버전은 위의 `autoMigrations`에 둔다. */
+        val MIGRATIONS: Array<Migration> = arrayOf(ROUND_REST_SECONDS)
 
         fun build(context: Context): NextSetDatabase = build(context, context.getDatabasePath(FILE_NAME).absolutePath)
 

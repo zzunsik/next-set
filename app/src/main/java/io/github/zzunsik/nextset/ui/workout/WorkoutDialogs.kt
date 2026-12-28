@@ -13,7 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import io.github.zzunsik.nextset.R
-import io.github.zzunsik.nextset.domain.rule.restChoicesFor
+import io.github.zzunsik.nextset.domain.rule.defaultRestChoices
 import io.github.zzunsik.nextset.ui.component.TextInputField
 import io.github.zzunsik.nextset.ui.routine.ReorderableRow
 import io.github.zzunsik.nextset.ui.routine.moveByKey
@@ -97,7 +97,7 @@ internal fun WorkoutDialogs(dialog: WorkoutDialog, state: WorkoutUiState, action
         is WorkoutDialog.RestTime -> OptionDialog(
             title = stringResource(R.string.rest_time_dialog_title, dialog.name),
             note = stringResource(R.string.routine_exercise_rest_note),
-            options = listOf<Int?>(null) + restChoicesFor(dialog.restSeconds),
+            options = listOf<Int?>(null) + defaultRestChoices,
             selected = dialog.restSeconds,
             label = { seconds ->
                 if (seconds == null) {
