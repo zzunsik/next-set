@@ -120,7 +120,7 @@ class RoutineNavigationTest {
         assertEquals(listOf(pushUp.id, benchPress.id), repository.itemsOf(routine.id).map { it.exerciseId })
 
         back()
-        compose.onNodeWithText("가슴과 삼두").assertIsDisplayed()
+        compose.onNode(hasText("01") and hasText("가슴과 삼두")).assertIsDisplayed()
     }
 
     @Test
@@ -157,7 +157,7 @@ class RoutineNavigationTest {
         }
         show()
         // 홈에서 루틴을 누르면 운동이 시작되므로 메뉴의 "편집"으로 연다(#23).
-        compose.onNodeWithContentDescription(text(R.string.home_routine_more, "가슴")).performClick()
+        compose.onNodeWithContentDescription(text(R.string.home_top_routine_more, "가슴")).performClick()
         compose.onNodeWithText(text(R.string.home_edit)).performClick()
         compose.onNodeWithText(benchPress.nameKo).performClick()
 

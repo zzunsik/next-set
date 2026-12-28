@@ -152,7 +152,7 @@ class HomeConsistentStateTest {
         }
         assertTrue(
             "어긋난 조합을 내보냈다(진행 중=${wrong.map { it.inProgress != null }}, 맨 위=${wrong.map { it.top?.routine?.name }}, " +
-                "목록=${wrong.map { s -> s.others.map { it.routine.name } }})",
+                "목록=${wrong.map { s -> s.routines.map { it.routine.name } }})",
             wrong.isEmpty(),
         )
     }
@@ -165,13 +165,13 @@ class HomeConsistentStateTest {
 
         inProgressOpen.value = false
         db { workouts.finishWorkout(s.workoutId, at(30)) }
-        // 맨 위 루틴은 막지 않았으므로 b로 바뀐다. 그때 진행 중인 운동이 남아 있으면 b가 목록에도 보인다(HOME-04, HOME-06).
+        // 맨 위 루틴은 막지 않았으므로 b로 바뀐다. 그때 진행 중인 운동이 남아 있으면 이어서 하기 카드와 다음 차례가 어긋난다(HOME-02, HOME-06).
         val advanced = s.vm.awaitState { it.top?.routine?.id == s.b }
         inProgressOpen.value = true
         val settled = s.vm.awaitState { it.top?.routine?.id == s.b && it.inProgress == null }
 
         assertEquals("맨 위가 b로 바뀐 순간에는 운동이 끝나 있다", null, advanced.inProgress)
-        assertEquals("맨 위 카드의 루틴은 목록에서 뺀다(HOME-04)", listOf("가슴", "하체"), settled.others.map { it.routine.name })
+        assertEquals("맨 위 카드의 루틴도 목록에 있다(HOME-04)", listOf("가슴", "등", "하체"), settled.routines.map { it.routine.name })
         assertConsistent(states, s.a, s.b)
     }
 

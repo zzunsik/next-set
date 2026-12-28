@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
@@ -32,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
@@ -105,6 +107,15 @@ fun HomeRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val currentOnOpen by rememberUpdatedState(onOpenWorkout)
+    // 루틴 편집에 다녀오는 동안(프로세스가 다시 만들어져도) 남아야 해서 저장한다.
+    var createdRoutineId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var revealRoutineId by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(viewModel) {
+        // 새 루틴을 만들고 돌아왔다. 버리지 않고 남은 루틴이면 그 행을 보인다(#211).
+        val created = createdRoutineId ?: return@LaunchedEffect
+        createdRoutineId = null
+        if (viewModel.hasRoutine(created)) revealRoutineId = created
+    }
     LaunchedEffect(viewModel) {
         // 홈이 화면에 들어올 때마다(다른 화면에서 돌아올 때도) 다시 그려지며 여기를 지난다. 떠나는 동작을 다시 받는다(#103).
         viewModel.onShown()
@@ -123,7 +134,12 @@ fun HomeRoute(
             onEditRoutine = { onOpenRoutine(it, false) },
             onDeleteRequest = viewModel::onDeleteRequest,
             onDeleteConfirm = viewModel::onDeleteConfirm,
-            onNewRoutine = { viewModel.createRoutine { id -> onOpenRoutine(id, true) } },
+            onNewRoutine = {
+                viewModel.createRoutine { id ->
+                    createdRoutineId = id
+                    onOpenRoutine(id, true)
+                }
+            },
             onReorder = viewModel::reorder,
             onPromptResume = viewModel::onPromptResume,
             onPromptFinishAndStart = viewModel::onPromptFinishAndStart,
@@ -132,6 +148,8 @@ fun HomeRoute(
             onSkipUpdate = viewModel::skipUpdate,
             onDismissWhatsNew = viewModel::dismissWhatsNew,
         ),
+        revealRoutineId = revealRoutineId,
+        onRevealed = { revealRoutineId = null },
     )
 }
 
@@ -140,8 +158,10 @@ fun HomeRoute(
  * 하단 내비게이션은 화면 이동(`NextSetNavDisplay`)이 붙인다.
  *
  * - 루틴이 없으면 카드와 목록 자리에 "아직 루틴이 없어요."와 "루틴 만들기"를 보인다.
- * - 루틴이 하나뿐이면 목록 행과 순서 편집을 숨기고 새 루틴 버튼만 남긴다.
- * - "순서 편집"을 누르면 목록이 맨 위 카드의 루틴까지 넣은 전체 목록이 되고 행이 순서 편집 상태가 된다(RTN-05).
+ * - "내 루틴"에는 맨 위 카드의 루틴까지 모든 루틴을 보인다(HOME-04). 루틴이 하나뿐이면 순서 편집만 숨긴다.
+ * - "순서 편집"을 누르면 행이 순서 편집 상태가 된다(RTN-05).
+ *
+ * @param revealRoutineId 목록에서 보이는 자리까지 움직일 루틴. 방금 만든 루틴이다(#211). 움직인 뒤 [onRevealed]를 부른다.
  */
 @Composable
 fun HomeScreen(
@@ -152,6 +172,8 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     initialReordering: Boolean = false,
     initialUpdateDialog: Boolean = false,
+    revealRoutineId: Long? = null,
+    onRevealed: () -> Unit = {},
 ) {
     val colors = NextSetTheme.colors
     val spacing = NextSetTheme.spacing
@@ -174,6 +196,7 @@ fun HomeScreen(
         val reorderState = rememberReorderableLazyListState(listState) { from, to ->
             moveByKey(order, { it.routine.id }, from, to)
         }
+        RevealRoutine(revealRoutineId, state, listState, onRevealed)
         val menuLabels = MenuLabels(
             pin = stringResource(R.string.home_pin),
             edit = stringResource(R.string.home_edit),
@@ -212,7 +235,6 @@ fun HomeScreen(
             state.stats?.let { stats ->
                 item(key = "stats") { HomeStatsContent(stats, today, actions.onOpenHistory) }
             }
-            val showList = reordering || state.others.isNotEmpty()
             if (state.routines.isNotEmpty()) {
                 item(key = "header") {
                     ListHeader(
@@ -258,8 +280,8 @@ fun HomeScreen(
                         )
                     }
                 }
-            } else if (showList) {
-                items(state.others, key = { it.routine.id }) { routine ->
+            } else {
+                items(state.routines, key = { it.routine.id }) { routine ->
                     Column {
                         RoutineRow(
                             modifier = Modifier.padding(horizontal = spacing.lg),
@@ -290,6 +312,31 @@ fun HomeScreen(
                 actions.onSkipUpdate(update)
             },
         )
+    }
+}
+
+/** [HomeScreen] 목록에서 루틴 행의 자리. 그 앞의 항목은 날짜, 맨 위 카드, 구역 머리와 있을 때만 보이는 안내 둘, 통계다. */
+private fun HomeUiState.listIndexOf(routineId: Long): Int? {
+    val position = routines.indexOfFirst { it.routine.id == routineId }
+    if (position < 0) return null
+    return 3 + listOfNotNull(whatsNew, update, stats).size + position
+}
+
+/** [routineId]의 행이 다 보이지 않으면 보이는 자리까지 목록을 움직인다. 목록에 아직 없으면 들어올 때까지 기다린다. */
+@Composable
+private fun RevealRoutine(routineId: Long?, state: HomeUiState, listState: LazyListState, onRevealed: () -> Unit) {
+    val index = routineId?.let(state::listIndexOf) ?: return
+    val currentIndex by rememberUpdatedState(index)
+    val currentOnRevealed by rememberUpdatedState(onRevealed)
+    LaunchedEffect(routineId) {
+        // 돌아온 첫 프레임에는 아직 배치가 없다. 배치된 뒤에 보이는지 잰다.
+        withFrameNanos {}
+        withFrameNanos {}
+        val visible = listState.layoutInfo.visibleItemsInfo.any { item ->
+            item.index == currentIndex && item.offset >= 0 && item.offset + item.size <= listState.layoutInfo.viewportEndOffset
+        }
+        if (!visible) listState.animateScrollToItem(currentIndex)
+        currentOnRevealed()
     }
 }
 
@@ -378,12 +425,12 @@ private fun ListHeader(reordering: Boolean, canReorder: Boolean, onToggle: () ->
     val spacing = NextSetTheme.spacing
     val large = LocalDensity.current.fontScale >= 1.3f
     Column(Modifier.fillMaxWidth().padding(start = spacing.lg, end = spacing.sm, top = spacing.sm)) {
-        if (large && canReorder) Text(
+        if (large) Text(
             stringResource(R.string.home_other_routines), style = NextSetTheme.typography.heading,
             color = NextSetTheme.colors.text, modifier = Modifier.semantics { heading() },
         )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (canReorder && !large) Text(
+            if (!large) Text(
                 text = stringResource(R.string.home_other_routines),
                 style = NextSetTheme.typography.heading,
                 color = NextSetTheme.colors.text,
@@ -394,7 +441,7 @@ private fun ListHeader(reordering: Boolean, canReorder: Boolean, onToggle: () ->
                     text = stringResource(if (reordering) R.string.home_reorder_done else R.string.home_reorder),
                     onClick = onToggle,
                 )
-            } else Spacer(Modifier.weight(1f))
+            }
             HomeTextButton(stringResource(R.string.routine_new), onNew)
         }
     }

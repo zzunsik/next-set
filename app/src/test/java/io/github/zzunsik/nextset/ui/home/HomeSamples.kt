@@ -36,13 +36,13 @@ internal object HomeSamples {
     val all = listOf(chest, back, legs, shoulders)
 
     /** 루틴 여럿. 다음 차례는 "등과 이두"다. */
-    val many = HomeUiState(loading = false, top = back, others = all - back, routines = all)
+    val many = HomeUiState(loading = false, top = back, routines = all)
 
-    val one = HomeUiState(loading = false, top = chest, others = emptyList(), routines = listOf(chest))
+    val one = HomeUiState(loading = false, top = chest, routines = listOf(chest))
 
     val empty = HomeUiState(loading = false)
 
-    val pinned = HomeUiState(loading = false, top = legs, topPinned = true, others = all - legs, routines = all)
+    val pinned = HomeUiState(loading = false, top = legs, topPinned = true, routines = all)
 
     val inProgressWorkout = InProgressWorkoutUi(
         workoutId = 10,
@@ -52,7 +52,7 @@ internal object HomeSamples {
         startedAt = startedAt,
     )
 
-    val resume = many.copy(inProgress = inProgressWorkout, others = all)
+    val resume = many.copy(inProgress = inProgressWorkout)
 
     val inProgressPrompt = resume.copy(dialog = HomeDialog.InProgress(inProgressWorkout, PendingStart.FromRoutine(3)))
 }
