@@ -65,7 +65,7 @@ class RestNotifications(private val context: Context) : WorkoutNotices {
      *
      * 남은 시간은 커스텀 뷰의 큰 카운트다운(`Chronometer`)으로 접힌·펼친 알림 모두에 보이고, 다음 세트는 그 아래 줄이다(#155).
      * 시스템이 세므로 앱은 알림을 1초마다 고치지 않는다. 휴식이 끝나 "0:00"을 보이는 동안([RestTimerState.finished])은
-     * 카운트다운을 0에 멈추고 버튼을 뺀다.
+     * 카운트다운 대신 "0:00" 글자를 보이고 버튼을 뺀다.
      *
      * [next]는 저장소에서 읽은 다음 세트다(LOG-22). 있으면 다음 세트 줄을 "다음 벤치 프레스 3/5세트 · 60kg × 10회"처럼 값까지 적고
      * '세트 완료'(시간 종목은 '타이머 시작') 버튼을 붙인다. 없으면 화면이 알려 준 글([RestTimerState.nextSet])만 적고 그 버튼은 없다.
@@ -82,10 +82,11 @@ class RestNotifications(private val context: Context) : WorkoutNotices {
 
     /**
      * 세트 타이머가 도는 동안의 알림(LOG-18). 휴식 중 알림과 같은 자리(같은 ID와 채널), 같은 모양이고 남은 시간만 보인다.
-     * 휴식이 시작되면 서비스가 휴식 중 알림으로 바꾼다.
+     * 휴식이 시작되면 서비스가 휴식 중 알림으로 바꾼다. 지운 것은 휴식 중 알림과 따로 받는다(#214).
      */
     fun ongoingSetTimer(state: SetTimerState, nowElapsed: Long, nowWall: Long): Notification =
         timerBuilder(context.getString(R.string.set_timer_notification_title), null, state.remainingMillis(nowElapsed), nowElapsed, nowWall)
+            .setDeleteIntent(RestTimerActionReceiver.pendingIntent(context, RestTimerActionReceiver.ACTION_SET_TIMER_DISMISSED))
             .build()
 
     /**
@@ -168,7 +169,7 @@ class RestNotifications(private val context: Context) : WorkoutNotices {
             .setRequestPromotedOngoing(true)
         detail?.let(builder::setContentText)
         if (remainingMillis != null) {
-            val running = remainingMillis > 0
+            val running = remainingMillis > RestTimerRules.NOTIFICATION_ZERO_LEAD_MILLIS
             builder
                 .setStyle(NotificationCompat.DecoratedCustomViewStyle())
                 .setCustomContentView(timerViews(R.layout.notification_timer, title, detail, remainingMillis, nowElapsed, running))
@@ -186,7 +187,12 @@ class RestNotifications(private val context: Context) : WorkoutNotices {
         return builder
     }
 
-    /** 커스텀 뷰. 카운트다운은 단조 시계 기준으로 끝나는 시각까지 센다. [running]이 아니면 0에 멈춘다. */
+    /**
+     * 커스텀 뷰. 카운트다운은 단조 시계 기준으로 끝나는 시각까지 센다. [running]이 아니면 카운트다운 대신 "0:00" 글자를 보인다.
+     * `Chronometer`는 멈춰도 그리는 순간의 시각으로 글자를 정해서 0이 지나면 "−00:01"이 된다(#214). 그래서 0이 되기 직전부터
+     * 글자를 쓴다([RestTimerRules.NOTIFICATION_ZERO_LEAD_MILLIS]).
+     * 시스템이 이미 그린 뷰를 다시 쓸 수 있으므로 두 글자의 보임을 늘 함께 정한다.
+     */
     private fun timerViews(
         layout: Int,
         label: String,
@@ -203,6 +209,11 @@ class RestNotifications(private val context: Context) : WorkoutNotices {
         }
         setChronometer(R.id.timer_chronometer, nowElapsed + remainingMillis.coerceAtLeast(0), null, running)
         setChronometerCountDown(R.id.timer_chronometer, true)
+        setTextViewText(R.id.timer_ended, durationText(0))
+        // 낭독기는 멈춘 Chronometer처럼 "0초"로 읽는다.
+        setContentDescription(R.id.timer_ended, context.getString(R.string.rest_seconds, 0))
+        setViewVisibility(R.id.timer_chronometer, if (running) View.VISIBLE else View.GONE)
+        setViewVisibility(R.id.timer_ended, if (running) View.GONE else View.VISIBLE)
     }
 
     /** 휴식 중 알림을 고친다. 서비스가 이미 같은 ID로 띄워 둔 알림이다. */

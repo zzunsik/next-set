@@ -71,6 +71,12 @@ object RestTimerRules {
     /** 끝난 뒤 "0:00"을 보이는 시간. */
     const val FINISHED_DISPLAY_MILLIS = 2_000L
 
+    /**
+     * 알림의 카운트다운을 "0:00" 글자로 바꾸는 때(끝나기 전 밀리초). 시스템이 세는 카운트다운은 마지막 1초 동안 0초를 보이다가
+     * 0이 되면 "−00:01"로 넘어간다. 고친 알림은 늦게 그려질 수 있어 0초를 보이기 시작할 때 바로 바꾼다(#214).
+     */
+    const val NOTIFICATION_ZERO_LEAD_MILLIS = 1_000L
+
     /** 신호를 내는 때. 끝나기 몇 초 전인지, 큰 것부터. */
     val cueSeconds: List<Int> = listOf(10, 5, 4, 3, 2, 1, 0)
 

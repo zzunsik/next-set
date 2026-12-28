@@ -13,14 +13,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 
-/** 세트 타이머가 바깥에 시키는 일. 앱에서는 서비스와 소리 장치이고 테스트는 기록만 한다. */
+/** 세트 타이머가 바깥에 시키는 일. 앱에서는 서비스와 신호이고 테스트는 기록만 한다. */
 interface SetTimerEffects {
     /** 타이머가 시작됐다. 휴식 타이머의 포그라운드 서비스를 띄운다. 띄우지 못해도 앱 안의 타이머는 돈다. */
     fun startService()
 
     fun signal(cue: SetTimerCue)
 
-    /** 타이머가 없어졌다(끝, 멈춤, 취소). 소리 장치를 놓는다. */
+    /** 타이머가 없어졌다(끝, 멈춤, 취소). 나고 있던 짧은 소리를 멈춘다. 끝 신호의 소리는 끝까지 둔다. */
     fun released()
 }
 
@@ -42,6 +42,11 @@ class SetTimerController(
 
     override val finished: SharedFlow<SetTimerFinished> = finishedEvents.asSharedFlow()
 
+    /** 사용자가 이 세트 타이머의 알림을 지웠다. 타이머가 없어진 뒤 서비스가 끝 소리를 기다리는 동안에도 남도록 새로 시작할 때만 푼다(#214). */
+    @Volatile
+    var ongoingDismissed: Boolean = false
+        private set
+
     init {
         scope.launch {
             var previous: SetTimerState? = null
@@ -62,6 +67,7 @@ class SetTimerController(
 
     /** 세트 시간이 알림 시점보다 짧거나 같으면 남은 시간 알림 없이 센다(LOG-19). */
     override fun start(workoutId: Long, setId: Long, seconds: Int, alertSeconds: Int) {
+        ongoingDismissed = false
         engine.start(workoutId, setId, seconds, setTimerAlertSeconds(seconds, alertSeconds))
         effects.startService()
     }
@@ -71,4 +77,13 @@ class SetTimerController(
     override fun stopForSet(setId: Long) = engine.stopForSet(setId)
 
     override fun cancel() = engine.cancel()
+
+    fun onOngoingDismissed() {
+        ongoingDismissed = true
+    }
+
+    /** 서비스가 새로 시작한 타이머의 알림을 올렸다. 알림이 다시 보이므로 앞서 지운 것은 지난 일이다. */
+    fun onOngoingShown() {
+        ongoingDismissed = false
+    }
 }

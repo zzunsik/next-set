@@ -5,7 +5,6 @@ import androidx.room3.useReaderConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import androidx.test.platform.app.InstrumentationRegistry
-import io.github.zzunsik.nextset.domain.model.RestEndSound
 import io.github.zzunsik.nextset.domain.rule.roundToRestStep
 import java.io.File
 import kotlinx.coroutines.test.runTest
@@ -162,7 +161,7 @@ class MigrationTest {
         // 실제 Room으로 읽으면 처음 값이다.
         val database = NextSetDatabase.build(context, file.absolutePath)
         try {
-            assertEquals(RestEndSound.FOLLOW_RINGER, database.settingsDao().get()?.restEndSound)
+            assertEquals("FOLLOW_RINGER", database.settingsDao().get()?.unusedRestEndSound)
         } finally {
             database.close()
         }

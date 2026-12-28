@@ -22,6 +22,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
@@ -30,7 +32,7 @@ import kotlinx.coroutines.launch
  *
  * 앱이 화면에 없어도 프로세스가 살아 있게 하고(REST-06, LOG-18), 화면이 꺼져도 CPU가 돌도록 부분 wake lock을 잡고,
  * 휴식 중 알림을 띄운다(REST-07). 휴식이 없고 세트 타이머만 돌면 세트 타이머의 남은 시간을 같은 자리에 띄운다.
- * 신호는 [RestTimerController]와 [SetTimerController]가 낸다. 둘 다 끝나거나 없어지면 스스로 멈춘다.
+ * 신호는 [RestTimerController]와 [SetTimerController]가 낸다. 둘 다 끝나거나 없어지면 스스로 멈춘다. 끝 신호의 소리가 나는 동안은 남는다.
  * 시스템이 다시 만들지 않는다(START_NOT_STICKY). 다시 만든 서비스가 소리를 낼 권한을 받는지 문서로 확인하지 못했기 때문이다.
  *
  * 멈추기로 한 뒤에는 휴식 중 알림을 다시 올리지 않는다. 상태를 보던 작업을 먼저 끊고, 포그라운드를 내린 뒤 알림을 직접 지운다(#69).
@@ -70,40 +72,70 @@ class RestTimerService : Service() {
         val now = Shown(controller.state.value, setTimer.state.value, nextSet.value, controller.notificationRefreshes.value)
         ServiceCompat.startForeground(this, RestNotifications.ONGOING_ID, ongoing(now), restServiceType(Build.VERSION.SDK_INT))
         shown = now
+        // 방금 알림이 다시 보였다. 휴식이 지운 세트 타이머 위에 떴다가 먼저 끝나도, 끝난 휴식 대신 세트 타이머를 보인다.
+        setTimer.onOngoingShown()
         if (job == null) {
             job = scope.launch {
-                combine(controller.state, setTimer.state, nextSet, controller.notificationRefreshes, ::Shown).collect { current ->
-                    if (stopped) return@collect
+                combine(controller.state, setTimer.state, nextSet, controller.notificationRefreshes, ::Shown).collectLatest { current ->
+                    if (stopped) return@collectLatest
                     if (!restServiceNeeded(current.rest, current.set)) {
+                        // 새 타이머가 시작되면 collectLatest가 이 기다림을 버린다.
+                        shown?.set?.takeIf { SystemClock.elapsedRealtime() >= it.endsAt }?.let { waitForEndSound(it, current) }
                         stop()
-                        return@collect
+                        return@collectLatest
                     }
                     // 놓지 못하는 경우에 대비해 제한 시간을 둔다. 휴식의 남은 시간은 10분, 세트 타이머는 세트 시간을 넘지 않는다.
                     if (!wakeLock.isHeld) Log.d(TAG, "wake lock 잡음")
                     wakeLock.acquire(maxOf(RestTimerRules.MAX_REMAINING_MILLIS, current.set?.totalMillis ?: 0) + WAKE_LOCK_MARGIN_MILLIS)
                     // 방금 startForeground()로 올린 알림과 같으면 곧바로 한 번 더 보내지 않는다. 그 사이 바뀌었으면(알림 버튼으로
                     // 다시 띄운 서비스에 다음 세트가 늦게 도착함, #158) 고친다.
-                    if (current != shown && !controller.ongoingDismissed) notifications.updateOngoing(ongoing(current))
+                    if (current != shown && !dismissed(current)) notifications.updateOngoing(ongoing(current))
                     shown = current
+                    showZeroInTime(current)
                 }
             }
         }
         return START_NOT_STICKY
     }
 
+    /** 0이 되기 직전에 알림을 한 번 더 올려 카운트다운을 "0:00" 글자로 바꾼다(#214). 그 전에 타이머가 바뀌면 collectLatest가 버린다. */
+    private suspend fun showZeroInTime(current: Shown) {
+        val endsAt = (if (current.showsSet) current.set?.endsAt else current.rest?.takeUnless { it.finished }?.endsAt) ?: return
+        val wait = endsAt - RestTimerRules.NOTIFICATION_ZERO_LEAD_MILLIS - SystemClock.elapsedRealtime()
+        // 이미 지났으면 방금 올린 알림이 "0:00"이다.
+        if (wait <= 0) return
+        delay(wait)
+        if (!dismissed(current)) notifications.updateOngoing(ongoing(current))
+    }
+
+    /**
+     * 0이 되어 끝난 세트 타이머의 끝 소리(1.3초)가 다 날 때까지 기다린다. 운동의 마지막 세트면 휴식이 이어지지 않아
+     * 타이머가 끝 신호 직후 없어진다. 바로 멈추면 Android 17이 나고 있던 소리를 묵음으로 바꿀 수 있다(docs/rest-timer.md "서비스를 2초 더 둔다").
+     * 그동안 알림은 휴식이 끝났을 때처럼 0에 멈춘다. 사용자가 지웠으면 다시 올리지 않는다.
+     */
+    private suspend fun waitForEndSound(ended: SetTimerState, current: Shown) {
+        val zero = current.copy(set = ended.copy(finished = true))
+        if (!dismissed(zero)) notifications.updateOngoing(ongoing(zero))
+        delay(RestTimerRules.FINISHED_DISPLAY_MILLIS)
+    }
+
+    /** 사용자가 [shown]이 보일 타이머의 알림을 지웠는가. 휴식과 세트 타이머가 자리를 번갈아 쓰므로 타이머마다 따로 본다(#214). */
+    private fun dismissed(shown: Shown): Boolean = if (shown.showsSet) setTimer.ongoingDismissed else controller.ongoingDismissed
+
     /** 휴식 중 알림의 내용. [refresh]는 알림을 다시 보내라는 요청의 차례다. */
-    private data class Shown(val rest: RestTimerState?, val set: SetTimerState?, val next: NotificationNextSet?, val refresh: Int)
+    private data class Shown(val rest: RestTimerState?, val set: SetTimerState?, val next: NotificationNextSet?, val refresh: Int) {
+        /** 휴식 중이 아니라 세트 타이머의 남은 시간을 보인다. */
+        val showsSet: Boolean get() = (rest == null || rest.finished) && set != null
+    }
 
-    private fun ongoing(shown: Shown) = ongoing(shown.rest, shown.set, shown.next)
-
-    /** 휴식 중이면 휴식 중 알림, 아니면 세트 타이머 알림이다. [next]는 휴식 중인 운동의 다음 세트다(LOG-22). */
-    private fun ongoing(rest: RestTimerState?, set: SetTimerState?, next: NotificationNextSet?): Notification {
+    /** 휴식 중이면 휴식 중 알림, 아니면 세트 타이머 알림이다. 다음 세트는 휴식 중인 운동의 것만 보인다(LOG-22). */
+    private fun ongoing(shown: Shown): Notification {
         val elapsed = SystemClock.elapsedRealtime()
         val wall = System.currentTimeMillis()
-        return if ((rest == null || rest.finished) && set != null && !set.finished) {
-            notifications.ongoingSetTimer(set, elapsed, wall)
+        return if (shown.showsSet && shown.set != null) {
+            notifications.ongoingSetTimer(shown.set, elapsed, wall)
         } else {
-            notifications.ongoing(rest, elapsed, wall, next?.takeIf { it.workoutId == rest?.workoutId })
+            notifications.ongoing(shown.rest, elapsed, wall, shown.next?.takeIf { it.workoutId == shown.rest?.workoutId })
         }
     }
 
@@ -158,7 +190,8 @@ class RestTimerService : Service() {
  *
  * 휴식이 끝나 "0:00"을 보이는 동안([RestTimerState.finished], 2초)에도 떠 있는다. 끝 신호 소리(1.3초)가 다 날 때까지
  * 포그라운드 서비스가 있어야 한다. Android 17은 포그라운드 서비스가 없는 앱의 백그라운드 소리를 알림 없이 묵음으로 만든다(#155,
- * docs/rest-timer.md "백그라운드 오디오"). 세트 타이머가 0이 되어 세트를 완료하는 동안(finished)에도 떠 있고, 이어서 휴식이 시작된다.
+ * docs/rest-timer.md "서비스를 2초 더 둔다"). 세트 타이머가 0이 되어 세트를 완료하는 동안(finished)에도 떠 있고, 이어서 휴식이 시작된다.
+ * 마지막 세트라 휴식이 없으면 서비스가 끝 소리를 기다렸다 멈춘다([RestTimerService.waitForEndSound]).
  */
 fun restServiceNeeded(rest: RestTimerState?, set: SetTimerState?): Boolean = rest != null || set != null
 

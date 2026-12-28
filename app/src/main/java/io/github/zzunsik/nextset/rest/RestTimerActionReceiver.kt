@@ -24,6 +24,7 @@ class RestTimerActionReceiver : BroadcastReceiver() {
             // 알림 창에서 건너뛰어도 다음 세트를 누를 곳이 남도록 같은 모양의 끝 알림을 띄운다(#171 D).
             ACTION_SKIP -> timer.skipFromNotification()
             ACTION_DISMISSED -> timer.onOngoingDismissed()
+            ACTION_SET_TIMER_DISMISSED -> container.setTimer.onOngoingDismissed()
             ACTION_FINISH_WORKOUT -> {
                 val workoutId = intent.getLongExtra(EXTRA_WORKOUT_ID, NO_ID)
                 if (workoutId == NO_ID) return
@@ -49,6 +50,7 @@ class RestTimerActionReceiver : BroadcastReceiver() {
         const val ACTION_INCREASE = "io.github.zzunsik.nextset.rest.INCREASE"
         const val ACTION_SKIP = "io.github.zzunsik.nextset.rest.SKIP"
         const val ACTION_DISMISSED = "io.github.zzunsik.nextset.rest.DISMISSED"
+        const val ACTION_SET_TIMER_DISMISSED = "io.github.zzunsik.nextset.rest.SET_TIMER_DISMISSED"
         const val ACTION_COMPLETE_SET = "io.github.zzunsik.nextset.rest.COMPLETE_SET"
         const val ACTION_START_SET_TIMER = "io.github.zzunsik.nextset.rest.START_SET_TIMER"
         const val ACTION_FINISH_WORKOUT = "io.github.zzunsik.nextset.rest.FINISH_WORKOUT"
@@ -64,6 +66,7 @@ class RestTimerActionReceiver : BroadcastReceiver() {
             ACTION_COMPLETE_SET to 5,
             ACTION_START_SET_TIMER to 6,
             ACTION_FINISH_WORKOUT to 7,
+            ACTION_SET_TIMER_DISMISSED to 8,
         )
 
         /** 이 앱 안에서만 받는 명시적 인텐트. 내용을 바꿀 수 없다(FLAG_IMMUTABLE, docs/rest-timer.md). */

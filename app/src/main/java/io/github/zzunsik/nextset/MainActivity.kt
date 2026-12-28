@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.media.AudioManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -42,6 +43,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // 앱이 화면에 있으면 소리가 나지 않을 때도 음량 버튼이 타이머 소리의 음량(미디어)을 바꾼다(#214).
+        volumeControlStream = AudioManager.STREAM_MUSIC
         // 앱을 열 때 새 버전을 확인한다(UPD-01). 화면을 다시 만들 때(회전 등)는 다시 부르지 않는다.
         if (savedInstanceState == null) {
             container.checkForUpdateIfDue()

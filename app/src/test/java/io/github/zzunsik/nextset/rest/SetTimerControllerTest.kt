@@ -11,7 +11,9 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** 세트 타이머가 서비스, 신호, 세트 완료를 제때 부르는지(LOG-18, LOG-19). 바깥 일은 기록만 하는 가짜다. */
@@ -97,5 +99,20 @@ class SetTimerControllerTest {
         runCurrent()
 
         assertEquals(listOf(SetTimerFinished(1, 10, "테스트 플랭크", true)), received)
+    }
+
+    /** 타이머가 없어져도 서비스는 끝 소리를 기다리며 2초 더 남는다. 그동안 알림이 되살아나지 않으려면 지운 것을 계속 기억해야 한다(#214). */
+    @Test
+    fun dismissedNotificationStaysHiddenUntilTheNextTimer() = runTest {
+        val timer = controller(FakeEffects())
+        timer.start(workoutId = 1, setId = 10, seconds = 5, alertSeconds = 0)
+        timer.onOngoingDismissed()
+        advanceTimeBy(6_000)
+        runCurrent()
+        assertNull(timer.state.value)
+        assertTrue(timer.ongoingDismissed)
+
+        timer.start(workoutId = 1, setId = 11, seconds = 5, alertSeconds = 0)
+        assertFalse(timer.ongoingDismissed)
     }
 }
