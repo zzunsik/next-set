@@ -4,7 +4,9 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -202,5 +204,14 @@ class RoutineScreensTest {
         showSettings(settingsFor(benchPress).copy(defaultRestSeconds = 150))
         compose.onNodeWithText(app.getString(R.string.routine_exercise_rest_default, "2분 30초")).performScrollTo().assertIsDisplayed()
         assertTrue(benchPress.restSeconds == null)
+    }
+
+    /** 저장된 값이 무엇이든 목록은 10초 단위뿐이다(#217). */
+    @Test
+    fun restDialogOffersOnlyTenSecondSteps() {
+        showSettings(settingsFor(benchPress.copy(restSeconds = 75)))
+        compose.onNodeWithText("1분 15초").performScrollTo().performClick()
+        compose.onNode(hasText("1분 15초") and hasAnyAncestor(isDialog())).assertDoesNotExist()
+        compose.onNode(hasText("1분 20초") and hasAnyAncestor(isDialog())).performScrollTo().assertIsDisplayed()
     }
 }

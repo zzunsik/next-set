@@ -6,6 +6,7 @@ import io.github.zzunsik.nextset.domain.model.InvalidBackupException
 import io.github.zzunsik.nextset.domain.model.RecordType
 import io.github.zzunsik.nextset.domain.model.Settings
 import io.github.zzunsik.nextset.domain.rule.isValidSubPart
+import io.github.zzunsik.nextset.domain.rule.roundToRestStep
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -16,7 +17,8 @@ import kotlinx.serialization.json.intOrNull
  * 백업 파일의 글과 [BackupFile]을 서로 바꾼다. 안드로이드에 기대지 않아 JVM 테스트로 확인한다.
  *
  * 읽기는 docs/architecture.md "가져오기"의 1, 2번이다. `format`, `formatVersion`을 먼저 보고, 옛 형식이면
- * [upgrades]로 한 단계씩 올린 뒤 지금 형식으로 읽고 [validate]로 내용을 검사한다. 데이터베이스는 건드리지 않는다.
+ * [upgrades]로 한 단계씩 올린 뒤 지금 형식으로 읽고 [validate]로 내용을 검사한 다음 휴식 시간을 10초 단위로 맞춘다.
+ * 데이터베이스는 건드리지 않는다.
  */
 internal object BackupCodec {
     const val FORMAT = "next-set-backup"
@@ -76,8 +78,14 @@ internal object BackupCodec {
         } catch (e: IllegalArgumentException) {
             throw InvalidBackupException(BackupProblem.BROKEN, e.message ?: "내용이 규칙에 맞지 않는다", e)
         }
-        return file.copy(formatVersion = CURRENT_VERSION)
+        return file.copy(formatVersion = CURRENT_VERSION).withRestsInSteps()
     }
+
+    /** #210 전의 백업에 있는 15초 단위 휴식 시간을 10초 단위로 바꾼다(#217). 검사를 마친 파일에만 쓴다. */
+    private fun BackupFile.withRestsInSteps() = copy(
+        settings = settings.copy(defaultRestSeconds = roundToRestStep(settings.defaultRestSeconds)),
+        exercises = exercises.map { it.copy(restSeconds = it.restSeconds?.let(::roundToRestStep)) },
+    )
 
     /**
      * 가리키는 종목과 루틴이 파일 안에 있는지, 숫자 범위가 맞는지, 세부 부위가 부위와 맞는지,

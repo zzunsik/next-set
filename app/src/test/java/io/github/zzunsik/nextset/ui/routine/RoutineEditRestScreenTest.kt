@@ -3,6 +3,7 @@ package io.github.zzunsik.nextset.ui.routine
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -100,14 +101,24 @@ class RoutineEditRestScreenTest {
         assertEquals(listOf(1L to null), restChanges)
     }
 
-    /** 종목 설정과 함께 쓰는 대화상자. #210 전에 15초 단위로 저장한 값도 고른 상태로 보인다. */
+    /** 종목 설정과 함께 쓰는 대화상자. 저장된 값이 무엇이든 목록은 10초 단위뿐이다(#217). */
     @Test
-    fun storedRestOffTheStepIsSelectedInTheDialog() {
+    fun restDialogOffersOnlyTenSecondSteps() {
         show(RoutineEditUiState(name = "전신", exercises = exercises, loading = false, expandedId = 2))
 
         compose.onNodeWithText("45초").performScrollTo().performClick()
-        compose.onNode(hasText("45초") and hasAnyAncestor(isDialog())).performScrollTo().assertIsSelected()
+        compose.onNode(hasText("45초") and hasAnyAncestor(isDialog())).assertDoesNotExist()
+        compose.onNode(hasText("50초") and hasAnyAncestor(isDialog())).performScrollTo().assertIsNotSelected()
         compose.onNode(hasText("40초") and hasAnyAncestor(isDialog())).performScrollTo().performClick()
         assertEquals(listOf(2L to 40), restChanges)
+    }
+
+    @Test
+    fun storedRestIsSelectedInTheDialog() {
+        val converted = exercises.map { if (it.id == 2L) it.copy(exercise = it.exercise.copy(restSeconds = 50)) else it }
+        show(RoutineEditUiState(name = "전신", exercises = converted, loading = false, expandedId = 2))
+
+        compose.onNodeWithText("50초").performScrollTo().performClick()
+        compose.onNode(hasText("50초") and hasAnyAncestor(isDialog())).performScrollTo().assertIsSelected()
     }
 }

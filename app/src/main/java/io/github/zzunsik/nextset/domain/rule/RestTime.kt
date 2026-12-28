@@ -13,13 +13,16 @@ fun restSecondsFor(exercise: Exercise, settings: Settings): Int =
 /** [restSecondsFor]와 같은 규칙. 종목에 정한 값 [exerciseRestSeconds]가 없으면 기본값 [defaultRestSeconds]다. */
 fun restSecondsFor(exerciseRestSeconds: Int?, defaultRestSeconds: Int): Int = exerciseRestSeconds ?: defaultRestSeconds
 
-/** 설정에서 고를 수 있는 기본 휴식 시간(SET-01). 30초부터 5분까지 10초 단위, 짧은 것부터. */
+/** 설정과 종목에서 고를 수 있는 휴식 시간(SET-01, REST-03). 30초부터 5분까지 10초 단위, 짧은 것부터. */
 val defaultRestChoices: List<Int> =
     (Settings.MIN_REST_SECONDS..Settings.MAX_REST_SECONDS step Settings.REST_STEP_SECONDS).toList()
 
 /**
- * 휴식 시간 고르기에 보일 값(SET-01, REST-03). 지금 고른 값 [selected]가 [defaultRestChoices]에 없으면
- * (#210 전에 15초 단위로 저장한 1:15 등) 순서에 맞게 넣는다. 다른 값을 고르면 다음부터 빠진다.
+ * 예전 백업의 휴식 시간을 가장 가까운 10초 단위로 바꾼다(#217). 가운데 값은 쉬는 시간이 줄지 않게 올린다
+ * (0:45 → 0:50, 1:15 → 1:20). 0이 되지 않게 한 단위 아래로는 내리지 않는다.
+ * 기기에 저장된 값은 데이터베이스 마이그레이션(버전 6)이 같은 규칙으로 바꾼다.
  */
-fun restChoicesFor(selected: Int?): List<Int> =
-    if (selected == null || selected in defaultRestChoices) defaultRestChoices else (defaultRestChoices + selected).sorted()
+fun roundToRestStep(seconds: Int): Int {
+    val step = Settings.REST_STEP_SECONDS
+    return if (seconds % step == 0) seconds else ((seconds + step / 2) / step * step).coerceAtLeast(step)
+}
