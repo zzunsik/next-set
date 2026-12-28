@@ -78,9 +78,7 @@ data class HomeUiState(
     val top: HomeRoutineUi? = null,
     /** 맨 위 루틴을 사용자가 직접 골랐다(HOME-03). */
     val topPinned: Boolean = false,
-    /** 맨 위 카드 아래의 루틴 목록(HOME-04). 맨 위 카드의 루틴은 뺀다. 이어서 하기 카드가 맨 위면 모든 루틴이다. */
-    val others: List<HomeRoutineUi> = emptyList(),
-    /** 모든 루틴. 목록 순서대로(RTN-05). 순서 편집에서 쓴다. */
+    /** "내 루틴"에 보일 모든 루틴. 목록 순서대로(RTN-05). 맨 위 카드의 루틴도 들어 있다(HOME-04, #211). */
     val routines: List<HomeRoutineUi> = emptyList(),
     val dialog: HomeDialog? = null,
     val stats: HomeStats? = null,
@@ -125,7 +123,7 @@ class HomeViewModel(
     /**
      * 진행 중인 운동, 루틴, 맨 위 루틴을 저장소가 한 번에 읽은 값([io.github.zzunsik.nextset.domain.model.HomeSnapshot])
      * 하나로 만든다. 흐름을 따로 합치면 운동을 끝낸 직후 맨 위 루틴은 이미 다음 차례인데 진행 중인 운동은 남아 있어
-     * 맨 위 루틴이 목록에도 보이는 중간 상태가 나왔다(#97).
+     * 이어서 하기 카드와 다음 차례가 어긋난 중간 상태가 나왔다(#97).
      *
      * 홈이 뒤로 가기 스택에 남아 있는 동안(이 화면 상태가 살아 있는 동안) 화면에 없어도 계속 읽는다([SharingStarted.Eagerly]).
      * 운동 중 화면과 운동 요약이 위에 있으면 홈이 그려지지 않아 구독이 없다. 구독이 없어진 뒤 멈추게 두면(`WhileSubscribed`)
@@ -170,7 +168,6 @@ class HomeViewModel(
             inProgress = inProgress,
             top = topRoutine,
             topPinned = topId != null && topId == home.pinnedRoutineId,
-            others = if (inProgress != null) routines else routines.filterNot { it.routine.id == topId },
             routines = routines,
             dialog = dialog,
             stats = homeStats(home.finishedWorkouts, clock(), zone),
@@ -299,6 +296,12 @@ class HomeViewModel(
         if (!beginLeaving()) return
         writes.enqueue { onCreated(routineRepository.addRoutine(newRoutineName)) }
     }
+
+    /**
+     * 루틴이 저장소에 남아 있는지. 새 루틴을 만들고 돌아왔을 때 그 행으로 움직일지 정한다(#211).
+     * [uiState]는 쓰기보다 늦게 따라와, 이름도 종목도 없어 방금 버린 루틴이 아직 들어 있을 수 있으므로 저장소를 읽는다.
+     */
+    suspend fun hasRoutine(routineId: Long): Boolean = routineRepository.observeRoutine(routineId).first() != null
 
     /** 순서 편집(RTN-05). 다음 차례 계산(HOME-02)이 이 순서를 쓴다. */
     fun reorder(orderedIds: List<Long>) {

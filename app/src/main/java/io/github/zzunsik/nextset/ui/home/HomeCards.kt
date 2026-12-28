@@ -87,7 +87,7 @@ internal fun NextRoutineCard(
                     }
                 }
             }
-            MoreMenu(description = stringResource(R.string.home_routine_more, routine.routine.name), actions = menu, tint = colors.onAccent)
+            MoreMenu(description = stringResource(R.string.home_top_routine_more, routine.routine.name), actions = menu, tint = colors.onAccent)
         }
         Text(
             text = routine.routine.name,

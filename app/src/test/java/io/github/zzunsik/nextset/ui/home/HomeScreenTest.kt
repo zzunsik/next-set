@@ -126,10 +126,11 @@ class HomeScreenTest {
     }
 
     @Test
-    fun singleRoutineHidesTheList() {
+    fun singleRoutineIsAlsoInTheListWithoutReorder() {
         show(HomeSamples.one)
-        compose.onNodeWithText("가슴과 삼두").assertIsDisplayed()
-        compose.onNodeWithText(text(R.string.home_other_routines)).assertDoesNotExist()
+        scrollTo(hasText("01") and hasText("가슴과 삼두"))
+        compose.onNode(hasText("01") and hasText("가슴과 삼두")).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.home_other_routines)).assertExists()
         compose.onNodeWithText(text(R.string.home_reorder)).assertDoesNotExist()
     }
 
