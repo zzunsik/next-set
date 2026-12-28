@@ -23,6 +23,7 @@ import io.github.zzunsik.nextset.ui.ViewModelJobs
 import io.github.zzunsik.nextset.ui.exercise.MainDispatcherRule
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.toList
@@ -107,6 +108,48 @@ class WorkoutViewModelTest {
     }
 
     private fun start(routineId: Long): Long = db { workouts.startFromRoutine(routineId, at(60)) }
+
+    // ---- 운동 시작(#213) ----
+
+    @Test
+    fun theStartButtonStartsTheClockOnce() {
+        val id = start(routine())
+        clockMinutes = 65
+        val vm = viewModel(id)
+        assertFalse(vm.awaitState { it.exercises.isNotEmpty() }.started)
+
+        vm.onStartClock()
+        vm.onStartClock()
+
+        assertEquals(at(65), vm.awaitState { it.started }.startedAt)
+        db { workouts.updateWorkoutNote(id, "지어낸 메모") }
+        assertEquals("두 번 눌러도 처음 누른 때부터다", at(65), vm.awaitState { it.note != null }.startedAt)
+    }
+
+    @Test
+    fun completingASetWithoutTheButtonStartsTheClockAndTheRest() {
+        val id = start(routine())
+        clockMinutes = 65
+        val vm = viewModel(id)
+        val set = vm.awaitState { it.exercises.isNotEmpty() }.exercises.first().sets.first()
+
+        vm.onCheck(set.id)
+
+        assertEquals(at(65), vm.awaitState { it.started }.startedAt)
+        assertEquals(set.id, (vm.nextEvent() as WorkoutEvent.SetCompleted).setId)
+    }
+
+    @Test
+    fun leavingRightAfterTheStartButtonKeepsTheWorkout() {
+        val id = start(routine())
+        val vm = viewModel(id)
+        vm.awaitState { it.exercises.isNotEmpty() }
+        val left = MutableStateFlow(false)
+        vm.onStartClock()
+        vm.onLeave { left.value = true }
+        await(left) { it }
+        assertEquals("버리지 않고 시작한 채로 남는다", true, db { workouts.observeWorkout(id).first() }?.isStarted)
+    }
 
     // ---- 화면 밖에서 완료(LOG-22) ----
 

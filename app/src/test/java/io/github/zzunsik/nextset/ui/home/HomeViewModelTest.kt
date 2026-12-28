@@ -35,7 +35,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * 홈의 화면 상태(HOME-01~HOME-06, RTN-01, RTN-05). 메모리 데이터베이스와 진짜 저장소 구현으로 돌린다.
+ * 홈의 화면 상태(HOME-01~HOME-06, RTN-01). 메모리 데이터베이스와 진짜 저장소 구현으로 돌린다.
  * 저장은 데이터베이스 스레드에서 끝나므로 상태가 바뀔 때까지 기다린 뒤 견준다([awaitState]).
  */
 @RunWith(RobolectricTestRunner::class)
@@ -111,7 +111,7 @@ class HomeViewModelTest {
         return id
     }
 
-    private fun HomeUiState.otherNames() = others.map { it.routine.name }
+    private fun HomeUiState.listedNames() = routines.map { it.routine.name }
 
     // HOME-01
 
@@ -159,7 +159,7 @@ class HomeViewModelTest {
         finishWith(a, 0)
         // 진행 중인 운동과 맨 위 루틴은 따로 흐르므로, 맨 위가 먼저 바뀌고 운동은 아직 진행 중으로 보이는 중간 상태가 있다(#94).
         val afterA = vm.awaitState { it.top?.routine?.id == b && it.inProgress == null }
-        assertEquals("맨 위 카드의 루틴은 목록에서 뺀다(HOME-04)", listOf("가슴", "하체"), afterA.otherNames())
+        assertEquals("맨 위 카드의 루틴도 목록에 있다(HOME-04)", listOf("가슴", "등", "하체"), afterA.listedNames())
 
         finishWith(c, 100)
         assertEquals("마지막 루틴 다음은 첫 루틴", a, vm.awaitState { it.top?.routine?.id == a }.top?.routine?.id)
@@ -194,7 +194,7 @@ class HomeViewModelTest {
         vm.onPin(c)
         val pinned = vm.awaitState { it.topPinned && it.top?.routine?.id == c }
         assertEquals(c, pinned.top?.routine?.id)
-        assertEquals(listOf("가슴", "등"), pinned.otherNames())
+        assertEquals(listOf("가슴", "등", "하체"), pinned.listedNames())
 
         // 다른 루틴을 마쳐도 풀리지 않는다.
         finishWith(a, 0)
@@ -219,7 +219,7 @@ class HomeViewModelTest {
         routine("가슴", BENCH)
         val b = routine("등", PULL_UP)
         val vm = viewModel()
-        vm.awaitState { it.others.isNotEmpty() }
+        vm.awaitState { it.routines.size == 2 }
 
         vm.onStartRoutine(b)
         // 아래 줄은 데이터베이스를 먼저 읽는다. 운동이 저장되기 전에 읽지 않도록 화면 상태에 들어올 때까지 기다린다(#94).
@@ -263,7 +263,7 @@ class HomeViewModelTest {
         assertEquals(workoutId, state.inProgress?.workoutId)
         assertEquals("가슴", state.inProgress?.routineName)
         assertEquals(2, state.inProgress?.totalSets)
-        assertEquals(listOf("가슴", "등"), state.otherNames())
+        assertEquals(listOf("가슴", "등"), state.listedNames())
 
         vm.onResume(workoutId)
         assertEquals(workoutId, vm.nextOpened())
@@ -349,6 +349,19 @@ class HomeViewModelTest {
         assertEquals(state.routines.last().routine.id, opened)
     }
 
+    /** 돌아왔을 때 그 행으로 움직일지는 저장소에 남았는지로 정한다. 버린 직후에는 화면 상태가 늦을 수 있다(#211). */
+    @Test
+    fun onlyARoutineThatWasKeptIsReportedAsExisting() {
+        val vm = viewModel()
+        val kept = routine("가슴", BENCH)
+        val blank = db { routines.addRoutine(NEW_NAME) }
+        vm.awaitState { it.routines.size == 2 }
+
+        db { routines.discardIfBlank(blank, NEW_NAME) }
+        assertFalse("버린 루틴", db { vm.hasRoutine(blank) })
+        assertTrue("남은 루틴", db { vm.hasRoutine(kept) })
+    }
+
     @Test
     fun deletingARoutineKeepsTheHistoryAndClearsThePin() {
         val a = routine("가슴", BENCH)
@@ -366,22 +379,6 @@ class HomeViewModelTest {
         assertFalse(state.topPinned)
         assertEquals(a, state.top?.routine?.id)
         assertEquals(1, db { workouts.observeHistory().first() }.size)
-    }
-
-    // RTN-05
-
-    @Test
-    fun routineListCanBeReordered() {
-        val a = routine("가슴", BENCH)
-        val b = routine("등", PULL_UP)
-        val c = routine("하체", SQUAT)
-        val vm = viewModel()
-        vm.awaitState { it.routines.size == 3 }
-
-        vm.reorder(listOf(c, a, b))
-        val state = vm.awaitState { s -> s.routines.map { it.routine.id } == listOf(c, a, b) && s.top?.routine?.id == c }
-        assertEquals(listOf(0, 1, 2), state.routines.map { it.routine.position })
-        assertTrue("한 적이 없으면 순서상 첫 루틴이 다음 차례", state.top?.routine?.id == c)
     }
 
     private companion object {

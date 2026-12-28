@@ -39,10 +39,21 @@ data class Settings(
         const val DEFAULT_REST_SECONDS = 120
         const val MIN_REST_SECONDS = 30
         const val MAX_REST_SECONDS = 300
-        const val REST_STEP_SECONDS = 15
+        const val REST_STEP_SECONDS = 10
 
-        /** SET-01: 30초부터 5분까지 15초 단위. */
+        /** #210 전의 단위. 그때 내보낸 백업 파일에 1:15 같은 값이 남아 있다. */
+        private const val LEGACY_REST_STEP_SECONDS = 15
+
+        /** SET-01: 새로 저장할 수 있는 값. 30초부터 5분까지 10초 단위. */
         fun isValidDefaultRest(seconds: Int): Boolean =
             seconds in MIN_REST_SECONDS..MAX_REST_SECONDS && seconds % REST_STEP_SECONDS == 0
+
+        /**
+         * 백업 파일에 있어도 되는 값. [isValidDefaultRest]에 예전 15초 단위 값을 더한 것이다(#210).
+         * 가져올 때 `roundToRestStep`으로 10초 단위로 바꿔 넣는다(#217).
+         */
+        fun isImportableDefaultRest(seconds: Int): Boolean =
+            isValidDefaultRest(seconds) ||
+                (seconds in MIN_REST_SECONDS..MAX_REST_SECONDS && seconds % LEGACY_REST_STEP_SECONDS == 0)
     }
 }

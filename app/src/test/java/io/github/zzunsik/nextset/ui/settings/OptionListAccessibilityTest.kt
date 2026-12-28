@@ -41,7 +41,7 @@ class OptionListAccessibilityTest {
                         )
                         OptionList(
                             options = defaultRestChoices.take(4),
-                            selected = 45,
+                            selected = 40,
                             label = { restDurationText(it) },
                             onSelect = {},
                         )

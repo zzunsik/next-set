@@ -84,12 +84,15 @@ internal data class WorkoutEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     @ColumnInfo(name = "routine_id") val routineId: Long?,
     @ColumnInfo(name = "routine_name") val routineName: String?,
+    /** 시작 시각. 아직 시작하지 않았으면([isStarted]) 운동을 연 시각이고, 시작할 때 그 시각으로 바뀐다. */
     @ColumnInfo(name = "started_at") val startedAt: Long,
     /** 비어 있으면 진행 중이다. */
     @ColumnInfo(name = "finished_at") val finishedAt: Long?,
     val note: String? = null,
     /** 시작한 뒤 사용자가 고친 것이 있는지. 손대지 않은 운동을 가리는 데 쓴다(#73). */
     @ColumnInfo(name = "is_edited", defaultValue = "0") val isEdited: Boolean = false,
+    /** 운동 시간이 흐르기 시작했는지(#213). 운동을 열기만 했으면 0이다. */
+    @ColumnInfo(name = "is_started", defaultValue = "1") val isStarted: Boolean = true,
 )
 
 @Entity(

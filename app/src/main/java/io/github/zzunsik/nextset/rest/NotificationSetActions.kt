@@ -10,6 +10,7 @@ import io.github.zzunsik.nextset.domain.rest.SetTimerFinished
 import io.github.zzunsik.nextset.domain.rest.AllSetsDone
 import io.github.zzunsik.nextset.domain.rest.FinishedWorkout
 import io.github.zzunsik.nextset.domain.rest.WorkoutFinisher
+import java.time.Instant
 import kotlinx.coroutines.flow.first
 
 /**
@@ -24,6 +25,7 @@ class NotificationSetActions(
     private val completer: SetCompleter = SetCompleter(workouts, settings, restTimer),
     private val finisher: WorkoutFinisher? = null,
     private val notices: WorkoutNotices = WorkoutNotices.NONE,
+    private val clock: () -> Instant = Instant::now,
 ) {
     /**
      * 세트를 완료하고 휴식을 잇는다. 완료했으면 참이다.
@@ -83,6 +85,8 @@ class NotificationSetActions(
         // 세트 타이머를 먼저 시작한다. 휴식을 먼저 끝내면 서비스가 둘 다 없다고 보고 멈출 수 있다.
         setTimer.start(workoutId, setId, seconds, alert)
         restTimer.cancel()
+        // 세트를 시작했으니 운동도 시작했다(#213). 이미 흐르고 있으면 그대로다.
+        workouts.startClock(workoutId, clock())
         return true
     }
 }

@@ -39,6 +39,10 @@ internal interface WorkoutDao {
     @Query("UPDATE workout SET is_edited = 1 WHERE id = :id")
     suspend fun markEdited(id: Long)
 
+    /** 아직 시작하지 않은 진행 중인 운동이면 [startedAt]에 시작한 것으로 적는다(#213). 이미 시작했으면 그대로다. */
+    @Query("UPDATE workout SET started_at = :startedAt, is_started = 1 WHERE id = :id AND is_started = 0 AND finished_at IS NULL")
+    suspend fun startClock(id: Long, startedAt: Long)
+
     @Query("SELECT * FROM workout_exercise WHERE workout_id = :workoutId ORDER BY position, id")
     suspend fun getExercises(workoutId: Long): List<WorkoutExerciseEntity>
 

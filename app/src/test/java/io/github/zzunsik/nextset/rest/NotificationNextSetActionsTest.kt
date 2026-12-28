@@ -57,7 +57,7 @@ class NotificationNextSetActionsTest {
         val notification = notifications.ongoing(state, nowElapsed = 10_000, nowWall = 1_000_000, next = bench)
 
         assertEquals("다음 벤치 프레스 3/5세트 · 60kg × 10회", notification.text())
-        assertEquals("−15초는 앱 안의 휴식 바에만 있다", listOf("+15초", "건너뛰기", "세트 완료"), notification.titles())
+        assertEquals("−10초는 앱 안의 휴식 바에만 있다", listOf("+10초", "건너뛰기", "세트 완료"), notification.titles())
         val complete = notification.actions.last().sentIntent()
         assertEquals(RestTimerActionReceiver.ACTION_COMPLETE_SET, complete.action)
         assertEquals(1L, complete.getLongExtra(RestTimerActionReceiver.EXTRA_WORKOUT_ID, -1))
@@ -69,7 +69,7 @@ class NotificationNextSetActionsTest {
         val notification = notifications.ongoing(state, nowElapsed = 10_000, nowWall = 1_000_000, next = plank)
 
         assertEquals("다음 플랭크 1/3세트 · 1:00", notification.text())
-        assertEquals(listOf("+15초", "건너뛰기", "타이머 시작"), notification.titles())
+        assertEquals(listOf("+10초", "건너뛰기", "타이머 시작"), notification.titles())
         assertEquals(RestTimerActionReceiver.ACTION_START_SET_TIMER, notification.actions.last().sentIntent().action)
     }
 
@@ -79,7 +79,7 @@ class NotificationNextSetActionsTest {
         val notification = notifications.ongoing(state, nowElapsed = 10_000, nowWall = 1_000_000, next = empty)
 
         assertEquals("값이 없으면 종목과 세트만 적는다", "다음 벤치 프레스 3/5세트", notification.text())
-        assertEquals(listOf("+15초", "건너뛰기"), notification.titles())
+        assertEquals(listOf("+10초", "건너뛰기"), notification.titles())
     }
 
     @Test

@@ -108,6 +108,8 @@ data class WorkoutUiState(
     /** 시작할 때의 루틴 이름. 빈 운동이면 null이다. */
     val routineName: String? = null,
     val startedAt: Instant = Instant.EPOCH,
+    /** 운동 시간이 흐르기 시작했다. 거짓이면 시간은 0:00이고 "운동 시작" 버튼을 보인다(LOG-16, #213). */
+    val started: Boolean = true,
     val note: String? = null,
     val exercises: List<ExerciseBlockUi> = emptyList(),
     val nextSet: NextSetUi? = null,
@@ -121,6 +123,9 @@ data class WorkoutUiState(
     /** 이 운동에서 세고 있는 세트 타이머(LOG-18). 없으면 null이다. */
     val setTimer: SetTimerUi? = null,
 ) {
+    /** 운동 시간을 셀 때의 지금. 시작 전이면 [startedAt]이라 시간이 0:00에 멈춰 있다(#213). */
+    fun clockNow(now: Instant): Instant = if (started) now else startedAt
+
     /** 모든 세트를 끝냈다. 다음 세트 자리에 운동 끝내기를 내세운다. */
     val allDone: Boolean get() = exercises.isNotEmpty() && nextSet == null && exercises.any { it.sets.isNotEmpty() }
 
@@ -220,6 +225,7 @@ fun buildWorkoutUiState(
         loading = false,
         routineName = workout.routineName,
         startedAt = workout.startedAt,
+        started = workout.isStarted,
         note = workout.note,
         exercises = blocks,
         nextSet = nextUi,

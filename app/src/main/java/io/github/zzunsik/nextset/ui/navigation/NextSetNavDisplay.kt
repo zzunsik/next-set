@@ -41,7 +41,7 @@ import io.github.zzunsik.nextset.ui.settings.settingsEntries
  * 앱의 화면 이동. 뒤로 가기 스택은 화면 키의 목록이다.
  * 화면을 더할 때는 [NavKeys.kt]에 키를 만들고 [NextSetNavHost]의 entryProvider에 연결한다.
  *
- * 탭 화면(홈, 기록, 설정) 아래에는 하단 내비게이션을 붙인다([TopLevelScaffold]). 운동 중과 하위 화면에서는 숨긴다.
+ * 탭 화면(홈, 루틴, 기록, 설정) 아래에는 하단 내비게이션을 붙인다([TopLevelScaffold]). 운동 중과 하위 화면에서는 숨긴다.
  */
 @Composable
 fun NextSetNavDisplay(

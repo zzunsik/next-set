@@ -10,7 +10,7 @@ interface SettingsRepository {
     /** 저장한 값이 없으면 기본값을 내보낸다. */
     fun observeSettings(): Flow<Settings>
 
-    /** SET-01. 30초부터 5분까지 15초 단위가 아니면 [IllegalArgumentException]. */
+    /** SET-01. 30초부터 5분까지 10초 단위가 아니면 [IllegalArgumentException]. */
     suspend fun setDefaultRestSeconds(seconds: Int)
 
     suspend fun setThemeMode(mode: ThemeMode)

@@ -25,6 +25,7 @@ import io.github.zzunsik.nextset.ui.navigation.ResultEffect
 import io.github.zzunsik.nextset.ui.navigation.ResultKey
 import io.github.zzunsik.nextset.ui.navigation.RoutineEditKey
 import io.github.zzunsik.nextset.ui.navigation.RoutineExerciseKey
+import io.github.zzunsik.nextset.ui.navigation.RoutineListKey
 import io.github.zzunsik.nextset.ui.navigation.pickedExercisesKey
 import kotlinx.coroutines.launch
 
@@ -35,7 +36,8 @@ internal fun routinePickerResultName(routineId: Long) = "routine-edit/$routineId
 internal fun removedRoutineExerciseKey(routineId: Long) = ResultKey<RemovedRoutineExercise>("routine-edit/$routineId/removed")
 
 /**
- * 루틴 편집과 종목 설정을 [backStack]에 잇는다. 루틴 편집은 홈의 "새 루틴"과 메뉴의 "편집"이 연다.
+ * 루틴 화면(하단 내비게이션의 "루틴" 탭), 루틴 편집, 종목 설정을 [backStack]에 잇는다.
+ * 루틴 편집은 홈의 "새 루틴"과 메뉴의 "편집", 루틴 화면의 행과 메뉴의 "편집", "새 루틴"이 연다. 뒤로 가면 연 화면으로 돌아간다.
  *
  * - 루틴 편집의 "종목 추가"는 종목 고르기를 고르기로 열고, 고른 종목을 [NavResults]로 받아 루틴 끝에 더한다.
  *   새로 더한 첫 종목 행이 펼쳐져 세트 수와 목표, 휴식 시간을 바로 정한다.
@@ -55,6 +57,14 @@ fun EntryProviderScope<NavKey>.routineEntries(
         backStack.close(key)
     }
 
+    entry<RoutineListKey> {
+        val newRoutineName = stringResource(R.string.routine_new)
+        val viewModel = viewModel { RoutineListViewModel(routineRepository, settingsRepository, newRoutineName) }
+        RoutineListRoute(
+            viewModel = viewModel,
+            onOpenRoutine = { id, isNew -> backStack.navigate(RoutineListKey, RoutineEditKey(id, isNew)) },
+        )
+    }
     entry<RoutineEditKey> { key ->
         val newRoutineName = stringResource(R.string.routine_new)
         val viewModel = viewModel {

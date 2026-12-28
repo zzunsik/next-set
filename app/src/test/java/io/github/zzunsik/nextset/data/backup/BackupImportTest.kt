@@ -95,6 +95,57 @@ class BackupImportTest {
         }
     }
 
+    /** #210 전의 백업에는 15초 단위 휴식 시간이 있다. 업데이트할 때와 같이 10초 단위로 바꿔 넣는다(#217). */
+    @Test
+    fun restsInOldFifteenSecondStepsImportInTenSecondSteps() = runTest {
+        val old = BackupSamples.read(1).replace("\"defaultRestSeconds\": 90", "\"defaultRestSeconds\": 75")
+        TestDb().seed().use { db ->
+            db.backup().replaceAll(db.backup().check(old))
+            assertEquals(80, db.settings.observeSettings().first().defaultRestSeconds)
+            // 표본의 종목 휴식 시간은 45초, 180초, 없음이다.
+            assertEquals(50, db.exercises.getExercise("custom-0b9f6c1e-3a57-4d2c-9e41-7f2a5c8d1e60")!!.restSeconds)
+            assertEquals(180, db.exercises.getExercise(BENCH)!!.restSeconds)
+            assertNull(db.exercises.getExercise(PULL_UP)!!.restSeconds)
+            val exported = db.backup().exportText(NOW)
+            assertTrue(exported.contains("\"defaultRestSeconds\": 80"))
+            assertTrue(exported.contains("\"restSeconds\": 50"))
+        }
+    }
+
+    /** 시작 전인 운동은 백업에서도 시작 전이고, 시작한 운동은 시작 시각을 지킨다(#213). */
+    @Test
+    fun theWorkoutClockSurvivesABackup() = runTest {
+        for (started in listOf(false, true)) {
+            val exported = TestDb().seed().use { source ->
+                val id = source.workouts.startEmpty(at(0))
+                if (started) source.workouts.startClock(id, at(5))
+                source.backup().exportText(NOW)
+            }
+            TestDb().use { target ->
+                target.backup().replaceAll(target.backup().check(exported))
+                val workout = target.workouts.observeInProgressWorkout().first()!!
+                assertEquals(started, workout.isStarted)
+                assertEquals(if (started) at(5) else at(0), workout.startedAt)
+            }
+        }
+    }
+
+    /** 이 값이 없던 백업의 진행 중인 운동은 이미 시작한 운동이다(#213). 끝났거나 완료한 세트가 있는 운동도 시작한 운동이다. */
+    @Test
+    fun workoutsInOldOrOddBackupsAreStarted() = runTest {
+        val old = BackupSamples.read(1)
+        val odd = old.replace("\"startedAt\":", "\"started\": false, \"startedAt\":")
+        for (text in listOf(old, odd)) {
+            TestDb().seed().use { db ->
+                db.backup().replaceAll(db.backup().check(text))
+                val inProgress = db.workouts.observeInProgressWorkout().first()!!
+                assertTrue(inProgress.isStarted)
+                assertEquals(Instant.ofEpochMilli(1794990000000), inProgress.startedAt)
+                assertEquals(listOf(true, true), db.workouts.observeFinishedWorkouts().first().map { it.isStarted })
+            }
+        }
+    }
+
     @Test
     fun oldBackupImportsAfterBuiltinExercisesChanged() = runTest {
         // 표본은 내장 종목 test-bench의 옛 이름을 갖고, test-squat와 test-plank가 없고,

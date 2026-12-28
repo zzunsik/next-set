@@ -120,7 +120,7 @@ class RoutineEditFocusAfterPickerTest {
         compose.runOnUiThread { app.onBackPressedDispatcher.onBackPressed() }
         compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag(HOME_LIST_TAG)).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText(text(R.string.routine_add_exercise)).assertDoesNotExist()
-        compose.onNodeWithText("가슴").assertIsDisplayed()
+        compose.onNode(hasText("01") and hasText("가슴")).assertIsDisplayed()
     }
 
     /** 고친 뒤에도 입력 칸을 누르면 포커스를 받고 글자를 칠 수 있다. */

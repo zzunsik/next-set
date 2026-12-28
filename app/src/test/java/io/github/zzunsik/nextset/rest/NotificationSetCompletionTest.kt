@@ -53,7 +53,7 @@ class NotificationSetCompletionTest {
     @After
     fun tearDown() = db.close()
 
-    private val actions get() = NotificationSetActions(db.workouts, db.settings, rest, setTimer, SetCompleter(db.workouts, db.settings, rest) { at(70) })
+    private val actions get() = NotificationSetActions(db.workouts, db.settings, rest, setTimer, SetCompleter(db.workouts, db.settings, rest) { at(70) }, clock = { at(70) })
 
     /** 종목마다 [setCount]세트인 운동을 시작한다. */
     private fun workout(vararg exercises: String, setCount: Int = 1): Long = runBlocking {
@@ -210,6 +210,24 @@ class NotificationSetCompletionTest {
         assertEquals(listOf("start:$plank:45:10"), setTimer.log)
         assertEquals("세트 타이머를 먼저 시작하고 휴식과 끝 알림을 정리한다", listOf("cancel"), rest.log)
         assertNull("타이머는 세트를 완료하지 않는다. 0이 되면 세트 타이머가 완료한다", saved(workoutId).exercises[1].sets[0].completedAt)
+    }
+
+    /** 알림에서 세트를 완료하거나 타이머를 시작해도 그때부터 운동 시간이 흐른다(#213). */
+    @Test
+    fun actingFromTheNotificationStartsTheWorkoutClock() {
+        val completed = workout(BENCH, setCount = 2)
+        fill(setIds(completed).first(), wr(60_000, 10))
+        runBlocking { actions.completeSet(completed, setIds(completed).first()) }
+        assertEquals(true to at(70), saved(completed).let { it.isStarted to it.startedAt })
+        runBlocking { db.workouts.discardWorkout(completed) }
+
+        val timed = workout(PLANK)
+        val plank = setIds(timed).single()
+        assertFalse("시간이 비어 시작하지 않는다", runBlocking { actions.startSetTimer(timed, plank) })
+        assertFalse(saved(timed).isStarted)
+        fill(plank, seconds(45))
+        assertTrue(runBlocking { actions.startSetTimer(timed, plank) })
+        assertEquals(true to at(70), saved(timed).let { it.isStarted to it.startedAt })
     }
 
     @Test

@@ -29,14 +29,20 @@ interface WorkoutRepository {
     fun observeFinishedWorkouts(): Flow<List<Workout>>
 
     /**
-     * 루틴에서 운동을 시작한다(HOME-01). 루틴 이름, 종목, 목표, 기록 방식을 복사하고
+     * 루틴에서 운동을 연다(HOME-01). 운동 시간은 아직 흐르지 않는다([startClock]). 루틴 이름, 종목, 목표, 기록 방식을 복사하고
      * 세트 수만큼 세트를 만들어 미리 채운 값(LOG-03)을 써 둔다.
      * 진행 중인 운동이 있으면 [io.github.zzunsik.nextset.domain.model.WorkoutInProgressException].
      */
     suspend fun startFromRoutine(routineId: Long, now: Instant): Long
 
-    /** 빈 운동을 시작한다(HOME-05). 진행 중인 운동이 있으면 위와 같은 예외다. */
+    /** 빈 운동을 연다(HOME-05). 운동 시간은 위와 같이 아직 흐르지 않는다. 진행 중인 운동이 있으면 위와 같은 예외다. */
     suspend fun startEmpty(now: Instant): Long
+
+    /**
+     * 운동 시간을 [now]부터 흐르게 한다(LOG-16, #213). 이미 흐르거나, 끝났거나, 없는 운동이면 아무것도 하지 않는다.
+     * 운동 시작 버튼과 세트 타이머가 부른다. 첫 세트를 완료할 때는 [completeSet]이 함께 한다.
+     */
+    suspend fun startClock(workoutId: Long, now: Instant)
 
     /**
      * 지난 날짜의 운동을 끝난 기록으로 바로 만든다(HIST-06). 종목과 세트는 아래 함수로 더한다.
@@ -69,7 +75,7 @@ interface WorkoutRepository {
 
     /**
      * 세트를 완료한다(LOG-04). 진행 중인 운동에서 최고 기록을 넘으면 [SetCompletion.isNewRecord]가 참이다(LOG-14).
-     * 지난 기록을 고칠 때는 알리지 않는다.
+     * 지난 기록을 고칠 때는 알리지 않는다. 아직 시작하지 않은 운동이면 [now]부터 운동 시간이 흐른다([startClock]).
      */
     suspend fun completeSet(setId: Long, now: Instant): SetCompletion
 

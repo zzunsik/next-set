@@ -39,7 +39,7 @@ import sh.calvin.reorderable.ReorderableCollectionItemScope
  * - 화면 낭독기에는 "위로 옮기기", "아래로 옮기기" 동작을 붙인다([onMove], 끌기가 어려운 사용자를 위한 길).
  * - 행을 누르면 [onClick]. [onClickLabel]은 화면 낭독기가 읽는 동작 이름이다. [onClick]이 null이면 누르는 요소가 아니다
  *   (운동 중 종목 순서 바꾸기).
- * - [trailing]은 행 끝의 버튼 자리다(홈 순서 편집의 지우기 버튼).
+ * - [trailing]은 행 끝의 버튼 자리다(루틴 화면 순서 편집의 지우기 버튼).
  */
 @Composable
 internal fun ReorderableCollectionItemScope.ReorderableRow(

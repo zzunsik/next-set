@@ -100,6 +100,7 @@ fun WorkoutRoute(
         actions = WorkoutActions(
             onBack = onBack,
             onFinish = viewModel::onFinishRequest,
+            onStartClock = viewModel::onStartClock,
             onWorkoutNote = viewModel::onWorkoutNoteRequest,
             onReorder = viewModel::onReorderRequest,
             onDiscard = viewModel::onDiscardRequest,
