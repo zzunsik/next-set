@@ -8,6 +8,7 @@ package io.github.zzunsik.nextset.domain.rule
  */
 val WHATS_NEW_VERSIONS: List<ReleaseVersion> = listOf(
     ReleaseVersion(0, 2, 0),
+    ReleaseVersion(0, 2, 1),
 )
 
 /** 새 기능 카드를 어떻게 할지. */
@@ -28,7 +29,7 @@ sealed interface WhatsNewDecision {
  * - [seen]이 없고 처음 설치했으면 카드 없이 지금 버전을 남긴다. [seen]이 없는데 업데이트했으면 이 값이 없던 버전
  *   (0.1.0)에서 올라온 것이라 가장 낮은 버전부터 본다.
  * - [seen] 초과, [installed] 이하에서 문구를 준비한 버전 가운데 가장 높은 것을 보인다. 0.1.0에서 0.2.1로 바로 올라오면
- *   0.2.0의 카드다.
+ *   0.2.1의 카드만 보인다.
  * - 시험판(`0.2.0-rc.1`)은 같은 자리의 정식판 문구를 보인다. 정식판으로 올라와도 이미 본 카드는 다시 보이지 않는다.
  */
 fun whatsNewDecision(installed: String, seen: String?, isFreshInstall: Boolean, versions: List<ReleaseVersion> = WHATS_NEW_VERSIONS): WhatsNewDecision {

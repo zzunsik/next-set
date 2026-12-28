@@ -82,6 +82,21 @@ class HomeWhatsNewTest {
     }
 
     @Test
+    fun updatingFromTheClosedVersionShowsTheNextCard() {
+        val old = viewModel()
+        old.awaitState { it.whatsNew == "0.2.0" }
+        old.dismissWhatsNew()
+        await(db.settings.observeSettings()) { it.whatsNewSeenVersion == "0.2.0" }
+
+        val updated = viewModel(installed = "0.2.1")
+        assertEquals("0.2.1", updated.awaitState { true }.whatsNew)
+
+        updated.dismissWhatsNew()
+        updated.awaitState { it.whatsNew == null }
+        assertEquals("0.2.1", await(db.settings.observeSettings()) { it.whatsNewSeenVersion != "0.2.0" }.whatsNewSeenVersion)
+    }
+
+    @Test
     fun aFreshInstallShowsNoCardAndRecordsTheVersion() {
         assertNull(viewModel(fresh = true).awaitState { true }.whatsNew)
         assertEquals("0.2.0", await(db.settings.observeSettings()) { it.whatsNewSeenVersion != null }.whatsNewSeenVersion)
