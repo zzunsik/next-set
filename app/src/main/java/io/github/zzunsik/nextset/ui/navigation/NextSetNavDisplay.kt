@@ -14,6 +14,7 @@ import io.github.zzunsik.nextset.R
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
@@ -67,23 +68,23 @@ fun NextSetNavDisplay(
     val backStack = rememberNavBackStack(HomeKey)
     val results = remember { NavResults() }
     val newRoutineName = stringResource(R.string.routine_new)
-    val routineEdits = viewModel { NewRoutineEdits(routineRepository, newRoutineName) }
+    val routineEdits = viewModel { NewRoutineEdits(routineRepository, newRoutineName, createSavedStateHandle()) }
     // 화면이 스스로 닫히지 않고 스택에서 빠지는 뒤로 가기. 화면이 그려진 뒤의 뒤로 가기는 화면이 받는다.
-    val goBack: () -> Unit = { backStack.removeLastOrNull()?.let { routineEdits.onRemoved(listOf(it)) } }
+    val goBack: () -> Unit = { backStack.removeLastOrNull()?.let { routineEdits.onRemoved(listOf(it), results) } }
     // 홈에서 막 연 편집이 그려지기 전의 뒤로 가기는 시스템이 받아 앱을 닫는다. 끝난 액티비티의 스택은 돌아오지 않는다.
     // 회전이나 시스템이 정리한 액티비티는 끝난 것이 아니고 스택이 복원되므로 버리지 않는다.
     val activity = LocalActivity.current
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
-        if (activity?.isFinishing == true) routineEdits.onRemoved(backStack.toList())
+        if (activity?.isFinishing == true) routineEdits.onRemoved(backStack.toList(), results)
     }
     // 알림에서 연 운동 중 화면이 끝내기 물음을 이어 갈 운동(#171). 그 화면이 읽고 비운다. 값이 아니라 상태 객체를 넘긴다:
     // 화면이 이미 맨 위면 Navigation3가 그 화면을 새 인자로 다시 그리지 않아, 화면 안에서 읽어야 바뀐 것을 본다.
     val finishRequest = rememberSaveable { mutableStateOf<Long?>(null) }
     LaunchedEffect(externalOpen) {
         when (val open = externalOpen ?: return@LaunchedEffect) {
-            is ExternalOpen.Summary -> routineEdits.onRemoved(backStack.openFromOutside(WorkoutSummaryKey(open.workoutId)))
+            is ExternalOpen.Summary -> routineEdits.onRemoved(backStack.openFromOutside(WorkoutSummaryKey(open.workoutId)), results)
             is ExternalOpen.FinishWorkout -> {
-                routineEdits.onRemoved(backStack.openFromOutside(WorkoutKey(open.workoutId)))
+                routineEdits.onRemoved(backStack.openFromOutside(WorkoutKey(open.workoutId)), results)
                 finishRequest.value = open.workoutId
             }
         }

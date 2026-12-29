@@ -153,6 +153,7 @@ class RoutineEditViewModel(
      */
     fun addExercises(exerciseIds: List<String>) {
         if (exerciseIds.isEmpty()) return
+        edits?.onExercisesAdded(routineId)
         writes.enqueue {
             val added = exerciseIds.map { repository.addRoutineExercise(routineId, it, DEFAULT_SET_COUNT) }
             numberPad.value = null
@@ -257,10 +258,11 @@ class RoutineEditViewModel(
      *
      * 이 화면이 처음 읽은 상태가 아니라 저장소에 있는 지금 상태로 판단한다([RoutineRepository.discardIfBlank]). 같은 루틴의 편집 화면이
      * 둘 열렸을 때(#103) 아래에 남은 예전 화면은 이름 칸이 빈 채로 남아 있어, 위 화면에서 이름을 붙인 루틴을 지울 수 있었다.
+     * 직접 "새 루틴"이라고 적은 이름은 화면이 복원되면 이름 칸이 비므로 [NewRoutineEdits.isNamed]도 본다.
      */
     fun leave(onLeft: () -> Unit) {
         writes.enqueue {
-            if (isNew && name.value.isNullOrBlank()) repository.discardIfBlank(routineId, newRoutineName)
+            if (isNew && name.value.isNullOrBlank() && edits?.isNamed(routineId) != true) repository.discardIfBlank(routineId, newRoutineName)
             onLeft()
         }
     }
