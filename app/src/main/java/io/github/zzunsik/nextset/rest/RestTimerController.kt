@@ -57,6 +57,12 @@ class RestTimerController(
     @Volatile
     private var appVisible = false
 
+    /**
+     * 끝 알림을 올리는 일과, 끝 알림을 지우며 휴식을 바꾸는 일을 차례로 한다(#225). 끝 신호와 끝 알림은 [scope]의 스레드에서,
+     * 나머지는 화면이나 알림 버튼에서 온다. 차례를 정하지 않으면 새 휴식이 지운 뒤에 앞 휴식의 끝 알림이 올라올 수 있다.
+     */
+    private val doneLock = Any()
+
     @Volatile
     var ongoingDismissed: Boolean = false
         private set
@@ -77,18 +83,29 @@ class RestTimerController(
         scope.launch {
             engine.runCues(
                 signal = { effects.signal(it) },
-                // 앱이 화면에 있으면 바에 "0:00"이 보이므로 끝 알림을 띄우지 않는다.
-                onFinished = { if (!appVisible) effects.postDone(it) },
+                onFinished = ::onFinished,
             )
         }
+    }
+
+    /**
+     * 끝 신호를 냈다. 끝 알림을 띄운다. 신호를 내는 사이 새 휴식이 시작됐거나 휴식을 정리했으면 띄우지 않는다(#225).
+     * 앱이 화면에 있으면 바에 "0:00"이 보이므로 띄우지 않는다.
+     */
+    private fun onFinished(done: RestTimerState): Unit = synchronized(doneLock) {
+        // 다음 세트 글자는 그 사이 바뀔 수 있다.
+        val stillThisRest = engine.state.value?.copy(nextSet = done.nextSet) == done
+        if (stillThisRest && !appVisible) effects.postDone(done)
     }
 
     override fun now(): Long = engine.now()
 
     override fun start(workoutId: Long, setId: Long, seconds: Int) {
-        effects.cancelDone()
-        ongoingDismissed = false
-        engine.start(workoutId, setId, seconds)
+        synchronized(doneLock) {
+            effects.cancelDone()
+            ongoingDismissed = false
+            engine.start(workoutId, setId, seconds)
+        }
         effects.startService()
     }
 
@@ -101,7 +118,7 @@ class RestTimerController(
      * 알림 창이 비어 다음 세트를 누를 곳이 없어지지 않게 하려는 것이다. 앱이 떠 있으면(알림 창을 앱 위로 내림) 화면이 보이므로 띄우지 않는다.
      * 앱 안의 휴식 바에서 건너뛰는 것은 [skip]이고 끝 알림이 없다.
      */
-    fun skipFromNotification() {
+    fun skipFromNotification(): Unit = synchronized(doneLock) {
         val current = engine.state.value?.takeUnless { it.finished } ?: return
         // 끝 알림은 휴식이 있는 동안 만든다. 알림 내용(끝낸 세트, 다음 세트)이 이 휴식을 따라가기 때문이다.
         if (!appVisible) effects.postDone(current)
@@ -113,7 +130,7 @@ class RestTimerController(
 
     override fun stopForSet(setId: Long) = engine.stopForSet(setId)
 
-    override fun cancel() {
+    override fun cancel(): Unit = synchronized(doneLock) {
         engine.skip()
         effects.cancelDone()
     }
@@ -134,8 +151,10 @@ class RestTimerController(
      * (프로세스가 죽었다 살아남) 서비스를 다시 띄운다.
      */
     fun onAppVisible(serviceRunning: Boolean) {
-        appVisible = true
-        effects.cancelDone()
+        synchronized(doneLock) {
+            appVisible = true
+            effects.cancelDone()
+        }
         // "운동 완료"(#171)도 지운다. 남아 있으면 다음 운동의 끝 알림과 한 묶음으로 접혀 '세트 완료'가 가려진다.
         effects.cancelFinished()
         val current = engine.state.value
