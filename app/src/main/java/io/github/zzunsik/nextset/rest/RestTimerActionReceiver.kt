@@ -23,7 +23,12 @@ class RestTimerActionReceiver : BroadcastReceiver() {
             ACTION_INCREASE -> timer.adjust(RestTimerRules.STEP_SECONDS)
             // 알림 창에서 건너뛰어도 다음 세트를 누를 곳이 남도록 같은 모양의 끝 알림을 띄운다(#171 D).
             ACTION_SKIP -> timer.skipFromNotification()
-            ACTION_DISMISSED -> timer.onOngoingDismissed()
+            ACTION_DISMISSED -> {
+                timer.onOngoingDismissed()
+                // 세트 타이머가 도는 동안 뜬 휴식 알림을 지웠다. 휴식이 끝나도 같은 자리에 세트 타이머 알림을 다시 띄우지 않는다(#226).
+                // 휴식이 이미 끝났으면 늦게 도착한 것이다. 그 자리에는 세트 타이머 알림이 새로 보이므로 막지 않는다.
+                if (timer.state.value?.finished == false) container.setTimer.onOngoingDismissed()
+            }
             ACTION_SET_TIMER_DISMISSED -> container.setTimer.onOngoingDismissed()
             ACTION_FINISH_WORKOUT -> {
                 val workoutId = intent.getLongExtra(EXTRA_WORKOUT_ID, NO_ID)
