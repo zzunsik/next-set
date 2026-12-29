@@ -75,8 +75,8 @@ class RoutineListViewModel(
         deletingId.value = null
     }
 
-    /** "새 루틴"과 "루틴 만들기". 빠르게 두 번 눌러도 하나만 만든다(#103). */
-    fun createRoutine(onCreated: (Long) -> Unit) {
+    /** "새 루틴"과 "루틴 만들기". 빠르게 두 번 눌러도 하나만 만든다(#103). [onCreated]는 만든 루틴의 편집을 열고, 열었는지를 돌려준다. 열지 못하면 만든 루틴을 버린다(#223). */
+    fun createRoutine(onCreated: (Long) -> Boolean) {
         if (leaving.begin()) commands.create(onCreated)
     }
 

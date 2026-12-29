@@ -48,9 +48,9 @@ data class RoutineListActions(
     val onDeleteDismiss: () -> Unit = {},
 )
 
-/** [RoutineListViewModel]의 상태로 [RoutineListScreen]을 그린다. 루틴 편집은 [onOpenRoutine]으로 연다. */
+/** [RoutineListViewModel]의 상태로 [RoutineListScreen]을 그린다. 루틴 편집은 [onOpenRoutine]으로 열고, 열었는지를 돌려받는다. */
 @Composable
-fun RoutineListRoute(viewModel: RoutineListViewModel, onOpenRoutine: (routineId: Long, isNew: Boolean) -> Unit) {
+fun RoutineListRoute(viewModel: RoutineListViewModel, onOpenRoutine: (routineId: Long, isNew: Boolean) -> Boolean) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val reveal = rememberNewRoutineReveal(viewModel::hasRoutine)
     // 루틴 편집에서 돌아올 때도 다시 그려지며 여기를 지난다.
@@ -61,10 +61,7 @@ fun RoutineListRoute(viewModel: RoutineListViewModel, onOpenRoutine: (routineId:
         actions = RoutineListActions(
             onEdit = { onOpenRoutine(it, false) },
             onNew = {
-                viewModel.createRoutine { id ->
-                    reveal.onCreated(id)
-                    onOpenRoutine(id, true)
-                }
+                viewModel.createRoutine { id -> reveal.open(id) { onOpenRoutine(id, true) } }
             },
             onPin = viewModel::onPin,
             onUnpin = viewModel::onUnpin,

@@ -2,7 +2,11 @@ package io.github.zzunsik.nextset.ui.routine
 
 import io.github.zzunsik.nextset.domain.repository.RoutineRepository
 import io.github.zzunsik.nextset.domain.repository.SettingsRepository
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 
 /**
  * 루틴 목록에서 하는 일. 홈의 "내 루틴"과 루틴 화면이 함께 쓴다(#212). 쓰기는 [writes]로 부른 순서대로 한다.
@@ -26,9 +30,20 @@ internal class RoutineListCommands(
 
     /**
      * "새 루틴"과 "루틴 만들기". 목록 끝에 "새 루틴"이라는 이름으로 바로 저장하고(NF-09) 만든 루틴의 식별자를
-     * [onCreated]로 넘긴다. 이름도 종목도 없이 루틴 편집을 나가면 루틴 편집이 이 루틴을 버린다.
+     * [onCreated]로 넘긴다. [onCreated]는 루틴 편집을 열고, 열었으면 true를 돌려준다.
+     * 이름도 종목도 없이 루틴 편집을 나가면 루틴 편집이 이 루틴을 버린다.
+     *
+     * 루틴 편집을 열지 못했으면 버릴 화면이 없으므로 여기서 버린다(#223). 저장하는 사이 다른 행이나 탭을 눌러 다른 화면이
+     * 열렸거나, 화면 상태가 사라진 때다. 저장한 뒤 취소되면 식별자를 잃어 버릴 수 없으므로, 만들기부터 버리기까지는 취소하지 않는다.
      */
-    fun create(onCreated: (Long) -> Unit) = writes.enqueue { onCreated(routineRepository.addRoutine(newRoutineName)) }
+    fun create(onCreated: (Long) -> Boolean) = writes.enqueue {
+        val screenState = currentCoroutineContext()
+        withContext(NonCancellable) {
+            val id = routineRepository.addRoutine(newRoutineName)
+            val opened = screenState.isActive && onCreated(id)
+            if (!opened) routineRepository.discardIfBlank(id, newRoutineName)
+        }
+    }
 
     /**
      * 루틴이 저장소에 남아 있는지. 새 루틴을 만들고 돌아왔을 때 그 행으로 움직일지 정한다(#211).

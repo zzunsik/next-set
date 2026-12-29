@@ -89,7 +89,7 @@ class HomeDoubleTapTest {
         val opened = mutableListOf<Long>()
         val first = CompletableDeferred<Unit>()
         vm.createRoutine { opened += it; first.complete(Unit) }
-        vm.createRoutine { opened += it }
+        vm.createRoutine { opened.add(it) }
         runBlocking { withContext(Dispatchers.Default) { withTimeout(TIMEOUT) { first.await() } } }
 
         // 홈이 다시 보인 뒤에는 다시 만들 수 있다. 쓰기는 부른 순서대로라 두 번째 누르기가 만들었다면 이미 끝나 있다.

@@ -282,8 +282,8 @@ class HomeViewModel(
         commands.delete(prompt.routineId)
     }
 
-    /** "새 루틴"과 "루틴 만들기". 만든 루틴의 식별자를 [onCreated]로 넘긴다. */
-    fun createRoutine(onCreated: (Long) -> Unit) {
+    /** "새 루틴"과 "루틴 만들기". [onCreated]는 만든 루틴의 편집을 열고, 열었는지를 돌려준다. 열지 못하면 만든 루틴을 버린다(#223). */
+    fun createRoutine(onCreated: (Long) -> Boolean) {
         if (leaving.begin()) commands.create(onCreated)
     }
 
