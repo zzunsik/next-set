@@ -2,6 +2,9 @@ package io.github.zzunsik.nextset.ui.routine
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -10,15 +13,18 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.text.AnnotatedString
 import io.github.zzunsik.nextset.R
 import io.github.zzunsik.nextset.data.repository.TestDbRule
 import io.github.zzunsik.nextset.data.repository.TestExercises.BENCH
 import io.github.zzunsik.nextset.data.repository.TestExercises.PULL_UP
+import io.github.zzunsik.nextset.data.repository.at
 import io.github.zzunsik.nextset.domain.model.RoutineDetail
 import io.github.zzunsik.nextset.domain.repository.RoutineRepository
 import io.github.zzunsik.nextset.ui.home.HOME_LIST_TAG
+import io.github.zzunsik.nextset.ui.navigation.ExternalOpen
 import io.github.zzunsik.nextset.ui.navigation.NextSetNavDisplay
 import io.github.zzunsik.nextset.ui.screenshot.SCREENSHOT_DEVICE
 import io.github.zzunsik.nextset.ui.settings.FakeBackupRepository
@@ -53,6 +59,7 @@ class NewRoutineFrontScreenTest {
     internal val dbRule = TestDbRule(seed = true)
 
     private val db get() = dbRule.db
+    private var externalOpen by mutableStateOf<ExternalOpen?>(null)
     private val gated by lazy { GatedRoutineRepository(db.routines) }
 
     /** 문을 닫아 두면 그 일이 문이 열릴 때까지 끝나지 않는 저장소. 처음에는 모두 열려 있다. */
@@ -65,6 +72,14 @@ class NewRoutineFrontScreenTest {
 
         /** 빈 루틴을 버리기 전이다. */
         var discard = CompletableDeferred(Unit)
+
+        /** 이름을 저장하기 전이다. 뒤에 부른 저장과 버리기도 기다린다. */
+        var rename = CompletableDeferred(Unit)
+
+        override suspend fun renameRoutine(id: Long, name: String) {
+            rename.await()
+            real.renameRoutine(id, name)
+        }
 
         override suspend fun addRoutine(name: String): Long = real.addRoutine(name).also { created.await() }
 
@@ -89,6 +104,8 @@ class NewRoutineFrontScreenTest {
                     workoutRepository = db.workouts,
                     routineRepository = gated,
                     backupRepository = FakeBackupRepository(),
+                    externalOpen = externalOpen,
+                    onExternalOpenHandled = { externalOpen = null },
                 )
             }
         }
@@ -278,6 +295,136 @@ class NewRoutineFrontScreenTest {
         assertEquals("앞 화면과 함께 그려진 작성 화면의 이름 칸과 종목 추가", listOf(1, 1, 1), listOf(count(newRoutine), count(nameField), count(addExercise)))
     }
 
+    /** 알림이 빈 편집을 닫고 다른 화면을 열 때도, 버린 뒤 닫히는 전환 동안 본문이 남아 있다. */
+    @Test
+    fun blankEditorKeepsItsBodyWhileANotificationClosesIt() {
+        val workoutId = runBlocking {
+            db.workouts.startEmpty(at(60)).also { id ->
+                db.workouts.addExercise(id, BENCH)
+                db.workouts.observeWorkout(id).first()!!.exercises.single().sets.forEach { db.workouts.completeSet(it.id, at(70)) }
+                db.workouts.finishWorkout(id, at(100))
+            }
+        }
+        openBlankEditor()
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread { externalOpen = ExternalOpen.Summary(workoutId) }
+        repeat(5) {
+            compose.mainClock.advanceTimeByFrame()
+            settle()
+        }
+        assertEquals("루틴을 버렸다", TWO.map { it.first }, names())
+        assertEquals("닫히는 작성 화면의 이름 칸과 종목 추가", listOf(1, 1), listOf(count(nameField), count(addExercise)))
+        compose.mainClock.autoAdvance = true
+        settle()
+        assertEquals("작성 화면이 닫혔다", 0, count(nameField))
+    }
+
+    // --- 이미 버린 루틴의 작성 화면이 살아 있는 것처럼 보이지 않는다
+
+    /** 버리는 중에 누른 "종목 추가"는 곧 없어질 루틴의 종목 고르기를 열지 않는다. 버리고 나면 작성 화면이 닫힌다. */
+    @Test
+    fun addingAnExerciseWhileTheBlankRoutineIsDiscardedDoesNotKeepADeadEditor() {
+        openBlankEditor()
+        gated.discard = CompletableDeferred()
+        back()
+        settle()
+        tap(addExercise and hasClickAction())
+        settle()
+        gated.discard.complete(Unit)
+        settle()
+        assertEquals("루틴을 버렸다", TWO.map { it.first }, names())
+        assertEquals("루틴 탭만 남았다", listOf(1, 0, 0), listOf(count(newRoutine), count(nameField), count(benchRow)))
+        assertFollowsTheRepository()
+    }
+
+    /** 뒤로 간 뒤 버리기 전에 종목 고르기가 열렸으면 나가지 않은 것이다. 루틴을 버리지 않고, 고른 종목과 이름이 저장된다. */
+    @Test
+    fun exercisePickedAfterGoingBackBeforeTheDiscardIsKept() {
+        openBlankEditor()
+        gated.rename = CompletableDeferred()
+        type("전")
+        type("")
+        back()
+        settle()
+        tap(addExercise and hasClickAction())
+        waitFor(benchRow)
+        gated.rename.complete(Unit)
+        settle()
+        assertEquals("가려진 편집의 루틴은 남는다", TWO.map { it.first } + "새 루틴", names())
+        tap(benchRow)
+        waitFor(addOne)
+        tap(addOne)
+        waitFor(nameField)
+        settle()
+        type("전신")
+        settle()
+        assertEquals(TWO.map { it.first } + "전신", names())
+        val saved = runBlocking { db.routines.observeRoutine(db.routines.observeRoutines().first().last().id).first()!! }
+        assertEquals("고른 종목이 저장됐다", listOf(BENCH), saved.exercises.map { it.exercise.id })
+    }
+
+    /** 뒤로 간 뒤 종목을 고르고 돌아올 때까지도 저장이 밀려 있었다. 밀려 있던 나가기가 고른 종목이 든 루틴을 버리지 않는다. */
+    @Test
+    fun exercisePickedBeforeTheDelayedLeaveRunsIsKept() {
+        openBlankEditor()
+        gated.rename = CompletableDeferred()
+        type("전")
+        type("")
+        back()
+        settle()
+        tap(addExercise and hasClickAction())
+        waitFor(benchRow)
+        tap(benchRow)
+        waitFor(addOne)
+        tap(addOne)
+        waitFor(nameField)
+        settle()
+        gated.rename.complete(Unit)
+        settle()
+        assertEquals("편집이 열려 있다", 1, count(nameField))
+        assertEquals(TWO.map { it.first } + "새 루틴", names())
+        val saved = runBlocking { db.routines.observeRoutine(db.routines.observeRoutines().first().last().id).first()!! }
+        assertEquals("고른 종목이 저장됐다", listOf(BENCH), saved.exercises.map { it.exercise.id })
+    }
+
+    /** 종목 고르기에 가려 버리지 않은 빈 새 루틴도, 돌아와서 나가면 버린다(#223, #233). */
+    @Test
+    fun blankRoutineKeptUnderThePickerIsDiscardedWhenLeavingLater() {
+        openBlankEditor()
+        gated.rename = CompletableDeferred()
+        type("전")
+        type("")
+        back()
+        settle()
+        tap(addExercise and hasClickAction())
+        waitFor(benchRow)
+        gated.rename.complete(Unit)
+        settle()
+        back()
+        waitFor(nameField)
+        settle()
+        assertEquals("아직 편집 중이다", TWO.map { it.first } + "새 루틴", names())
+        back()
+        settle()
+        assertEquals(TWO.map { it.first }, names())
+        assertEquals("루틴 탭만 남았다", listOf(1, 0, 0), listOf(count(newRoutine), count(nameField), count(benchRow)))
+    }
+
+    /** 복원된 편집의 루틴이 이미 없으면 저장되지 않을 이름 칸과 "종목 추가"를 보이지 않는다. 뒤로 가면 닫힌다. */
+    @Test
+    fun restoredEditorOfADiscardedRoutineHasNoBody() {
+        openBlankEditor()
+        compose.runOnUiThread { compose.activity.viewModelStore.clear() }
+        runBlocking { db.routines.deleteRoutine(db.routines.observeRoutines().first().last().id) }
+        recreate()
+        settle()
+        assertEquals("이름 칸과 종목 추가", listOf(0, 0), listOf(count(nameField), count(addExercise)))
+        back()
+        waitFor(newRoutine)
+        settle()
+        assertEquals(TWO.map { it.first }, names())
+    }
+
     // --- 돌아온 앞 화면
 
     /** 전환 중에 [afterMs]만에 돌아온다. */
@@ -367,6 +514,20 @@ class NewRoutineFrontScreenTest {
         assertEquals(0, count(blankRoutine))
         assertFollowsTheRepository()
     }
+
+    /** 루틴 탭에서 빈 새 루틴의 작성 화면을 연다. */
+    private fun openBlankEditor() {
+        openRoutineTab(*TWO)
+        tap(newRoutine)
+        waitFor(nameField)
+        settle()
+        assertEquals(TWO.map { it.first } + "새 루틴", names())
+    }
+
+    private fun string(id: Int) = compose.activity.getString(id)
+
+    private val benchRow = hasText("테스트 벤치") and isToggleable()
+    private val addOne = hasText("1개 추가") and hasClickAction()
 
     private fun type(text: String) {
         val set = compose.onNode(nameField).fetchSemanticsNode().config[SemanticsActions.SetText].action!!

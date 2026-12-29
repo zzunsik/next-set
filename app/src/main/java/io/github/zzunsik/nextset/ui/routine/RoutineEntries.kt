@@ -101,6 +101,11 @@ fun EntryProviderScope<NavKey>.routineEntries(
                 viewModel.leave { close(key) }
             }
         }
+        // 뒤로 간 뒤 저장을 기다리는 사이에 다른 화면을 열면 나가기를 취소하고, 루틴을 버리기 시작했으면 열지 않는다(#244).
+        // 그러지 않으면 열린 화면 밑에 이미 버린 루틴의 편집이 남는다.
+        val open = { next: NavKey ->
+            if (!viewModel.isClosing && backStack.navigate(key, next)) viewModel.onOpened()
+        }
         BackHandler(onBack = leave)
         RoutineEditScreen(
             // 이름 칸은 화면 상태가 아니라 화면 상태 객체의 Compose 상태를 바로 읽는다(RoutineEditViewModel.nameText).
@@ -108,11 +113,11 @@ fun EntryProviderScope<NavKey>.routineEntries(
             onBack = leave,
             onNameChange = viewModel::onNameChange,
             onAddExercise = {
-                backStack.navigate(key, ExercisePickerKey(ExercisePickerMode.Pick, routinePickerResultName(key.routineId)))
+                open(ExercisePickerKey(ExercisePickerMode.Pick, routinePickerResultName(key.routineId)))
             },
             onOpenExercise = {
                 viewModel.onOpenExercise(it.id)
-                backStack.navigate(key, RoutineExerciseKey(key.routineId, it.id))
+                open(RoutineExerciseKey(key.routineId, it.id))
             },
             onReorder = viewModel::reorder,
             onDelete = { viewModel.delete { close(key) } },

@@ -110,14 +110,19 @@ class RoutineEditViewModel(
      */
     private val startsBlank = isNew && edits?.isUntouched(routineId) == true
 
-    /** 루틴이 있는 것을 봤다. 그 뒤에 새 루틴이 없어졌으면 비어서 버린 것이다([leave], [NewRoutineEdits.onRemoved]). */
-    private var found = startsBlank
+    /**
+     * 빈 새 루틴을 버리기 시작해 이 화면이 곧 닫힌다([leave]). 이때 다른 화면을 위에 열면 이 화면은 닫히지 않고 루틴만 없어지므로,
+     * 화면을 잇는 곳은 이 값이 true면 다른 화면을 열지 않는다.
+     */
+    var isClosing = false
+        private set
+
+    /** 이 화면에서 다른 화면을 연 횟수. [leave]를 부른 뒤에 늘었으면 나가지 않은 것이다. */
+    private var opened = 0
 
     init {
         viewModelScope.launch {
-            val routine = detail.first()?.routine
-            if (routine != null) found = true
-            val stored = routine?.name.orEmpty()
+            val stored = detail.first()?.routine?.name.orEmpty()
             // 새 루틴은 "새 루틴"으로 저장돼 있어도 칸을 비워 둔다. 안내 글 "루틴 이름"이 보인다.
             if (name.value == null) {
                 val initial = if (isNew && stored == newRoutineName) "" else stored
@@ -142,8 +147,9 @@ class RoutineEditViewModel(
             name = name.orEmpty(),
             exercises = exercises,
             loading = name == null && !startsBlank,
-            // 버린 새 루틴은 닫히는 전환 동안 빈 본문을 그대로 그린다. 제목만 남기지 않는다(#244).
-            missing = name != null && detail == null && !(isNew && found),
+            // 버린 새 루틴은 화면이 닫히는 동안에만 빈 본문을 그대로 그린다. 제목만 남기지 않는다(#244).
+            // 닫히지 않는 화면에 그리면 저장되지 않을 이름과 종목을 받게 된다.
+            missing = name != null && detail == null && !isClosing && edits?.isDiscarded(routineId) != true,
             expandedId = expanded,
             numberPad = pad,
             hasNextToFill = nextToFill(expanded, queue, exercises) != null,
@@ -271,12 +277,26 @@ class RoutineEditViewModel(
      * 이 화면이 처음 읽은 상태가 아니라 저장소에 있는 지금 상태로 판단한다([RoutineRepository.discardIfBlank]). 같은 루틴의 편집 화면이
      * 둘 열렸을 때(#103) 아래에 남은 예전 화면은 이름 칸이 빈 채로 남아 있어, 위 화면에서 이름을 붙인 루틴을 지울 수 있었다.
      * 직접 "새 루틴"이라고 적은 이름은 화면이 복원되면 이름 칸이 비므로 [NewRoutineEdits.isNamed]도 본다.
+     *
+     * 앞서 부른 쓰기를 기다리는 사이 이 화면에서 종목 고르기 같은 다른 화면을 열었으면([onOpened]) 나가지 않은 것이므로 버리지도 닫지도
+     * 않는다. 버리기 시작한 뒤에는 [isClosing]이 다른 화면을 열지 못하게 한다.
      */
     fun leave(onLeft: () -> Unit) {
+        val openedBefore = opened
         writes.enqueue {
-            if (isNew && name.value.isNullOrBlank() && edits?.isNamed(routineId) != true) repository.discardIfBlank(routineId, newRoutineName)
+            if (opened != openedBefore) return@enqueue
+            if (isNew && name.value.isNullOrBlank() && edits?.isNamed(routineId) != true) {
+                // 이미 없는 루틴의 화면은 본문을 되살리지 않는다.
+                if (!uiState.value.missing) isClosing = true
+                repository.discardIfBlank(routineId, newRoutineName)
+            }
             onLeft()
         }
+    }
+
+    /** 이 화면에서 다른 화면을 위에 열었다. 앞서 부른 [leave]가 아직 기다리고 있으면 취소한다. */
+    fun onOpened() {
+        opened++
     }
 
     private fun itemOf(itemId: Long): RoutineExercise? = uiState.value.exercises.find { it.id == itemId }

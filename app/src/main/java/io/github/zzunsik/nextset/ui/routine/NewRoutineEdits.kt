@@ -30,6 +30,9 @@ class NewRoutineEdits(
 ) : ViewModel() {
     internal val writes = SerialWriter(viewModelScope)
 
+    /** [onRemoved]가 버린 루틴. 저장하지 않으므로 복원된 편집은 루틴이 없는 것을 그대로 보인다. */
+    private val discarded = mutableSetOf<Long>()
+
     internal fun onNameChange(routineId: Long, name: String) = mark(NAMED, routineId, name.isNotBlank())
 
     /** 이름 칸에 글자를 넣은 루틴인지. 사용자가 이름을 직접 "새 루틴"으로 적으면 저장소만 봐서는 이름을 넣은 줄 모른다. */
@@ -40,6 +43,9 @@ class NewRoutineEdits(
 
     /** 이름도 종목도 넣은 적이 없는 새 루틴인지. 저장소를 읽지 않고도 편집이 빈 채로 시작하는 것을 안다(#244). */
     internal fun isUntouched(routineId: Long): Boolean = !isNamed(routineId) && routineId !in marked(FILLED)
+
+    /** 스택에서 빠진 편집의 루틴을 버렸거나 버리는 중인지. 그 편집은 닫히는 전환 동안 본문을 남긴다(#244). */
+    internal fun isDiscarded(routineId: Long): Boolean = routineId in discarded
 
     /** 닫힌 편집의 저장과 빈 루틴 버리기가 끝날 때까지 기다린다. */
     suspend fun awaitWritten() = writes.awaitWritten()
@@ -54,6 +60,7 @@ class NewRoutineEdits(
             .forEach { key ->
                 writes.enqueue {
                     if (!isUntouched(key.routineId)) return@enqueue
+                    discarded += key.routineId
                     withContext(NonCancellable) { repository.discardIfBlank(key.routineId, newRoutineName) }
                 }
             }
