@@ -102,7 +102,8 @@ fun EntryProviderScope<NavKey>.historyEntries(
                 },
                 onAddPastChoice = viewModel::onAddPast,
                 onDismissAddPast = viewModel::dismissAddPast,
-                onGoHome = { backStack.selectTab(TopLevelTab.Home) },
+                // 홈으로 가는 전환 중에는 이 화면이 아직 그려져 있어 또 눌린다. 그사이 홈에서 연 화면을 닫지 않는다(#239).
+                onGoHome = { if (backStack.lastOrNull() == HistoryKey) backStack.selectTab(TopLevelTab.Home) },
             ),
         )
     }
