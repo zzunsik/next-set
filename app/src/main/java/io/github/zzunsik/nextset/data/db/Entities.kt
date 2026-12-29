@@ -8,7 +8,6 @@ import androidx.room3.PrimaryKey
 import io.github.zzunsik.nextset.domain.model.BodyPart
 import io.github.zzunsik.nextset.domain.model.Equipment
 import io.github.zzunsik.nextset.domain.model.RecordType
-import io.github.zzunsik.nextset.domain.model.RestEndSound
 import io.github.zzunsik.nextset.domain.model.SubPart
 import io.github.zzunsik.nextset.domain.model.ThemeMode
 
@@ -84,12 +83,15 @@ internal data class WorkoutEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     @ColumnInfo(name = "routine_id") val routineId: Long?,
     @ColumnInfo(name = "routine_name") val routineName: String?,
+    /** 시작 시각. 아직 시작하지 않았으면([isStarted]) 운동을 연 시각이고, 시작할 때 그 시각으로 바뀐다. */
     @ColumnInfo(name = "started_at") val startedAt: Long,
     /** 비어 있으면 진행 중이다. */
     @ColumnInfo(name = "finished_at") val finishedAt: Long?,
     val note: String? = null,
     /** 시작한 뒤 사용자가 고친 것이 있는지. 손대지 않은 운동을 가리는 데 쓴다(#73). */
     @ColumnInfo(name = "is_edited", defaultValue = "0") val isEdited: Boolean = false,
+    /** 운동 시간이 흐르기 시작했는지(#213). 운동을 열기만 했으면 0이다. */
+    @ColumnInfo(name = "is_started", defaultValue = "1") val isStarted: Boolean = true,
 )
 
 @Entity(
@@ -183,9 +185,12 @@ internal data class AppSettingsEntity(
     @ColumnInfo(name = "skipped_release_version") val skippedReleaseVersion: String? = null,
     /** 새 기능 카드를 본(닫은) 마지막 versionName(WN-02). 이 기기의 상태라 백업에 넣지 않는다(#147). */
     @ColumnInfo(name = "whats_new_seen_version") val whatsNewSeenVersion: String? = null,
-    /** 휴식 끝 소리(SET-05). 이 기기의 설정이라 백업에 넣지 않는다(#155, SET-04와 같다). */
+    /**
+     * 없앤 설정 "운동 중 소리"의 값(#214). 스키마를 바꾸지 않으려고 열만 남겼고 앱은 쓰지 않는다.
+     * 어떤 값이 있어도 읽다가 실패하지 않게 글자 그대로 둔다. 백업에는 넣은 적이 없다.
+     */
     @ColumnInfo(name = "rest_end_sound", defaultValue = "FOLLOW_RINGER")
-    val restEndSound: RestEndSound = RestEndSound.FOLLOW_RINGER,
+    val unusedRestEndSound: String = "FOLLOW_RINGER",
 ) {
     companion object {
         const val SINGLE_ROW_ID = 1

@@ -174,8 +174,8 @@ class ExerciseAndRoutineRepositoryTest {
             db.settings.observeSettings().first(),
         )
 
-        // SET-01: 30초부터 5분까지 15초 단위.
-        listOf(15, 100, 315).forEach { seconds ->
+        // SET-01: 30초부터 5분까지 10초 단위.
+        listOf(20, 35, 75, 310).forEach { seconds ->
             assertThrows(IllegalArgumentException::class.java) { runBlocking { db.settings.setDefaultRestSeconds(seconds) } }
         }
         db.settings.setDefaultRestSeconds(30)

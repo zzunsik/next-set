@@ -43,6 +43,7 @@ data class Workout(
     val routineId: Long?,
     /** 시작할 때의 루틴 이름 사본. 빈 운동이면 비어 있다. */
     val routineName: String?,
+    /** 시작 시각. 아직 시작하지 않았으면([isStarted]) 운동을 연 시각이다. 운동 시간을 셀 때는 [isStarted]를 먼저 본다. */
     val startedAt: Instant,
     /** 비어 있으면 진행 중이다. */
     val finishedAt: Instant?,
@@ -54,6 +55,11 @@ data class Workout(
      * 손대지 않았는지는 [io.github.zzunsik.nextset.domain.rule.isUntouched]가 정한다.
      */
     val isEdited: Boolean = false,
+    /**
+     * 운동 시간이 흐르기 시작했다(#213). 운동 시작 버튼을 누르거나, 첫 세트를 완료하거나, 세트 타이머를 시작하면 참이 된다.
+     * 한 번 시작하면 완료를 풀어도 되돌아가지 않는다. 끝난 운동은 늘 참이다.
+     */
+    val isStarted: Boolean = true,
 ) {
     val isInProgress: Boolean get() = finishedAt == null
 }

@@ -1,6 +1,10 @@
 package io.github.zzunsik.nextset.ui.routine
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -95,5 +99,26 @@ class RoutineEditRestScreenTest {
         compose.onNodeWithText("1분 30초").performScrollTo().performClick()
         compose.onNodeWithText(app.getString(R.string.routine_exercise_rest_default, "2분")).performClick()
         assertEquals(listOf(1L to null), restChanges)
+    }
+
+    /** 종목 설정과 함께 쓰는 대화상자. 저장된 값이 무엇이든 목록은 10초 단위뿐이다(#217). */
+    @Test
+    fun restDialogOffersOnlyTenSecondSteps() {
+        show(RoutineEditUiState(name = "전신", exercises = exercises, loading = false, expandedId = 2))
+
+        compose.onNodeWithText("45초").performScrollTo().performClick()
+        compose.onNode(hasText("45초") and hasAnyAncestor(isDialog())).assertDoesNotExist()
+        compose.onNode(hasText("50초") and hasAnyAncestor(isDialog())).performScrollTo().assertIsNotSelected()
+        compose.onNode(hasText("40초") and hasAnyAncestor(isDialog())).performScrollTo().performClick()
+        assertEquals(listOf(2L to 40), restChanges)
+    }
+
+    @Test
+    fun storedRestIsSelectedInTheDialog() {
+        val converted = exercises.map { if (it.id == 2L) it.copy(exercise = it.exercise.copy(restSeconds = 50)) else it }
+        show(RoutineEditUiState(name = "전신", exercises = converted, loading = false, expandedId = 2))
+
+        compose.onNodeWithText("50초").performScrollTo().performClick()
+        compose.onNode(hasText("50초") and hasAnyAncestor(isDialog())).performScrollTo().assertIsSelected()
     }
 }

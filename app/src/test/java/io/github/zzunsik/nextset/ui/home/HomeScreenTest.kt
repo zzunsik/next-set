@@ -65,7 +65,7 @@ class HomeScreenTest {
     fun topCardShowsTheNextRoutineAndStartsItWithOneTap() {
         show(HomeSamples.many)
         compose.onNodeWithText(text(R.string.home_next_label)).assertIsDisplayed()
-        compose.onNodeWithText(text(R.string.home_routine_minutes, text(R.string.home_routine_counts, 4, 12), 42)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.home_routine_last_duration, text(R.string.home_routine_counts, 4, 12), "42분")).assertIsDisplayed()
 
         compose.onNodeWithText(text(R.string.home_start)).performClick()
         assertEquals(listOf("start:2"), calls)
@@ -74,7 +74,7 @@ class HomeScreenTest {
     @Test
     fun tappingTheCardItselfAlsoStarts() {
         show(HomeSamples.many)
-        compose.onNodeWithText(text(R.string.home_routine_minutes, text(R.string.home_routine_counts, 4, 12), 42)).performClick()
+        compose.onNodeWithText(text(R.string.home_routine_last_duration, text(R.string.home_routine_counts, 4, 12), "42분")).performClick()
         assertEquals(listOf("start:2"), calls)
     }
 
@@ -126,10 +126,11 @@ class HomeScreenTest {
     }
 
     @Test
-    fun singleRoutineHidesTheList() {
+    fun singleRoutineIsAlsoInTheListWithoutReorder() {
         show(HomeSamples.one)
-        compose.onNodeWithText("가슴과 삼두").assertIsDisplayed()
-        compose.onNodeWithText(text(R.string.home_other_routines)).assertDoesNotExist()
+        scrollTo(hasText("01") and hasText("가슴과 삼두"))
+        compose.onNode(hasText("01") and hasText("가슴과 삼두")).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.home_other_routines)).assertExists()
         compose.onNodeWithText(text(R.string.home_reorder)).assertDoesNotExist()
     }
 
@@ -154,6 +155,24 @@ class HomeScreenTest {
 
         compose.onNodeWithText(text(R.string.home_resume)).performClick()
         assertEquals(listOf("resume:10"), calls)
+    }
+
+    /** 시작 전인 운동은 시간이 흐르지 않으므로 "32분째"를 적지 않는다(#213). */
+    @Test
+    fun aWorkoutThatHasNotStartedShowsNoElapsedTime() {
+        show(HomeSamples.resumeNotStarted)
+        compose.onNodeWithText("12세트 중 0세트 완료").assertIsDisplayed()
+        compose.onNodeWithText("분째", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("이어서 하기").assertIsDisplayed()
+    }
+
+    /** 운동 시작은 운동 중 화면의 버튼 이름이라 홈의 버튼은 "루틴 열기"다(#213). */
+    @Test
+    fun topCardButtonSaysOpenRoutine() {
+        show(HomeSamples.many)
+        compose.onNodeWithText("루틴 열기").assertIsDisplayed()
+        compose.onNodeWithContentDescription("등과 이두 열기").assertIsDisplayed()
+        compose.onNodeWithText("운동 시작").assertDoesNotExist()
     }
 
     @Test
@@ -189,22 +208,14 @@ class HomeScreenTest {
         assertEquals(listOf("new"), calls)
     }
 
-    // RTN-05
+    // RTN-05는 루틴 화면이 맡는다(#212, RoutineListScreenTest).
 
     @Test
-    fun reorderShowsEveryRoutineAndOpensEditOnTap() {
+    fun listHasNoReorderButton() {
         show(HomeSamples.many)
-        scrollToText(text(R.string.home_reorder))
-        compose.onNodeWithText(text(R.string.home_reorder)).performClick()
-        compose.onNodeWithText(text(R.string.home_reorder_done)).assertIsDisplayed()
-        // 맨 위 카드의 루틴("등과 이두")도 목록에 들어온다.
-        scrollTo(hasContentDescription(text(R.string.home_routine_delete, "등과 이두")))
-        compose.onNodeWithContentDescription(text(R.string.home_routine_delete, "등과 이두")).assertExists()
-
-        scrollToText("하체")
-        compose.onNodeWithText("하체").performClick()
-        scrollTo(hasContentDescription(text(R.string.home_routine_delete, "어깨")))
-        compose.onNodeWithContentDescription(text(R.string.home_routine_delete, "어깨")).performClick()
-        assertEquals(listOf("edit:3", "delete:4"), calls)
+        scrollToText(text(R.string.routine_new))
+        compose.onNodeWithText(text(R.string.home_other_routines)).assertExists()
+        compose.onNodeWithText(text(R.string.routine_new)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.home_reorder)).assertDoesNotExist()
     }
 }

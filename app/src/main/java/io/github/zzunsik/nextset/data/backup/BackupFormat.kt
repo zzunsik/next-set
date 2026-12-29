@@ -79,11 +79,14 @@ internal data class BackupRoutineExercise(
 internal data class BackupWorkout(
     val routineId: Long?,
     val routineName: String?,
+    /** 아직 시작하지 않은 운동이면 운동을 연 시각이다. */
     val startedAt: Long,
     /** 비어 있으면 진행 중인 운동이다. */
     val finishedAt: Long?,
     val note: String?,
     val exercises: List<BackupWorkoutExercise>,
+    /** 운동 시간이 흐르기 시작했는지(#213). 이 값이 없던 파일의 운동은 모두 시작한 운동이다. */
+    val started: Boolean = true,
 )
 
 @Serializable

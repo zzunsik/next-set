@@ -1,6 +1,9 @@
 package io.github.zzunsik.nextset.ui.workout
 
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
@@ -14,6 +17,7 @@ import io.github.zzunsik.nextset.ui.component.NumberFieldKind
 import io.github.zzunsik.nextset.ui.screenshot.LARGE_FONT_SCALE
 import io.github.zzunsik.nextset.ui.screenshot.SCREENSHOT_DEVICE
 import io.github.zzunsik.nextset.ui.theme.NextSetTheme
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,6 +65,38 @@ class WorkoutScreenshotTest {
     @Test
     @Config(qualifiers = "+night", fontScale = LARGE_FONT_SCALE)
     fun darkLargeFont() = capture()
+
+    /** 루틴을 열고 아직 시작하지 않았다(#213). 시간은 0:00이고 운동 시작 버튼이 있다. */
+    @Test
+    fun notStarted() = capture(WorkoutSamples.many().copy(started = false))
+
+    @Test
+    @Config(fontScale = LARGE_FONT_SCALE)
+    fun notStartedLargeFont() = capture(WorkoutSamples.many().copy(started = false))
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun notStartedDark() = capture(WorkoutSamples.many().copy(started = false))
+
+    @Test
+    @Config(qualifiers = "+night", fontScale = LARGE_FONT_SCALE)
+    fun notStartedDarkLargeFont() = capture(WorkoutSamples.many().copy(started = false))
+
+    /** 빈 운동을 열고 아직 시작하지 않았다(#213). */
+    @Test
+    fun emptyNotStarted() = capture(WorkoutSamples.empty().copy(started = false))
+
+    @Test
+    @Config(fontScale = LARGE_FONT_SCALE)
+    fun emptyNotStartedLargeFont() = capture(WorkoutSamples.empty().copy(started = false))
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun emptyNotStartedDark() = capture(WorkoutSamples.empty().copy(started = false))
+
+    @Test
+    @Config(qualifiers = "+night", fontScale = LARGE_FONT_SCALE)
+    fun emptyNotStartedDarkLargeFont() = capture(WorkoutSamples.empty().copy(started = false))
 
     /** 빈 운동을 시작한 직후. */
     @Test
@@ -120,6 +156,37 @@ class WorkoutScreenshotTest {
     @Test
     @Config(qualifiers = "+night", fontScale = LARGE_FONT_SCALE)
     fun scrolledDarkLargeFont() = capture(WorkoutSamples.many(), scrolled = true)
+
+    /** 목록을 조금 내려 큰 경과 시간이 상단 바에 반쯤 가려질 자리다. 상단 바의 시간만 보이고 잘린 숫자가 없다(#199). */
+    private fun captureClockHalfCovered() {
+        val listState = LazyListState()
+        compose.setContent {
+            NextSetTheme {
+                WorkoutScreen(state = WorkoutSamples.many(), now = WorkoutSamples.now, actions = WorkoutActions(), listState = listState)
+            }
+        }
+        val list = compose.onNodeWithTag(WORKOUT_LIST_TAG).getBoundsInRoot()
+        val clock = compose.onNodeWithText("32:00").getBoundsInRoot()
+        val offset = with(compose.density) { ((clock.top + clock.bottom) / 2 - list.top).roundToPx() }
+        compose.runOnIdle { runBlocking { listState.scrollToItem(0, offset) } }
+        compose.assertAccessible()
+        compose.onRoot().captureRoboImage()
+    }
+
+    @Test
+    fun clockHalfCovered() = captureClockHalfCovered()
+
+    @Test
+    @Config(fontScale = LARGE_FONT_SCALE)
+    fun clockHalfCoveredLargeFont() = captureClockHalfCovered()
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun clockHalfCoveredDark() = captureClockHalfCovered()
+
+    @Test
+    @Config(qualifiers = "+night", fontScale = LARGE_FONT_SCALE)
+    fun clockHalfCoveredDarkLargeFont() = captureClockHalfCovered()
 
     /** 다음 세트의 횟수 칸을 골라 숫자판이 열렸다. 선택한 숫자가 숫자판 위에 보인다. */
     @Test

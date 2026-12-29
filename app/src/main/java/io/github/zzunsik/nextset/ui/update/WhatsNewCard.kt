@@ -32,6 +32,7 @@ import io.github.zzunsik.nextset.ui.theme.NextSetTheme
 @ArrayRes
 fun whatsNewItemsRes(versionName: String): Int? = when (versionName) {
     "0.2.0" -> R.array.whats_new_0_2_0
+    "0.2.1" -> R.array.whats_new_0_2_1
     else -> null
 }
 

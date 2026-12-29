@@ -2,6 +2,8 @@ package io.github.zzunsik.nextset.ui.settings
 
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -77,10 +79,31 @@ class SettingsScreenTest {
         compose.onNodeWithText(text(R.string.settings_default_rest_note)).assertIsDisplayed()
         compose.onNodeWithText("30초").assertIsDisplayed()
 
-        compose.onNode(hasText("1분 15초") and hasClickAction() and hasAnyAncestor(isDialog())).performScrollTo().performClick()
+        compose.onNode(hasText("1분 10초") and hasClickAction() and hasAnyAncestor(isDialog())).performScrollTo().performClick()
 
-        assertEquals(listOf(75), restChanges)
+        assertEquals(listOf(70), restChanges)
         compose.onNode(isDialog()).assertDoesNotExist()
+    }
+
+    /** 저장된 값이 무엇이든 목록은 10초 단위뿐이다(#217). */
+    @Test
+    fun restDialogNeverAddsAValueOffTheStep() {
+        show(SettingsUiState(defaultRestSeconds = 75, themeMode = ThemeMode.SYSTEM))
+        compose.onNodeWithText(text(R.string.settings_default_rest)).performClick()
+
+        compose.onNode(hasText("1분 10초") and hasClickAction() and hasAnyAncestor(isDialog())).performScrollTo().assertIsNotSelected()
+        compose.onNode(hasText("1분 15초") and hasAnyAncestor(isDialog())).assertDoesNotExist()
+    }
+
+    /** 업데이트하면 1:15는 1:20이 되어 목록에서 고른 상태로 보인다(#217). */
+    @Test
+    fun storedRestIsSelectedInTheDialog() {
+        show(SettingsUiState(defaultRestSeconds = 80, themeMode = ThemeMode.SYSTEM))
+        compose.onNodeWithText(text(R.string.settings_default_rest)).performClick()
+
+        compose.onNode(hasText("1분 20초") and hasClickAction() and hasAnyAncestor(isDialog())).performScrollTo().assertIsSelected()
+        compose.onNode(hasText("1분 10초") and hasClickAction() and hasAnyAncestor(isDialog())).assertIsNotSelected()
+        compose.onNode(hasText("1분 45초") and hasAnyAncestor(isDialog())).assertDoesNotExist()
     }
 
     @Test

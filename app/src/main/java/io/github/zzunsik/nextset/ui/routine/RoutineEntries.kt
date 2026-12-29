@@ -1,6 +1,7 @@
 package io.github.zzunsik.nextset.ui.routine
 
 import io.github.zzunsik.nextset.ui.navigation.navigate
+import io.github.zzunsik.nextset.ui.navigation.hasRoutineEdit
 import io.github.zzunsik.nextset.ui.navigation.close
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.SnackbarDuration
@@ -25,6 +26,7 @@ import io.github.zzunsik.nextset.ui.navigation.ResultEffect
 import io.github.zzunsik.nextset.ui.navigation.ResultKey
 import io.github.zzunsik.nextset.ui.navigation.RoutineEditKey
 import io.github.zzunsik.nextset.ui.navigation.RoutineExerciseKey
+import io.github.zzunsik.nextset.ui.navigation.RoutineListKey
 import io.github.zzunsik.nextset.ui.navigation.pickedExercisesKey
 import kotlinx.coroutines.launch
 
@@ -35,7 +37,8 @@ internal fun routinePickerResultName(routineId: Long) = "routine-edit/$routineId
 internal fun removedRoutineExerciseKey(routineId: Long) = ResultKey<RemovedRoutineExercise>("routine-edit/$routineId/removed")
 
 /**
- * 루틴 편집과 종목 설정을 [backStack]에 잇는다. 루틴 편집은 홈의 "새 루틴"과 메뉴의 "편집"이 연다.
+ * 루틴 화면(하단 내비게이션의 "루틴" 탭), 루틴 편집, 종목 설정을 [backStack]에 잇는다.
+ * 루틴 편집은 홈의 "새 루틴"과 메뉴의 "편집", 루틴 화면의 행과 메뉴의 "편집", "새 루틴"이 연다. 뒤로 가면 연 화면으로 돌아간다.
  *
  * - 루틴 편집의 "종목 추가"는 종목 고르기를 고르기로 열고, 고른 종목을 [NavResults]로 받아 루틴 끝에 더한다.
  *   새로 더한 첫 종목 행이 펼쳐져 세트 수와 목표, 휴식 시간을 바로 정한다.
@@ -49,16 +52,27 @@ fun EntryProviderScope<NavKey>.routineEntries(
     routineRepository: RoutineRepository,
     exerciseRepository: ExerciseRepository,
     settingsRepository: SettingsRepository,
+    edits: NewRoutineEdits,
 ) {
     /** [key] 화면이 맨 위에 있을 때만 닫는다. 두 번 불려도 한 화면만 닫힌다. */
     fun close(key: NavKey) {
         backStack.close(key)
     }
 
+    entry<RoutineListKey> {
+        val newRoutineName = stringResource(R.string.routine_new)
+        val viewModel = viewModel { RoutineListViewModel(routineRepository, settingsRepository, newRoutineName) }
+        RoutineListRoute(
+            viewModel = viewModel,
+            onOpenRoutine = { id, isNew -> backStack.navigate(RoutineListKey, RoutineEditKey(id, isNew)) },
+            isRoutineOpen = backStack::hasRoutineEdit,
+            isOnTop = { backStack.lastOrNull() == RoutineListKey },
+        )
+    }
     entry<RoutineEditKey> { key ->
         val newRoutineName = stringResource(R.string.routine_new)
         val viewModel = viewModel {
-            RoutineEditViewModel(routineRepository, key.routineId, key.isNew, newRoutineName, exerciseRepository, settingsRepository)
+            RoutineEditViewModel(routineRepository, key.routineId, key.isNew, newRoutineName, exerciseRepository, settingsRepository, edits)
         }
         val state by viewModel.uiState.collectAsStateWithLifecycle()
         val snackbarHostState = remember { SnackbarHostState() }
@@ -66,9 +80,8 @@ fun EntryProviderScope<NavKey>.routineEntries(
         // 알림 줄 문구. 뺀 종목 이름은 돌아온 값에서 채운다.
         val removedMessage = stringResource(R.string.routine_exercise_removed)
         val undoLabel = stringResource(R.string.action_undo)
-        results.ResultEffect(pickedExercisesKey(routinePickerResultName(key.routineId))) { ids ->
-            viewModel.addExercises(ids)
-        }
+        val pickedKey = pickedExercisesKey(routinePickerResultName(key.routineId))
+        results.ResultEffect(pickedKey) { ids -> viewModel.addExercises(ids) }
         results.ResultEffect(removedRoutineExerciseKey(key.routineId)) { removed ->
             scope.launch {
                 val result = snackbarHostState.showSnackbar(
@@ -79,7 +92,14 @@ fun EntryProviderScope<NavKey>.routineEntries(
                 if (result == SnackbarResult.ActionPerformed) viewModel.restore(removed)
             }
         }
-        val leave = { viewModel.leave { close(key) } }
+        // 종목 고르기가 열리는 전환 중에는 편집이 아직 그려져 있어 뒤로 가기를 받는다(#233). 편집이 맨 위가 아니면 나가는 것이 아니므로
+        // 루틴을 버리지 않고, 고른 종목을 아직 꺼내지 않았으면 먼저 더한다.
+        val leave = {
+            if (backStack.lastOrNull() == key) {
+                results.take(pickedKey)?.let(viewModel::addExercises)
+                viewModel.leave { close(key) }
+            }
+        }
         BackHandler(onBack = leave)
         RoutineEditScreen(
             // 이름 칸은 화면 상태가 아니라 화면 상태 객체의 Compose 상태를 바로 읽는다(RoutineEditViewModel.nameText).

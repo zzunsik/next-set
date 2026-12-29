@@ -41,11 +41,12 @@ fun Workout.nextSet(): NextSetRef? {
  * - 저장소가 고친 것을 적어 두었다([Workout.isEdited]): 세트 값을 미리 채운 값에서 바꿈, 세트를 완료함(뒤에 풀어도),
  *   세트나 종목을 더하고 빼고 순서를 바꿈, 운동 메모나 종목 메모를 적음.
  * - 운동 메모나 종목 메모가 있다.
+ * - 운동 시간이 흐르기 시작했다([Workout.isStarted], #213). 운동 시작 버튼만 누르고 나가도 버리지 않는다.
  *
  * 끝난 운동은 손대지 않았다고 보지 않는다. 모두 저장된 값으로 정하므로 앱이 꺼졌다 켜져도 판단이 같다(LOG-13).
  */
 fun Workout.isUntouched(): Boolean =
-    isInProgress && !isEdited && note == null &&
+    isInProgress && !isStarted && !isEdited && note == null &&
         exercises.all { exercise -> exercise.note == null && exercise.sets.none { it.isCompleted } }
 
 /**

@@ -8,10 +8,10 @@ import org.junit.Test
 /** 벨소리 모드별 신호(REST-05)와 알림 켜기 안내의 상태(REST-09). */
 class RestPolicyTest {
     @Test
-    fun signalFollowsRingerMode() {
+    fun soundInEveryRingerModeAndVibrationOnlyInVibrateMode() {
         assertEquals(SignalOutput.SOUND, signalOutputFor(doNotDisturb = false, ringerMode = RingerMode.NORMAL))
-        assertEquals(SignalOutput.VIBRATION, signalOutputFor(doNotDisturb = false, ringerMode = RingerMode.VIBRATE))
-        assertEquals(SignalOutput.NONE, signalOutputFor(doNotDisturb = false, ringerMode = RingerMode.SILENT))
+        assertEquals(SignalOutput.SOUND_AND_VIBRATION, signalOutputFor(doNotDisturb = false, ringerMode = RingerMode.VIBRATE))
+        assertEquals(SignalOutput.SOUND, signalOutputFor(doNotDisturb = false, ringerMode = RingerMode.SILENT))
     }
 
     @Test

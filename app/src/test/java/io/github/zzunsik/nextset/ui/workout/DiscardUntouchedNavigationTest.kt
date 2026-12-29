@@ -2,8 +2,10 @@ package io.github.zzunsik.nextset.ui.workout
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -128,6 +130,29 @@ class DiscardUntouchedNavigationTest {
         compose.onNodeWithText("등 루틴").performClick()
         waitFor(hasText(text(R.string.home_in_progress_title)))
         assertEquals("묻는 동안 새 운동을 시작하지 않는다", chest, inProgress()?.routineId)
+    }
+
+    /** 운동 시작 버튼을 누르면 손대지 않고 나가도 남고, 다른 루틴을 열면 묻는다(#213). */
+    @Test
+    fun aStartedWorkoutStaysEvenWhenNothingWasDone() {
+        val chest = routine("가슴 루틴", BENCH)
+        routine("등 루틴", PULL_UP)
+        show()
+        startTopRoutine("가슴 루틴")
+        compose.onNodeWithText("0:00").assertExists()
+        compose.onNodeWithText(text(R.string.workout_start)).performClick()
+        compose.waitUntil(TIMEOUT) { inProgress()?.isStarted == true }
+        waitFor(!hasAnyDescendant(hasText(text(R.string.workout_start))) and isRoot())
+        val startedAt = inProgress()!!.startedAt
+
+        systemBack()
+        waitFor(hasText(text(R.string.home_resume)))
+        assertEquals(startedAt, inProgress()?.startedAt)
+
+        compose.onNodeWithTag(HOME_LIST_TAG).performScrollToNode(hasText("등 루틴"))
+        compose.onNodeWithText("등 루틴").performClick()
+        waitFor(hasText(text(R.string.home_in_progress_title)))
+        assertEquals(chest, inProgress()?.routineId)
     }
 
     private companion object {

@@ -26,9 +26,10 @@ import androidx.navigation3.runtime.NavKey
 import io.github.zzunsik.nextset.R
 import io.github.zzunsik.nextset.ui.theme.NextSetTheme
 
-/** 하단 내비게이션의 탭(docs/DESIGN.md "이동 구조"). 홈, 기록, 설정 셋이다. */
+/** 하단 내비게이션의 탭(docs/DESIGN.md "이동 구조"). 홈, 루틴, 기록, 설정 넷이다. */
 enum class TopLevelTab(val key: NavKey, val label: Int, val icon: Int) {
     Home(HomeKey, R.string.nav_home, R.drawable.ic_home),
+    Routines(RoutineListKey, R.string.nav_routines, R.drawable.ic_list_alt),
     History(HistoryKey, R.string.nav_history, R.drawable.ic_history),
     Settings(SettingsKey, R.string.nav_settings, R.drawable.ic_settings),
 }
@@ -38,7 +39,7 @@ fun topLevelTabOf(key: NavKey?): TopLevelTab? = TopLevelTab.entries.firstOrNull 
 
 /**
  * [tab]으로 간다. 홈은 늘 스택의 맨 아래에 있고, 다른 탭은 홈 바로 위에 하나만 둔다.
- * 그래서 기록과 설정에서 뒤로 가면 홈으로 오고, 홈에서 뒤로 가면 앱을 나간다.
+ * 그래서 루틴, 기록, 설정에서 뒤로 가면 홈으로 오고, 홈에서 뒤로 가면 앱을 나간다.
  */
 fun MutableList<NavKey>.selectTab(tab: TopLevelTab) {
     while (size > 1) removeAt(lastIndex)

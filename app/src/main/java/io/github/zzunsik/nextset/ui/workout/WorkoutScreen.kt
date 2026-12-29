@@ -20,6 +20,7 @@ import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -43,6 +44,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 data class WorkoutActions(
     val onBack: () -> Unit = {},
     val onFinish: () -> Unit = {},
+    val onStartClock: () -> Unit = {},
     val onWorkoutNote: () -> Unit = {},
     val onReorder: () -> Unit = {},
     val onDiscard: () -> Unit = {},
@@ -128,13 +130,15 @@ fun WorkoutScreen(
     val currentIndex = state.exercises.indexOfFirst { it.id == currentBlock?.id }
     val nextExercise = state.exercises.getOrNull(currentIndex + 1).takeIf { currentIndex >= 0 }
     Column(modifier.fillMaxSize().background(colors.bg)) {
-        // 진행 표시(목록의 첫 항목)가 위로 조금이라도 가려지면 상단 바에 경과 시간을 보인다(#160).
-        val progressHidden by remember(listState) {
-            derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
+        // 진행 표시(목록의 첫 항목)의 큰 경과 시간이 상단 바에 가려지기 시작하면 상단 바에 경과 시간을 보인다(#160, #199).
+        // 큰 숫자는 항목의 위 여백 바로 아래에 있어서 여백보다 더 밀려 올라갔을 때다.
+        val clockTop = with(LocalDensity.current) { NextSetTheme.spacing.lg.roundToPx() }
+        val clockCovered by remember(listState, clockTop) {
+            derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > clockTop }
         }
         // 글자를 키워 경과 시간이 목록 위로 넘칠 때 그 띠의 높이. 세트 완료 뒤 움직일 자리를 그만큼 내린다.
         val topOverlap = remember { mutableIntStateOf(0) }
-        WorkoutTopBar(state, now, showElapsed = !state.loading && progressHidden, actions) { topOverlap.intValue = it }
+        WorkoutTopBar(state, now, showElapsed = !state.loading && clockCovered, actions) { topOverlap.intValue = it }
         if (state.loading) return@Column
         FollowExpandedSet(state, listState, topOverlap)
         NumberPadScaffold(
@@ -155,7 +159,7 @@ fun WorkoutScreen(
             val systemBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             Box(Modifier.fillMaxSize().padding(bottom = maxOf(padding.calculateBottomPadding(), systemBottom))) {
                 CompositionLocalProvider(LocalNumberPadOverlap provides null) {
-                    ExerciseList(state, now, actions, listState)
+                    ExerciseList(state, now, actions, listState, clockCovered)
                 }
                 state.dialog?.let { WorkoutDialogs(it, state, actions) }
                 SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
@@ -354,19 +358,19 @@ private fun WorkoutTopBar(
 @Composable
 private fun TopBarElapsed(state: WorkoutUiState, now: Instant) {
     val style = NextSetTheme.typography.numeralRow
-    val description = workoutElapsedClockDescription(state.startedAt, now)
-    Text(workoutElapsedClock(state.startedAt, now), style = style, color = NextSetTheme.colors.text2, maxLines = 1,
+    val description = workoutElapsedClockDescription(state.startedAt, state.clockNow(now))
+    Text(workoutElapsedClock(state.startedAt, state.clockNow(now)), style = style, color = NextSetTheme.colors.text2, maxLines = 1,
         autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = style.fontSize),
         modifier = Modifier.testTag(TOP_BAR_ELAPSED_TAG).clearAndSetSemantics { contentDescription = description })
 }
 
 @Composable
-private fun ExerciseList(state: WorkoutUiState, now: Instant, actions: WorkoutActions, listState: LazyListState) {
+private fun ExerciseList(state: WorkoutUiState, now: Instant, actions: WorkoutActions, listState: LazyListState, clockCovered: Boolean) {
     val spacing = NextSetTheme.spacing
     val expandedId = state.expandedSet?.second?.id
     LazyColumn(state = listState, contentPadding = PaddingValues(bottom = spacing.lg),
         modifier = Modifier.fillMaxSize().testTag(WORKOUT_LIST_TAG)) {
-        item(key = "progress", contentType = "progress") { WorkoutProgress(state, now) }
+        item(key = "progress", contentType = "progress") { WorkoutProgress(state, now, clockCovered, actions.onStartClock) }
         if (state.exercises.isEmpty()) {
             item(key = "empty") { EmptyWorkout(actions.onAddExercise) }
             return@LazyColumn
@@ -404,15 +408,21 @@ private fun ExerciseList(state: WorkoutUiState, now: Instant, actions: WorkoutAc
     }
 }
 
+/**
+ * 운동 진행 표시. [clockCovered]면 상단 바가 경과 시간을 보이므로 큰 숫자를 그리지 않고 화면 낭독기에서도 뺀다(#199).
+ * 자리는 그대로 두어 목록이 들썩이지 않는다. 위 여백을 바꾸면 [WorkoutScreen]이 가려짐을 보는 기준도 함께 바꾼다.
+ * 시작 전이면 시간은 0:00이고 진행 막대 아래에 운동 시작 버튼을 둔다(#213).
+ */
 @Composable
-private fun WorkoutProgress(state: WorkoutUiState, now: Instant) {
+private fun WorkoutProgress(state: WorkoutUiState, now: Instant, clockCovered: Boolean, onStartClock: () -> Unit) {
     val colors = NextSetTheme.colors
     val sets = state.exercises.flatMap { it.sets }
     val done = sets.count { it.completed }
     val fraction = if (sets.isEmpty()) 0f else done.toFloat() / sets.size
     Column(Modifier.fillMaxWidth().padding(NextSetTheme.spacing.lg), verticalArrangement = Arrangement.spacedBy(NextSetTheme.spacing.sm)) {
-        Text(workoutElapsedClock(state.startedAt, now), style = NextSetTheme.typography.numeralHero, color = colors.text,
-            maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 28.sp, maxFontSize = NextSetTheme.typography.numeralHero.fontSize))
+        Text(workoutElapsedClock(state.startedAt, state.clockNow(now)), style = NextSetTheme.typography.numeralHero, color = colors.text,
+            maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 28.sp, maxFontSize = NextSetTheme.typography.numeralHero.fontSize),
+            modifier = if (clockCovered) Modifier.drawWithContent {}.clearAndSetSemantics {} else Modifier)
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(done.toString(), style = NextSetTheme.typography.title, color = colors.text)
             Text("/" + sets.size, style = NextSetTheme.typography.numeralRow, color = colors.text)
@@ -421,6 +431,9 @@ private fun WorkoutProgress(state: WorkoutUiState, now: Instant) {
         Box(Modifier.fillMaxWidth().height(8.dp).clip(NextSetTheme.radius.full).background(colors.surface2)
             .semantics { progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f) }) {
             if (fraction > 0f) Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(colors.go))
+        }
+        if (!state.started) {
+            PrimaryButton(stringResource(R.string.workout_start), onStartClock, Modifier.padding(top = NextSetTheme.spacing.sm))
         }
     }
 }

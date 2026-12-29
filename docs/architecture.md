@@ -52,7 +52,7 @@ io.github.zzunsik.nextset
 │   ├── component/             여러 화면이 쓰는 요소(숫자판 등)
 │   ├── home/
 │   ├── workout/               운동 중, 요약
-│   ├── routine/
+│   ├── routine/               루틴 탭(#212), 루틴 편집, 종목 설정
 │   ├── exercise/
 │   ├── history/
 │   ├── settings/              설정, 오픈소스 라이선스
@@ -103,7 +103,7 @@ flowchart LR
 
 - Room 엔티티는 `data` 밖으로 내보내지 않는다. 화면 상태는 `domain` 모델만 본다.
 - 화면 상태는 저장소 인터페이스만 안다. 테스트에서는 가짜 저장소를 넘긴다.
-- 저장소의 Flow는 테이블이 바뀔 때마다 읽기 트랜잭션 하나에서 다시 읽는다(`NextSetDatabase.observe`). 그래서 Flow 하나의 값은 한 시점의 조합이지만, Flow 여럿을 화면 상태에서 `combine`하면 같은 쓰기 뒤에도 흐름마다 따로 다시 읽어 서로 어긋난 중간 조합이 나올 수 있다. 한 화면에서 함께 맞아야 하는 값은 저장소가 Flow 하나로 함께 읽어 내보낸다. 예) 홈은 진행 중인 운동, 루틴, 맨 위 루틴을 `RoutineRepository.observeHome()` 하나로 받는다. 따로 합치던 때는 운동을 끝낸 직후 맨 위 루틴이 목록에도 잠깐 보였다(#97).
+- 저장소의 Flow는 테이블이 바뀔 때마다 읽기 트랜잭션 하나에서 다시 읽는다(`NextSetDatabase.observe`). 그래서 Flow 하나의 값은 한 시점의 조합이지만, Flow 여럿을 화면 상태에서 `combine`하면 같은 쓰기 뒤에도 흐름마다 따로 다시 읽어 서로 어긋난 중간 조합이 나올 수 있다. 한 화면에서 함께 맞아야 하는 값은 저장소가 Flow 하나로 함께 읽어 내보낸다. 예) 홈은 진행 중인 운동, 루틴, 맨 위 루틴을 `RoutineRepository.observeHome()` 하나로 받는다. 루틴 탭(#212)도 루틴 목록과 맨 위 루틴이 함께 맞아야 하므로 같은 Flow를 쓰고 조회를 새로 만들지 않는다. 따로 합치던 때는 운동을 끝낸 직후 맨 위 루틴이 목록에도 잠깐 보였다(#97).
 - 모듈이 하나라서 컴파일러가 의존 방향을 지켜 주지 않는다. `domain` 아래 파일이 `android.`, `androidx.`, `.ui.`, `.data.`를 import하면 실패하는 단위 테스트를 #18에서 함께 넣는다(제안).
 
 ## 라이브러리 선택
@@ -235,7 +235,7 @@ Room 3은 Room 2와 다음이 다르다(공식).
 - 화면별 ViewModel 범위는 `lifecycle-viewmodel-navigation3`으로 잡는다. 이 아티팩트는 의존성이 풀리는 것까지만 확인했다(탐침).
 - `NavDisplay`, `entryProvider`, `rememberNavBackStack`을 쓰는 코드가 컴파일되는 것을 확인했다(탐침). 화면 테스트에서 그려지는지는 확인하지 않았다.
 - 뒤 화면이 앞 화면에 값을 돌려주는 API는 Navigation 3에 없다. 스택을 쥔 곳에서 `ui/navigation/NavResults`를 하나 만들어 화면들에 넘긴다. 뒤 화면은 값을 놓고 스택에서 빠지고, 앞 화면은 다시 그려질 때 `ResultEffect`로 한 번 꺼낸다. 값은 메모리에만 두므로 그 사이에 프로세스가 죽으면 잃는다. 종목 고르기가 고른 종목을 루틴 편집과 운동 중 화면에 돌려줄 때 쓴다(#21).
-- 화면은 스택을 직접 `add`·`remove`하지 않고 `ui/navigation/BackStackMoves.kt`의 `navigate(from, to)`, `close(key)`, `replace(key, to)`만 쓴다. 이동을 부른 화면이 스택의 맨 위일 때만 움직이므로, 버튼을 빠르게 두 번 눌러 두 번째 누르기가 화면 전환 중인 앞 화면에서 와도 같은 화면이 두 번 쌓이거나 두 화면이 닫히지 않는다. 시간으로 거르지 않아 기기 속도와 관계없다. `BackStackMovesTest`가 화면 코드에 직접 조작이 없는지 본다(#103). 누를 때 데이터를 만드는 홈의 버튼(운동 시작, 새 루틴)은 화면 상태가 홈이 다시 보일 때까지 두 번째 누르기를 받지 않는다.
+- 화면은 스택을 직접 `add`·`remove`하지 않고 `ui/navigation/BackStackMoves.kt`의 `navigate(from, to)`, `close(key)`, `replace(key, to)`만 쓴다. 이동을 부른 화면이 스택의 맨 위일 때만 움직이므로, 버튼을 빠르게 두 번 눌러 두 번째 누르기가 화면 전환 중인 앞 화면에서 와도 같은 화면이 두 번 쌓이거나 두 화면이 닫히지 않는다. 시간으로 거르지 않아 기기 속도와 관계없다. 화면이 받지 않은 뒤로 가기는 `closeTop()`으로 맨 위 화면을 닫는다. 뒤로 가기가 이어서 오면 화면이 하나만 남은 뒤에도 다시 그려지기 전까지 불리는데, 스택이 비면 `NavDisplay`가 앱을 멈추므로 `closeTop()`과 `close(key)`는 마지막 화면을 빼지 않는다(#237). `BackStackMovesTest`가 화면 코드에 직접 조작이 없는지 본다(#103). 누를 때 데이터를 만드는 홈의 버튼(운동 시작, 새 루틴)은 화면 상태가 홈이 다시 보일 때까지 두 번째 누르기를 받지 않는다. 루틴 탭의 "새 루틴"도 같다(#212). 전환이 끝나기 전에 뒤로 가면 앞 화면이 사라진 적이 없어 다시 보이는 때가 없으므로, 떠나는 일이 끝난 뒤 그 화면이 스택의 맨 위일 때 온 누르기도 받는다(#232). 저장하는 사이 다른 화면이 열리거나 화면이 사라져 루틴 편집을 열지 못하면, 만든 루틴을 이름과 종목이 없을 때만 버린다(#223). 하단 탭도 탭 화면이 스택의 맨 위일 때만 움직인다. 편집이 그려지기 전의 뒤로 가기와 알림은 편집의 `leave`를 거치지 않고 스택에서 편집을 뺀다. 이때는 스택을 고치는 쪽이 `NewRoutineEdits.onRemoved`로 빈 새 루틴을 버린다. 루틴 편집의 저장도 같은 줄에 세워, 방금 친 이름이나 더한 종목이 저장된 뒤에 비었는지 본다. 홈에서 막 연 편집이 그려지기 전의 뒤로 가기는 시스템이 받아 앱을 닫으므로, 액티비티가 끝날 때(`isFinishing`)도 스택에 남은 화면으로 같은 일을 한다(#233). 버린 루틴은 되돌릴 수 없으므로 비었는지 확실할 때만 버린다. 고른 종목이 `NavResults`에 남아 있거나, 이름 칸에 글자가 있거나, 종목을 한 번이라도 더한 새 루틴은 남긴다. 편집의 `leave`는 편집이 스택의 맨 위일 때만 나가며, 꺼내지 않은 고른 종목이 있으면 먼저 더한다.
 
 ### 의존성 주입
 
@@ -399,6 +399,7 @@ erDiagram
         INTEGER finished_at
         TEXT note
         INTEGER is_edited
+        INTEGER is_started
     }
     workout_exercise {
         INTEGER id PK
@@ -502,10 +503,11 @@ erDiagram
 | `id` | INTEGER | 아니오 | 기본 키. 자동 증가 |
 | `routine_id` | INTEGER | 예 | 출발한 루틴. 빈 운동이면 비어 있다. 루틴을 지우면 비운다(SET NULL) |
 | `routine_name` | TEXT | 예 | 시작할 때의 루틴 이름 사본 |
-| `started_at` | INTEGER | 아니오 | 시작 시각 |
+| `started_at` | INTEGER | 아니오 | 시작 시각. `is_started`가 0이면 운동을 연 시각이고, 시작할 때 그 시각으로 바꾼다(#213) |
 | `finished_at` | INTEGER | 예 | 끝난 시각. 비어 있으면 진행 중이다 |
 | `note` | TEXT | 예 | 메모(LOG-11) |
 | `is_edited` | INTEGER | 아니오 | 시작한 뒤 사용자가 고친 것이 있는지. 기본값 0. 손대지 않은 운동을 가린다("진행 중인 운동의 저장", #73) |
+| `is_started` | INTEGER | 아니오 | 운동 시간이 흐르기 시작했는지. 기본값 1. 운동을 열면 0으로 넣고 시작하면 1이 된다("진행 중인 운동의 저장"). 스키마 버전 7에서 더했다(#213) |
 
 - 인덱스: `(started_at)`, `(routine_id)`.
 - 진행 중인 운동은 많아야 하나다. 저장소 구현이 시작하기 전에 확인한다.
@@ -561,14 +563,14 @@ erDiagram
 | `latest_release_version` | TEXT | 예 | 마지막 확인에서 읽은 최신 정식판의 versionName(UPD-04). 버전 3 |
 | `skipped_release_version` | TEXT | 예 | "이 버전 건너뛰기"로 고른 versionName(UPD-05). 버전 3 |
 | `whats_new_seen_version` | TEXT | 예 | 새 기능 카드를 본(닫은) 마지막 versionName(WN-02). 시험판은 `-rc.N`을 뗀 값. 비어 있으면 처음 설치인지로 정한다(docs/DESIGN.md "홈"). 스키마 버전 4에서 더했다(#147) |
-| `rest_end_sound` | TEXT | 아니오 | 휴식 끝 소리(SET-05). `FOLLOW_RINGER`(기본), `ALWAYS`. 스키마 버전 5에서 더했다(#155) |
+| `rest_end_sound` | TEXT | 아니오 | 쓰지 않는다. 없앤 설정 "운동 중 소리"(SET-05)의 값으로 `FOLLOW_RINGER`(기본)나 `ALWAYS`가 남아 있다. 스키마 버전 5에서 더했고(#155), #214에서 설정을 없애며 스키마를 바꾸지 않으려고 열만 남겼다. 엔티티는 어떤 값이든 읽도록 글자 그대로 받는다 |
 
 - 행이 없으면 저장소 구현이 기본값을 돌려준다. 처음 쓸 때 행을 만든다.
-- 기본 휴식 시간의 초깃값은 120초(2분)다(협의). 늘리고 줄이는 폭 15초는 화면이 갖는 값이라 저장하지 않는다.
+- 기본 휴식 시간의 초깃값은 120초(2분)다(협의). 늘리고 줄이는 폭 10초는 코드가 갖는 값이라 저장하지 않는다. 기본 휴식 시간은 10초 단위만 저장한다. #210 전에 15초 단위로 저장한 값은 스키마 버전 6이 10초 단위로 바꾸고, 백업에서 가져올 때도 같은 규칙으로 바꾼다(#217, 아래 "가져오기", "스키마 버전 관리").
 - `notification_prompt_declined`는 휴식 바의 '알림 켜기'를 눌러 뜬 시스템 창에서 알림을 거절했는지다(협의). 1이면 버튼을 숨기고 설정 화면에서만 안내한다. 언제 1로 바꾸는지는 휴식 타이머 설계(#16)가 정한다.
 - `whats_new_seen_version`과 새 버전 확인 열 넷은 이 기기의 상태라 백업에 넣지 않고, 백업을 가져와도 그대로 둔다.
 - `set_timer_alert_seconds`는 이 기기의 설정으로 두고 백업에 넣지 않는다. 백업 형식 버전을 올리지 않으려고 미뤘다(#114). 백업을 가져와도 그 기기의 값을 그대로 둔다.
-- `rest_end_sound`도 같은 까닭으로 이 기기의 설정으로 두고 백업에 넣지 않는다(#155). 기기의 소리 환경에 딸린 값이다. 백업을 가져와도 그 기기의 값을 그대로 둔다.
+- `rest_end_sound`는 쓰지 않는 열이다(#214). 백업에는 처음부터 넣지 않았으므로(#155) 설정을 없애도 백업 형식과 형식 버전은 그대로다. v0.2.0과 백업 파일을 서로 주고받는 데 달라지는 것이 없다. 백업을 가져와도 남아 있던 값은 건드리지 않는다.
 - 새 버전 확인의 네 열은 이 기기의 설정과 상태라 백업에 넣지 않는다(#131). 백업 형식 버전을 올리지 않는다. 백업을 가져와도 그 기기의 값을 그대로 둔다. 가져오기는 `app_settings`의 기존 행을 복사해 백업의 값만 바꾸므로 따로 할 일이 없다.
 - `builtin_seed_version`, `notification_prompt_declined`, `last_backup_exported_at`은 기기 상태다. 백업에 넣지 않는다. 백업을 가져와도 `notification_prompt_declined`와 `last_backup_exported_at`은 그 기기의 값을 그대로 두고, `builtin_seed_version`은 가져온 뒤 내장 종목을 다시 반영하며 새로 쓴다.
 
@@ -753,9 +755,10 @@ fun nextRoutine(routines: List<Routine>, lastRoutineId: Long?): Routine? {
 
 | 시점 | 쓰는 것 |
 |---|---|
-| 운동 시작 | 한 트랜잭션에서 `workout`(`finished_at` 비움), 루틴의 종목마다 `workout_exercise`(목표와 기록 방식 사본), 세트 수만큼 `workout_set`(미리 채운 값, `completed_at` 비움)을 만든다 |
+| 운동 열기 | 한 트랜잭션에서 `workout`(`finished_at` 비움, `is_started` 0), 루틴의 종목마다 `workout_exercise`(목표와 기록 방식 사본), 세트 수만큼 `workout_set`(미리 채운 값, `completed_at` 비움)을 만든다 |
+| 운동 시작(#213) | `is_started`를 1로, `started_at`을 그 시각으로 쓴다. 이미 시작했거나 끝난 운동이면 아무것도 바꾸지 않는다 |
 | 값을 고침 | 그 세트 행을 바로 고친다(NF-09) |
-| 체크 | `completed_at`을 채운다 |
+| 체크 | `completed_at`을 채운다. 아직 시작하지 않은 운동이면 같은 트랜잭션에서 시작한다 |
 | 세트, 종목을 더하고 빼고 옮김 | 행을 바로 더하고 지우고 `position`을 다시 매긴다 |
 | 운동 끝 | 한 트랜잭션에서 완료하지 않은 세트를 지우고, 세트가 남지 않은 종목을 지우고, 남은 종목과 세트의 `position`을 0부터 다시 매기고, `finished_at`을 채운다 |
 | 운동 버림 | `workout` 행을 지운다. 종목과 세트가 함께 지워진다 |
@@ -766,13 +769,18 @@ fun nextRoutine(routines: List<Routine>, lastRoutineId: Long?): Routine? {
 - 화면 밖에서도 세트를 완료한다. 세트 타이머가 0이 될 때(LOG-18)와 알림의 '세트 완료'(LOG-22)다. 둘 다 `domain/rest`의 `SetCompleter`가 저장소에서 읽고 쓴다. 화면 상태는 데이터베이스에서 흘러온 값을 그리므로 따로 알리지 않아도 바뀐다(#158).
 - 운동 끝내기의 판단(끝내기 물음 1·2번, 루틴 반영)과 끝내는 일은 `domain/rest`의 `WorkoutFinisher`가 한다. 운동 중 화면과 알림의 '운동 끝내기'(#171)가 같이 쓴다. 알림에서는 물을 수 없으므로 모든 세트를 끝냈고 루틴과 같을 때만 끝낸다.
 - 운동 중에 종목을 더하면 그때 종목의 기록 방식을 복사한다. 세트는 하나를 미리 채워 만든다(#20, 저장소 함수의 인자로 바꿀 수 있다). 운동 중에 종목의 기록 방식을 바꿔도 이미 들어 있는 종목은 시작할 때의 방식을 유지한다("기록 방식을 바꿀 때").
-- 진행 중인 운동이 있는데 다른 루틴을 누르면 화면이 먼저 묻는다(협의, 디자인 문서 #14). "끝내고 새로 시작"을 고르면 운동 끝 트랜잭션 다음에 운동 시작 트랜잭션을 돈다.
+- 진행 중인 운동이 있는데 다른 루틴을 누르면 화면이 먼저 묻는다(협의, 디자인 문서 #14). "끝내고 새로 시작"을 고르면 운동 끝 트랜잭션 다음에 운동 열기 트랜잭션을 돈다.
 - 완료한 세트가 하나도 없이 끝내면 빈 기록을 남기지 않고 버린다(제안).
+- 운동 시간은 운동을 시작한 때부터 센다(LOG-16, #213). 시작하는 길은 운동 시작 버튼, 첫 세트 완료, 세트 타이머 시작이다. 버튼과 세트 타이머(화면, 알림)는 `WorkoutRepository.startClock`을 부르고, 세트 완료는 화면·알림·세트 타이머가 모두 지나는 `completeSet` 안에서 시작한다.
+  - 시작 여부를 데이터베이스에 두어 앱이 꺼졌다 켜져도 시작 전이면 시작 전이다(LOG-13). 완료를 풀어도 시작 전으로 돌아가지 않는다.
+  - 시작 전에도 `started_at`을 비우지 않고 연 시각을 둔다. 직전 기록과 최고 기록의 질의가 그대로 돈다. 첫 세트를 완료하면 시작 시각을 먼저 바꾼 뒤 최고 기록을 가린다.
+  - 스키마 버전 7로 올리기 전에 있던 진행 중인 운동은 이미 시작한 운동이다. 시작 시각이 그대로라 시간이 이어서 흐른다.
+  - 백업에는 운동마다 `started`로 넣는다. 이 값이 없는 옛 파일의 운동은 시작한 운동이다. 끝났거나 완료한 세트가 있는 운동은 값과 상관없이 시작한 운동으로 가져온다.
 - 손대지 않은 운동은 운동 중 화면을 뒤로 가기로 나갈 때 버린다. 홈은 다른 운동을 시작할 때 손댄 운동일 때만 묻고, 손대지 않은 운동은 묻지 않고 버린다(디자인 문서 "한 번 눌러 시작", #73). 판단은 `domain`의 `Workout.isUntouched()`가 한다.
-  - 손댄 것: 완료한 세트가 있다, 운동 메모나 종목 메모가 있다, `is_edited`가 1이다.
+  - 손댄 것: 완료한 세트가 있다, 운동 메모나 종목 메모가 있다, `is_edited`가 1이다, `is_started`가 1이다(#213).
   - 저장소가 `is_edited`를 1로 쓰는 때: 세트 값을 지금 값과 다른 값으로 바꿈, 세트 완료(뒤에 풀어도 남는다), 세트를 더하고 지우고 되살림, 종목을 더하고 뺌, 종목 순서를 실제로 바꿈, 메모를 씀. 같은 값을 다시 쓰거나 같은 순서로 다시 쓰는 것은 고친 것으로 보지 않는다.
   - 미리 채운 값은 저장하지 않아 나중에 "미리 채운 값에서 바꿨는가"를 견줄 수 없다. 직전 기록이나 목표도 운동 중에 바뀔 수 있어 다시 계산할 수도 없다. 그래서 고칠 때 `is_edited`를 저장한다. 데이터베이스에 있으므로 앱이 꺼졌다 켜져도 판단이 같다(LOG-13).
-  - 백업에는 넣지 않는다. 가져온 운동은 사용자의 기록이라 `is_edited`를 1로 쓴다.
+  - `is_edited`는 백업에 넣지 않는다. 가져온 운동은 사용자의 기록이라 `is_edited`를 1로 쓴다.
   - 뒤로 가기가 아닌 길(앱 전환 뒤 프로세스 종료 등)로 남은 손대지 않은 운동은 홈에 이어서 하기 카드로 보이고, 다른 운동을 시작하면 묻지 않고 버린다.
 - 운동을 끝낼 때 완료하지 않은 세트를 지우기 전에 확인을 받을지는 화면 설계에서 정한다.
 - 휴식 타이머의 남은 시간을 어디에 둘지는 이 문서의 범위가 아니다. 휴식 타이머 설계(#16)가 정한다. #26은 끝나는 시각을 데이터베이스가 아닌 기기의 `SharedPreferences`에 둔다(docs/rest-timer.md "구현(#26)에서 정한 것").
@@ -856,6 +864,7 @@ fun nextRoutine(routines: List<Routine>, lastRoutineId: Long?): Routine? {
 
 - 쉬는 시간은 주로 동작에 따라 달라진다. 스쿼트는 길게, 컬은 짧게 쉰다.
 - 적용 순서는 종목의 값, 없으면 설정의 기본값이다. 기본값의 초깃값은 2분이다(협의).
+- 고르기 목록은 설정과 같은 10초 단위다. 예전에 15초 단위로 정한 값은 기본값과 같은 규칙으로 바꾸고, 비어 있는 종목은 그대로 비워 둔다(#217).
 - 루틴마다 다르게 쉬고 싶다는 요구가 생기면 `routine_exercise`에 null을 허용하는 열을 더하고 그 값을 먼저 본다. 기존 데이터는 바뀌지 않는다.
 
 ## 내장 종목
@@ -1017,7 +1026,8 @@ fun nextRoutine(routines: List<Routine>, lastRoutineId: Long?): Routine? {
             { "weightG": 62500, "reps": 8, "durationS": null, "completedAt": 1794825445000 }
           ]
         }
-      ]
+      ],
+      "started": true
     }
   ]
 }
@@ -1025,6 +1035,7 @@ fun nextRoutine(routines: List<Routine>, lastRoutineId: Long?): Routine? {
 
 - 운동 기록, 종목, 세트는 안쪽에 넣어 적는다. 순서는 배열의 순서다. 어느 운동의 세트인지 식별자로 잇지 않아도 되므로 파일만 보고 맞는지 검사하기 쉽다.
 - 루틴의 `id`는 파일 안에서 `routineId`와 `pinnedRoutineId`가 가리키는 번호로만 쓴다.
+- 운동의 `started`는 운동 시간이 흐르기 시작했는지다. 기본값이 참인 선택 필드라 형식 버전을 올리지 않았다(#213).
 - 종목의 `recordType`은 지금 방식이고 운동 기록 종목의 `recordType`은 적을 당시의 방식이다. 둘은 달라도 된다.
 
 ### 가져오기(확인이 남은 항목 5번)
@@ -1045,6 +1056,7 @@ fun nextRoutine(routines: List<Routine>, lastRoutineId: Long?): Routine? {
 - 진행 중인 운동이 기기에 있어도 가져오기를 막지 않는다. 3번의 확인 문구에 "이 기기에서 진행 중인 운동도 지워져요."를 더해 묻는다. 진행 중인 운동은 파일 안의 것으로 바뀐다(파일에 있으면 이어서 할 수 있다).
 - 기록 양은 끝난 운동 기록의 수와 루틴의 수로 센다. 진행 중인 운동은 세지 않는다.
 - 루틴 번호와 운동 기록 번호는 가져올 때 데이터베이스가 새로 매긴다. 파일의 루틴 `id`는 가리키는 데만 쓴다. 순서(`position`)는 배열 순서로 0부터 다시 매긴다.
+- 휴식 시간은 검사를 마친 뒤 10초 단위로 바꿔 넣는다(`roundToRestStep`, #217). 가까운 값으로 맞추고 가운데면 올린다(75 → 80). 기본 휴식 시간은 30초부터 5분까지의 10초 단위와 #210 전의 15초 단위만 받고(`Settings.isImportableDefaultRest`), 35초나 310초는 손상으로 거부한다. 형식 버전은 올리지 않는다.
 - 파일은 들여쓰기 두 칸으로 적는다. 사람이 열어 볼 수 있게 하려는 것이고 크기는 늘어난다.
 
 | 후보 | 장점 | 단점 |
@@ -1080,7 +1092,7 @@ fun nextRoutine(routines: List<Routine>, lastRoutineId: Long?): Routine? {
 5. 첫 릴리스 태그를 달기 전까지는 버전 1을 고쳐 쓴다. 설치한 사용자가 없기 때문이다. 첫 릴리스부터 위 규칙을 적용한다.
 6. 열을 더하는 것처럼 단순한 변경은 자동 마이그레이션(`@AutoMigration`)을 쓰고, 데이터를 옮겨야 하면 손으로 쓴다. 둘 다 같은 테스트를 거친다.
 
-버전 1은 첫 릴리스(v0.1.0)에 들어갔다. 버전 2는 `app_settings.set_timer_alert_seconds`(기본 10)를 더하는 자동 마이그레이션이다(#114). 버전 3은 `app_settings`에 새 버전 확인의 열 넷(`update_check_enabled` 기본 1, 나머지는 비어 있음)을 더하는 자동 마이그레이션이다(#131). 버전 4는 `app_settings.whats_new_seen_version`(#147), 버전 5는 `app_settings.rest_end_sound`(기본 `FOLLOW_RINGER`, #155)를 더하는 자동 마이그레이션이다. `MigrationTest`가 버전마다 다음 버전으로 가는 테스트를 갖는다.
+버전 1은 첫 릴리스(v0.1.0)에 들어갔다. 버전 2는 `app_settings.set_timer_alert_seconds`(기본 10)를 더하는 자동 마이그레이션이다(#114). 버전 3은 `app_settings`에 새 버전 확인의 열 넷(`update_check_enabled` 기본 1, 나머지는 비어 있음)을 더하는 자동 마이그레이션이다(#131). 버전 4는 `app_settings.whats_new_seen_version`(#147), 버전 5는 `app_settings.rest_end_sound`(기본 `FOLLOW_RINGER`, #155)를 더하는 자동 마이그레이션이다. 버전 6은 스키마를 바꾸지 않고 `app_settings.default_rest_seconds`와 `exercise.rest_seconds`의 15초 단위 값을 10초 단위로 바꾸는 손으로 쓴 마이그레이션이다(#217). 규칙은 백업 가져오기의 `roundToRestStep`과 같고 `MigrationTest`가 둘을 견준다. 버전 7은 `workout.is_started`(기본 1)를 더하는 자동 마이그레이션이다(#213). `MigrationTest`가 버전마다 다음 버전으로 가는 테스트를 갖는다.
 
 1차 검토 뒤에 더한 열 셋(`exercise.sub_part`, `workout_exercise.record_type`, `app_settings.notification_prompt_declined`)은 5번에 따라 버전 1에 넣는다. 마이그레이션은 쓰지 않는다. 릴리스 뒤에 `record_type` 같은 사본 열을 더하게 되면 손으로 쓴 마이그레이션에서 원본 열의 값으로 채운다.
 
@@ -1135,10 +1147,10 @@ CI에서 빌드한 뒤 `git status --porcelain app/schemas`가 비어 있는지 
 
 | ID | 테이블 | 계층 | 비고 |
 |---|---|---|---|
-| HOME-01 | `routine`, `workout` | 화면, 화면 상태 | 누르면 운동 시작 트랜잭션을 돈다 |
+| HOME-01 | `routine`, `workout` | 화면, 화면 상태 | 누르면 운동 열기 트랜잭션을 돈다 |
 | HOME-02 | `routine.position`, `workout` | `domain/rule`, DAO | "다음 차례 루틴" |
 | HOME-03 | `app_settings.pinned_routine_id` | `domain`, DAO | 운동을 끝낼 때 비운다 |
-| HOME-04 | `routine` | 화면 상태 | 맨 위 루틴을 뺀 나머지 |
+| HOME-04 | `routine` | 화면 상태 | 맨 위 루틴까지 모든 루틴 |
 | HOME-05 | `workout`(`routine_id` 비움) | 저장소 | |
 | HOME-06 | `workout`(`finished_at` 비움) | DAO, 화면 상태 | |
 | RTN-01 | `routine` | 저장소 | 삭제 전파는 외래 키 |
@@ -1146,6 +1158,7 @@ CI에서 빌드한 뒤 `git status --porcelain app/schemas`가 비어 있는지 
 | RTN-03 | `routine_exercise.set_count`, `target_*` | 저장소, `domain` 검증 | 루틴 편집의 펼친 행과 종목 설정이 같은 열을 고친다(#154). 루틴 편집은 친 값을 화면 상태에 덮어 두고 쓰기를 차례로 보낸다. 종목 설정으로 가면 그 종목의 덮은 값을 버려 종목 설정이 고친 값을 보인다 |
 | RTN-04 | `routine_exercise` | `domain` 검증 | 세트 수 1 이상, 목표는 null 허용. 종목을 더할 때 목표는 비운다(지난 기록으로 채우지 않는다, #154) |
 | RTN-05 | `routine.position` | 저장소 | |
+| RTN-06 | `routine`, `app_settings.pinned_routine_id` | 화면, 화면 상태 | 홈과 같은 `observeHome()`을 쓴다. 스키마는 바꾸지 않는다 |
 | LOG-01 | `workout_exercise`, `workout_set` | 화면 | |
 | LOG-02 | `workout_set` | 화면, DAO | 직전 기록 열은 질의로 구한다 |
 | LOG-03 | `workout_set`, `workout_exercise.record_type`, `target_*` | `domain/rule`, DAO | "직전 기록". 같은 방식의 기록만 본다 |
@@ -1161,6 +1174,7 @@ CI에서 빌드한 뒤 `git status --porcelain app/schemas`가 비어 있는지 
 | LOG-13 | `workout`(`finished_at` 비움) | 저장소 | "진행 중인 운동의 저장" |
 | LOG-14 | `workout_set`, `workout_exercise.record_type` | `domain/rule`, DAO | "최고 기록". 같은 방식의 세트끼리 견준다 |
 | LOG-15 | `workout`, `workout_set` | 화면 상태, `domain/rest`, 알림 | 알림에서 끝내면 `WorkoutFinisher`가 요약과 같은 규칙으로 센 숫자로 "운동 완료" 알림을 띄운다(#171) |
+| LOG-16 | `workout.started_at`, `workout.is_started`, `workout_set` | 화면, 저장소 | "진행 중인 운동의 저장". 시작 전에는 시간이 0:00이다(#213) |
 | REST-01, REST-02 | 없음 | 화면, 타이머 | 이 문서의 범위 밖 |
 | REST-03 | `app_settings.default_rest_seconds`, `exercise.rest_seconds` | 저장소 | "종목별 휴식 시간" |
 | REST-04 ~ REST-09 | `app_settings.notification_prompt_declined` | 타이머, 저장소 | 알림 켜기 안내를 거절했는지만 저장한다. 나머지는 이 문서의 범위 밖(#16) |
@@ -1178,7 +1192,7 @@ CI에서 빌드한 뒤 `git status --porcelain app/schemas`가 비어 있는지 
 | SET-01 | `app_settings.default_rest_seconds` | 저장소 | |
 | SET-02 | `app_settings.theme_mode` | 저장소, 화면 | `MainActivity`가 저장한 값으로 테마와 시스템 바를 정한다. API 31+에서는 `SystemNightModeSync`가 시스템 쪽 사본을 맞춰 시작 화면도 따른다 |
 | SET-03 | 없음 | `assets/licenses/`, 화면 | 위 "글꼴과 라이선스 고지" |
-| SET-05 | `app_settings.rest_end_sound` | 저장소, 화면, 타이머 | `AppContainer`가 값을 계속 읽어 `RestSignaler`의 끝 신호에 넘긴다(#155) |
+| SET-05 | `app_settings.rest_end_sound`(쓰지 않음) | 없음 | #214에서 없앤 설정. 열만 남았다 |
 | DATA-01 | 전체 | `data` | 앱 내부 저장소의 데이터베이스 파일 하나 |
 | DATA-02 | 없음 | 빌드, 테스트 | 권한 허용 목록, 네트워크 접속 위치 테스트 |
 | DATA-03 | 전체 | `data/backup` | |
@@ -1239,6 +1253,7 @@ CI에서 빌드한 뒤 `git status --porcelain app/schemas`가 비어 있는지 
 | 기기에 있는 SQLite가 아니라 라이브러리에 든 SQLite를 쓴다 | minSdk 26 기기와 JVM 테스트의 SQLite가 달라 생기는 차이를 없앤다. APK가 ABI마다 약 1.2MB 커진다 |
 | 운동을 시작할 때 루틴 이름과 목표를 운동 기록 쪽에 복사한다 | 루틴을 고치거나 지워도 지난 기록이 바뀌지 않는다 |
 | 손대지 않은 운동은 `workout.is_edited`와 완료한 세트, 메모로 가린다(#73) | 미리 채운 값을 저장하지 않아 나중에 견줄 수 없다. 값마다 처음 값을 저장하는 것보다 열 하나가 작다 |
+| 운동을 시작했는지는 `workout.is_started`로 따로 둔다(#213) | `started_at`을 비우면 시작 시각으로 앞뒤를 가리는 질의와 백업 형식(필수 필드)을 모두 고쳐야 한다. 열 하나를 더하면 옛 운동은 기본값으로 시작한 운동이 된다 |
 | 기록이 있는 종목은 지우지 않고 숨긴다 | 지난 기록과 최고 기록을 지킨다 |
 | 직전 기록의 "마지막"을 운동 기록의 시작 시각으로 가린다 | 나중에 적어 넣은 지난 기록이 날짜에 맞는 자리에 선다 |
 | 이전 기록이 없는 종목은 최고 기록으로 알리지 않는다 | 처음 하는 종목의 모든 세트가 기록 경신이 되는 것을 막는다 |

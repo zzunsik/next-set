@@ -86,15 +86,15 @@ class RestTimerEngineTest {
         h.engine.start(1, 10, 30)
         advanceTimeBy(20_000)
         runCurrent()
-        // 10초 전 신호가 막 났다. 15초 늘리면 남은 시간이 25초가 되고 10초 전 신호가 다시 다가온다.
+        // 10초 전 신호가 막 났다. 10초 늘리면 남은 시간이 20초가 되고 10초 전 신호가 다시 다가온다.
         assertEquals(listOf(Fired(20_000, RestCue.WARNING)), h.fired)
         h.engine.adjust(RestTimerRules.STEP_SECONDS)
-        assertEquals(25_000L, h.engine.state.value!!.remainingMillis(currentTime))
+        assertEquals(20_000L, h.engine.state.value!!.remainingMillis(currentTime))
         advanceTimeBy(30_000)
         runCurrent()
 
         assertEquals(
-            listOf(20_000L, 35_000L, 40_000L, 41_000L, 42_000L, 43_000L, 44_000L, 45_000L),
+            listOf(20_000L, 30_000L, 35_000L, 36_000L, 37_000L, 38_000L, 39_000L, 40_000L),
             h.fired.map { it.atMillis },
         )
         assertEquals(RestCue.END, h.fired.last().cue)
@@ -104,9 +104,9 @@ class RestTimerEngineTest {
     fun decreaseSkipsCuesThatAlreadyPassed() = runTest {
         val h = harness(this)
         h.engine.start(1, 10, 30)
-        advanceTimeBy(12_000)
+        advanceTimeBy(17_000)
         runCurrent()
-        // 남은 18초에서 15초 줄이면 3초. 10초 전, 5초 전, 4초 전 신호는 지났으므로 내지 않는다(제안).
+        // 남은 13초에서 10초 줄이면 3초. 10초 전, 5초 전, 4초 전 신호는 지났으므로 내지 않는다(제안).
         h.engine.adjust(-RestTimerRules.STEP_SECONDS)
         assertEquals(3_000L, h.engine.state.value!!.remainingMillis(currentTime))
         advanceTimeBy(10_000)
@@ -114,10 +114,10 @@ class RestTimerEngineTest {
 
         assertEquals(
             listOf(
-                Fired(12_000, RestCue.COUNTDOWN),
-                Fired(13_000, RestCue.COUNTDOWN),
-                Fired(14_000, RestCue.COUNTDOWN),
-                Fired(15_000, RestCue.END),
+                Fired(17_000, RestCue.COUNTDOWN),
+                Fired(18_000, RestCue.COUNTDOWN),
+                Fired(19_000, RestCue.COUNTDOWN),
+                Fired(20_000, RestCue.END),
             ),
             h.fired,
         )
@@ -127,15 +127,25 @@ class RestTimerEngineTest {
     fun decreaseAtOrBelowStepEndsWithoutSignal() = runTest {
         val h = harness(this)
         h.engine.start(1, 10, 30)
-        advanceTimeBy(16_000)
+        advanceTimeBy(22_000)
         runCurrent()
         h.engine.adjust(-RestTimerRules.STEP_SECONDS)
         runCurrent()
-        assertNull("남은 14초에서 15초를 줄이면 휴식이 끝난다", h.engine.state.value)
+        assertNull("남은 8초에서 10초를 줄이면 휴식이 끝난다", h.engine.state.value)
         advanceTimeBy(60_000)
         runCurrent()
-        assertEquals(emptyList<Fired>(), h.fired)
+        assertEquals("줄이기 전에 난 10초 전 신호뿐이다", listOf(Fired(20_000, RestCue.WARNING)), h.fired)
         assertEquals(emptyList<Long>(), h.finished)
+    }
+
+    @Test
+    fun decreaseAtExactlyTheStepEndsTheRest() = runTest {
+        val h = harness(this)
+        h.engine.start(1, 10, 30)
+        advanceTimeBy(20_000)
+        runCurrent()
+        h.engine.adjust(-RestTimerRules.STEP_SECONDS)
+        assertNull("남은 10초에서 10초를 줄이면 휴식이 끝난다", h.engine.state.value)
     }
 
     @Test
@@ -184,7 +194,7 @@ class RestTimerEngineTest {
     @Test
     fun increaseStopsAtTenMinutes() = runTest {
         val h = harness(this)
-        h.engine.start(1, 10, 590)
+        h.engine.start(1, 10, 595)
         assertTrue(h.engine.state.value!!.canIncrease(currentTime))
         h.engine.adjust(RestTimerRules.STEP_SECONDS)
         val state = h.engine.state.value!!

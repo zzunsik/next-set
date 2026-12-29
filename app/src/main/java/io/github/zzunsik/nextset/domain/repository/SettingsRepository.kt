@@ -1,6 +1,5 @@
 package io.github.zzunsik.nextset.domain.repository
 
-import io.github.zzunsik.nextset.domain.model.RestEndSound
 import io.github.zzunsik.nextset.domain.model.Settings
 import io.github.zzunsik.nextset.domain.model.ThemeMode
 import java.time.Instant
@@ -10,7 +9,7 @@ interface SettingsRepository {
     /** 저장한 값이 없으면 기본값을 내보낸다. */
     fun observeSettings(): Flow<Settings>
 
-    /** SET-01. 30초부터 5분까지 15초 단위가 아니면 [IllegalArgumentException]. */
+    /** SET-01. 30초부터 5분까지 10초 단위가 아니면 [IllegalArgumentException]. */
     suspend fun setDefaultRestSeconds(seconds: Int)
 
     suspend fun setThemeMode(mode: ThemeMode)
@@ -22,9 +21,6 @@ interface SettingsRepository {
 
     /** SET-04. 고를 수 있는 값(끄기, 5초, 10초, 15초, 30초)이 아니면 [IllegalArgumentException]. */
     suspend fun setSetTimerAlertSeconds(seconds: Int)
-
-    /** 휴식 끝 소리(SET-05). */
-    suspend fun setRestEndSound(sound: RestEndSound)
 
     /** 앱을 열 때 새 버전을 확인할지(UPD-02). */
     suspend fun setUpdateCheckEnabled(enabled: Boolean)

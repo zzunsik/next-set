@@ -160,7 +160,7 @@ class NumberPadBackNavigationTest {
             db.routines.addRoutineExercise(routineId, BENCH, 3)
         }
         show()
-        compose.onNodeWithContentDescription(text(R.string.home_routine_more, "가슴")).performClick()
+        compose.onNodeWithContentDescription(text(R.string.home_top_routine_more, "가슴")).performClick()
         compose.onNodeWithText(text(R.string.home_edit)).performClick()
         waitFor(hasText("테스트 벤치"))
         compose.onNodeWithText("테스트 벤치").performClick()

@@ -16,9 +16,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,23 +30,22 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.zzunsik.nextset.R
 import io.github.zzunsik.nextset.ui.component.PrimaryButton
-import io.github.zzunsik.nextset.ui.routine.ReorderableRow
-import io.github.zzunsik.nextset.ui.routine.moveByKey
-import io.github.zzunsik.nextset.ui.routine.moved
-import io.github.zzunsik.nextset.ui.routine.rememberDragOrder
-import io.github.zzunsik.nextset.ui.settings.ScreenTitleBar
+import io.github.zzunsik.nextset.ui.routine.DeleteRoutineDialog
+import io.github.zzunsik.nextset.ui.routine.MenuAction
+import io.github.zzunsik.nextset.ui.routine.NoRoutines
+import io.github.zzunsik.nextset.ui.routine.RevealRoutine
+import io.github.zzunsik.nextset.ui.routine.RoutineListButton
+import io.github.zzunsik.nextset.ui.routine.RoutineListHeader
+import io.github.zzunsik.nextset.ui.routine.RoutineRow
+import io.github.zzunsik.nextset.ui.routine.rememberNewRoutineReveal
 import io.github.zzunsik.nextset.ui.theme.NextSetTheme
 import io.github.zzunsik.nextset.ui.update.UpdateDialog
 import io.github.zzunsik.nextset.ui.update.UpdateNotice
@@ -63,8 +59,6 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import sh.calvin.reorderable.ReorderableItem
-import sh.calvin.reorderable.rememberReorderableLazyListState
 
 /** 홈 목록의 테스트 태그. 테스트가 아래 항목까지 내려 볼 때 쓴다. */
 const val HOME_LIST_TAG = "homeList"
@@ -80,7 +74,6 @@ data class HomeActions(
     val onDeleteRequest: (Long) -> Unit = {},
     val onDeleteConfirm: () -> Unit = {},
     val onNewRoutine: () -> Unit = {},
-    val onReorder: (List<Long>) -> Unit = {},
     val onPromptResume: () -> Unit = {},
     val onPromptFinishAndStart: () -> Unit = {},
     val onDismissDialog: () -> Unit = {},
@@ -93,38 +86,53 @@ data class HomeActions(
 
 /**
  * [HomeViewModel]의 상태로 [HomeScreen]을 그린다. 시작한 운동은 [onOpenWorkout]으로,
- * "새 루틴"으로 만든 루틴과 메뉴의 "편집"은 [onOpenRoutine]으로 연다.
+ * "새 루틴"으로 만든 루틴과 메뉴의 "편집"은 [onOpenRoutine]으로 연다. [onOpenRoutine]은 열었는지를 돌려준다.
+ * [isRoutineOpen]은 그 루틴의 편집이 이미 열려 있는지다. [isOnTop]은 홈이 뒤로 가기 스택의 맨 위인지다. 누를 때마다 묻는다.
  */
 @Composable
 fun HomeRoute(
     viewModel: HomeViewModel,
     onOpenWorkout: (Long) -> Unit,
-    onOpenRoutine: (routineId: Long, isNew: Boolean) -> Unit,
+    onOpenRoutine: (routineId: Long, isNew: Boolean) -> Boolean,
+    isRoutineOpen: (Long) -> Boolean,
+    isOnTop: () -> Boolean,
     onOpenHistory: () -> Unit = {},
     now: Instant = Instant.now(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val currentOnOpen by rememberUpdatedState(onOpenWorkout)
+    val reveal = rememberNewRoutineReveal(viewModel::hasRoutine)
     LaunchedEffect(viewModel) {
         // 홈이 화면에 들어올 때마다(다른 화면에서 돌아올 때도) 다시 그려지며 여기를 지난다. 떠나는 동작을 다시 받는다(#103).
         viewModel.onShown()
-        viewModel.openWorkout.collect { currentOnOpen(it) }
+        viewModel.openWorkout.collect {
+            currentOnOpen(it)
+            viewModel.onWorkoutOpened()
+        }
     }
+
+    /** 홈을 떠나는 버튼을 눌렀다. */
+    fun leaveBy(action: () -> Unit) {
+        if (isOnTop()) viewModel.onTappedOnTop()
+        action()
+    }
+
     HomeScreen(
         state = state,
         now = now,
         today = now.atZone(ZoneId.systemDefault()).toLocalDate(),
         actions = HomeActions(
-            onStartRoutine = viewModel::onStartRoutine,
-            onStartEmpty = viewModel::onStartEmpty,
+            onStartRoutine = { leaveBy { viewModel.onStartRoutine(it) } },
+            onStartEmpty = { leaveBy(viewModel::onStartEmpty) },
             onResume = viewModel::onResume,
             onPin = viewModel::onPin,
             onUnpin = viewModel::onUnpin,
             onEditRoutine = { onOpenRoutine(it, false) },
             onDeleteRequest = viewModel::onDeleteRequest,
             onDeleteConfirm = viewModel::onDeleteConfirm,
-            onNewRoutine = { viewModel.createRoutine { id -> onOpenRoutine(id, true) } },
-            onReorder = viewModel::reorder,
+            onNewRoutine = {
+                leaveBy { viewModel.createRoutine { id -> reveal.open(id, isRoutineOpen) { onOpenRoutine(id, true) } } }
+            },
             onPromptResume = viewModel::onPromptResume,
             onPromptFinishAndStart = viewModel::onPromptFinishAndStart,
             onDismissDialog = viewModel::dismissDialog,
@@ -132,6 +140,8 @@ fun HomeRoute(
             onSkipUpdate = viewModel::skipUpdate,
             onDismissWhatsNew = viewModel::dismissWhatsNew,
         ),
+        revealRoutineId = reveal.routineId,
+        onRevealed = reveal::onRevealed,
     )
 }
 
@@ -140,8 +150,9 @@ fun HomeRoute(
  * 하단 내비게이션은 화면 이동(`NextSetNavDisplay`)이 붙인다.
  *
  * - 루틴이 없으면 카드와 목록 자리에 "아직 루틴이 없어요."와 "루틴 만들기"를 보인다.
- * - 루틴이 하나뿐이면 목록 행과 순서 편집을 숨기고 새 루틴 버튼만 남긴다.
- * - "순서 편집"을 누르면 목록이 맨 위 카드의 루틴까지 넣은 전체 목록이 되고 행이 순서 편집 상태가 된다(RTN-05).
+ * - "내 루틴"에는 맨 위 카드의 루틴까지 모든 루틴을 보인다(HOME-04). 행을 누르면 시작한다. 순서는 루틴 화면에서 바꾼다(RTN-05, #212).
+ *
+ * @param revealRoutineId 목록에서 보이는 자리까지 움직일 루틴. 방금 만든 루틴이다(#211). 움직인 뒤 [onRevealed]를 부른다.
  */
 @Composable
 fun HomeScreen(
@@ -150,30 +161,25 @@ fun HomeScreen(
     today: LocalDate,
     actions: HomeActions,
     modifier: Modifier = Modifier,
-    initialReordering: Boolean = false,
     initialUpdateDialog: Boolean = false,
+    revealRoutineId: Long? = null,
+    onRevealed: () -> Unit = {},
 ) {
     val colors = NextSetTheme.colors
     val spacing = NextSetTheme.spacing
-    var reordering by rememberSaveable { mutableStateOf(initialReordering) }
     var updateDialog by rememberSaveable { mutableStateOf(initialUpdateDialog) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val openReleasePage = rememberReleasePageOpener()
     val openLinkFailed = stringResource(R.string.settings_open_link_failed)
-    // 루틴이 둘보다 적어지면 순서 편집을 끝낸다.
-    if (reordering && state.routines.size < 2) reordering = false
     Scaffold(
         modifier = modifier.fillMaxSize().statusBarsPadding(),
         containerColor = colors.bg,
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
         if (state.loading) return@Scaffold
-        val order = rememberDragOrder(state.routines)
         val listState = rememberLazyListState()
-        val reorderState = rememberReorderableLazyListState(listState) { from, to ->
-            moveByKey(order, { it.routine.id }, from, to)
-        }
+        RevealRoutine(revealRoutineId, revealRoutineId?.let(state::listIndexOf), listState, onRevealed)
         val menuLabels = MenuLabels(
             pin = stringResource(R.string.home_pin),
             edit = stringResource(R.string.home_edit),
@@ -212,64 +218,28 @@ fun HomeScreen(
             state.stats?.let { stats ->
                 item(key = "stats") { HomeStatsContent(stats, today, actions.onOpenHistory) }
             }
-            val showList = reordering || state.others.isNotEmpty()
             if (state.routines.isNotEmpty()) {
                 item(key = "header") {
-                    ListHeader(
-                        reordering = reordering,
-                        canReorder = state.routines.size >= 2,
-                        onToggle = { reordering = !reordering },
-                        onNew = actions.onNewRoutine,
-                    )
+                    RoutineListHeader(
+                        title = stringResource(R.string.home_other_routines),
+                        titleStyle = NextSetTheme.typography.heading,
+                        modifier = Modifier.padding(start = spacing.lg, end = spacing.sm, top = spacing.sm),
+                    ) { RoutineListButton(stringResource(R.string.routine_new), actions.onNewRoutine) }
                 }
             }
-            if (reordering) {
-                val routines = order.value
-                items(routines, key = { it.routine.id }) { routine ->
-                    val index = routines.indexOf(routine)
-                    ReorderableItem(reorderState, key = routine.routine.id) { isDragging ->
-                        ReorderableRow(
-                            modifier = Modifier.padding(horizontal = spacing.lg, vertical = spacing.xs).clip(NextSetTheme.radius.row),
-                            containerColor = colors.surface,
-                            draggingColor = colors.surface2,
-                            title = routine.routine.name,
-                            caption = null,
-                            onClick = { actions.onEditRoutine(routine.routine.id) },
-                            onClickLabel = stringResource(R.string.routine_edit_action),
-                            canMoveUp = index > 0,
-                            canMoveDown = index < routines.lastIndex,
-                            onMove = { offset ->
-                                routines.map { it.routine.id }.moved(index, offset)?.let(actions.onReorder)
-                            },
-                            onDragStopped = { actions.onReorder(order.value.map { it.routine.id }) },
-                            isDragging = isDragging,
-                            trailing = {
-                                IconButton(
-                                    onClick = { actions.onDeleteRequest(routine.routine.id) },
-                                    modifier = Modifier.size(NextSetTheme.sizes.minTouchTarget),
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_delete),
-                                        contentDescription = stringResource(R.string.home_routine_delete, routine.routine.name),
-                                        tint = colors.text2,
-                                    )
-                                }
-                            },
-                        )
-                    }
-                }
-            } else if (showList) {
-                items(state.others, key = { it.routine.id }) { routine ->
-                    Column {
-                        RoutineRow(
-                            modifier = Modifier.padding(horizontal = spacing.lg),
-                            routine = routine,
-                            today = today,
-                            onStart = { actions.onStartRoutine(routine.routine.id) },
-                            menu = rowMenu(routine.routine.id, actions, menuLabels),
-                        )
-                        Spacer(Modifier.height(spacing.sm))
-                    }
+            items(state.routines, key = { it.routine.id }) { routine ->
+                val start = { actions.onStartRoutine(routine.routine.id) }
+                Column {
+                    RoutineRow(
+                        modifier = Modifier.padding(horizontal = spacing.lg),
+                        routine = routine,
+                        today = today,
+                        onClick = start,
+                        onClickLabel = stringResource(R.string.home_start),
+                        onStart = start,
+                        menu = rowMenu(routine.routine.id, actions, menuLabels),
+                    )
+                    Spacer(Modifier.height(spacing.sm))
                 }
             }
             item(key = "bottom") { Spacer(Modifier.height(spacing.lg)) }
@@ -291,6 +261,13 @@ fun HomeScreen(
             },
         )
     }
+}
+
+/** [HomeScreen] 목록에서 루틴 행의 자리. 그 앞의 항목은 날짜, 맨 위 카드, 구역 머리와 있을 때만 보이는 안내 둘, 통계다. */
+private fun HomeUiState.listIndexOf(routineId: Long): Int? {
+    val position = routines.indexOfFirst { it.routine.id == routineId }
+    if (position < 0) return null
+    return 3 + listOfNotNull(whatsNew, update, stats).size + position
 }
 
 private data class MenuLabels(val pin: String, val edit: String, val delete: String)
@@ -347,67 +324,7 @@ private fun TopItem(state: HomeUiState, now: Instant, today: LocalDate, actions:
             ),
             modifier = cardModifier,
         )
-        else -> EmptyState(onCreate = actions.onNewRoutine)
-    }
-}
-
-/** 루틴이 없을 때. 한 문장과 버튼 하나(docs/DESIGN.md "문구"의 빈 상태). */
-@Composable
-private fun EmptyState(onCreate: () -> Unit) {
-    val spacing = NextSetTheme.spacing
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = spacing.lg, vertical = spacing.xxl),
-        verticalArrangement = Arrangement.spacedBy(spacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = stringResource(R.string.home_empty),
-            style = NextSetTheme.typography.body,
-            color = NextSetTheme.colors.text2,
-            textAlign = TextAlign.Center,
-        )
-        PrimaryButton(text = stringResource(R.string.routine_create), onClick = onCreate)
-    }
-}
-
-/** 큰 글자에서는 제목과 조작을 두 줄로 나눠 버튼을 읽을 폭을 확보한다. */
-@Composable
-private fun ListHeader(reordering: Boolean, canReorder: Boolean, onToggle: () -> Unit, onNew: () -> Unit) {
-    val spacing = NextSetTheme.spacing
-    val large = LocalDensity.current.fontScale >= 1.3f
-    Column(Modifier.fillMaxWidth().padding(start = spacing.lg, end = spacing.sm, top = spacing.sm)) {
-        if (large && canReorder) Text(
-            stringResource(R.string.home_other_routines), style = NextSetTheme.typography.heading,
-            color = NextSetTheme.colors.text, modifier = Modifier.semantics { heading() },
-        )
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (canReorder && !large) Text(
-                text = stringResource(R.string.home_other_routines),
-                style = NextSetTheme.typography.heading,
-                color = NextSetTheme.colors.text,
-                modifier = Modifier.weight(1f).semantics { heading() },
-            )
-            if (canReorder) {
-                HomeTextButton(
-                    text = stringResource(if (reordering) R.string.home_reorder_done else R.string.home_reorder),
-                    onClick = onToggle,
-                )
-            } else Spacer(Modifier.weight(1f))
-            HomeTextButton(stringResource(R.string.routine_new), onNew)
-        }
-    }
-}
-
-@Composable
-private fun HomeTextButton(text: String, onClick: () -> Unit) {
-    TextButton(
-        onClick = onClick,
-        modifier = Modifier.heightIn(min = NextSetTheme.sizes.buttonHeight),
-        shape = NextSetTheme.radius.full,
-    ) {
-        Text(text = text, style = NextSetTheme.typography.label)
+        else -> NoRoutines(onCreate = actions.onNewRoutine)
     }
 }
 
@@ -429,29 +346,7 @@ private fun HomeDialogs(dialog: HomeDialog?, actions: HomeActions) {
             titleContentColor = colors.text,
             textContentColor = colors.text,
         )
-        is HomeDialog.DeleteRoutine -> AlertDialog(
-            onDismissRequest = actions.onDismissDialog,
-            text = { Text(text = stringResource(R.string.routine_delete_confirm), style = NextSetTheme.typography.body) },
-            confirmButton = {
-                TextButton(
-                    onClick = actions.onDeleteConfirm,
-                    modifier = Modifier.heightIn(min = NextSetTheme.sizes.buttonHeight),
-                    colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
-                ) {
-                    Text(text = stringResource(R.string.action_delete), style = NextSetTheme.typography.label)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = actions.onDismissDialog,
-                    modifier = Modifier.heightIn(min = NextSetTheme.sizes.buttonHeight),
-                ) {
-                    Text(text = stringResource(R.string.action_cancel), style = NextSetTheme.typography.label)
-                }
-            },
-            containerColor = colors.surface,
-            textContentColor = colors.text,
-        )
+        is HomeDialog.DeleteRoutine -> DeleteRoutineDialog(onConfirm = actions.onDeleteConfirm, onDismiss = actions.onDismissDialog)
     }
 }
 

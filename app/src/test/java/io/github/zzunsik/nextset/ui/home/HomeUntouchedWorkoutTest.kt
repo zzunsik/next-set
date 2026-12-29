@@ -99,6 +99,24 @@ class HomeUntouchedWorkoutTest {
         assertNull(db { workouts.observeWorkout(oldId).first() })
     }
 
+    /** 운동 시작을 눌렀으면 아무것도 하지 않았어도 묻는다(#213). */
+    @Test
+    fun startingAnotherRoutineOverAStartedWorkoutAsks() {
+        val a = routine("가슴", BENCH)
+        val b = routine("등", PULL_UP)
+        val id = db { workouts.startFromRoutine(a, at(0)) }
+        val vm = viewModel()
+        assertNull("시작 전이면 시작 시각이 없다", await(vm.uiState) { it.inProgress != null }.inProgress!!.startedAt)
+        db { workouts.startClock(id, at(3)) }
+        val inProgress = await(vm.uiState) { it.inProgress?.startedAt != null }.inProgress!!
+        assertEquals(at(3), inProgress.startedAt)
+
+        vm.onStartRoutine(b)
+        val dialog = await(vm.uiState) { it.dialog != null }.dialog
+        assertEquals(HomeDialog.InProgress(inProgress, PendingStart.FromRoutine(b)), dialog)
+        assertEquals(id, db { workouts.observeInProgressWorkout().first() }?.id)
+    }
+
     private companion object {
         const val TIMEOUT = 5_000L
     }

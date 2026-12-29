@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Button
@@ -19,16 +18,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,22 +30,19 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.zzunsik.nextset.R
-import io.github.zzunsik.nextset.ui.component.PrimaryButton
-import io.github.zzunsik.nextset.ui.settings.dateText
+import io.github.zzunsik.nextset.ui.routine.MenuAction
+import io.github.zzunsik.nextset.ui.routine.MoreMenu
 import io.github.zzunsik.nextset.ui.theme.NextSetTheme
 import io.github.zzunsik.nextset.ui.workout.elapsedText
+import io.github.zzunsik.nextset.ui.workout.workoutDurationText
 import java.time.Instant
 import java.time.LocalDate
 
-/** 더보기 메뉴의 항목 하나. */
-internal data class MenuAction(val label: String, val onClick: () -> Unit)
-
 /**
  * 다음 차례 루틴 카드(docs/DESIGN.md `NextRoutineCard`, HOME-01~03).
- * 더보기 버튼을 뺀 카드 전체가 "운동 시작"과 같은 일을 한다.
+ * 더보기 버튼을 뺀 카드 전체가 "루틴 열기"와 같은 일을 한다.
  */
 @Composable
 internal fun NextRoutineCard(
@@ -86,7 +77,7 @@ internal fun NextRoutineCard(
                     }
                 }
             }
-            MoreMenu(description = stringResource(R.string.home_routine_more, routine.routine.name), actions = menu, tint = colors.onAccent)
+            MoreMenu(description = stringResource(R.string.home_top_routine_more, routine.routine.name), actions = menu, tint = colors.onAccent)
         }
         Text(
             text = routine.routine.name,
@@ -98,7 +89,7 @@ internal fun NextRoutineCard(
         )
         val counts = stringResource(R.string.home_routine_counts, routine.exerciseNames.size, routine.setCount)
         Text(
-            text = routine.lastMinutes?.let { stringResource(R.string.home_routine_minutes, counts, it) } ?: counts,
+            text = routine.lastMinutes?.let { stringResource(R.string.home_routine_last_duration, counts, workoutDurationText(it)) } ?: counts,
             style = NextSetTheme.typography.caption,
             color = colors.onAccent,
         )
@@ -144,7 +135,7 @@ internal fun ResumeCard(workout: InProgressWorkoutUi, now: Instant, onResume: ()
         )
         Text(
             text = stringResource(R.string.home_resume_progress, workout.totalSets, workout.completedSets) +
-                " · " + elapsedText(workout.startedAt, now),
+                workout.startedAt?.let { " · " + elapsedText(it, now) }.orEmpty(),
             style = NextSetTheme.typography.caption,
             color = colors.onAccent,
         )
@@ -171,98 +162,12 @@ private fun HomeCard(
     ) { content() }
 }
 
-/**
- * 루틴 목록 행(docs/DESIGN.md `RoutineRow`, HOME-04). 행을 누르면 바로 시작한다.
- * 이름(`body` SemiBold), 보조 줄(`caption`, `text2`), 시작 표시(`accent`), 더보기 버튼.
- */
-@Composable
-internal fun RoutineRow(
-    routine: HomeRoutineUi,
-    today: LocalDate,
-    onStart: () -> Unit,
-    menu: List<MenuAction>,
-    modifier: Modifier = Modifier,
-) {
-    val colors = NextSetTheme.colors
-    val spacing = NextSetTheme.spacing
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(NextSetTheme.radius.row)
-            .background(colors.surface)
-            .heightIn(min = NextSetTheme.sizes.listRowMinHeight)
-            .clickable(onClickLabel = stringResource(R.string.home_start), onClick = onStart)
-            .padding(start = spacing.lg, end = spacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.sm),
-    ) {
-        Text((routine.routine.position + 1).toString().padStart(2, '0'), style = NextSetTheme.typography.numeralRow, color = colors.text3)
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(vertical = spacing.sm),
-            verticalArrangement = Arrangement.spacedBy(spacing.xs),
-        ) {
-            Text(
-                text = routine.routine.name,
-                style = NextSetTheme.typography.bodyStrong,
-                color = colors.text,
-            )
-            Text(text = routineRowDetail(routine, today), style = NextSetTheme.typography.caption, color = colors.text2)
-        }
-        IconButton(onClick = onStart, modifier = Modifier.size(NextSetTheme.sizes.minTouchTarget)) {
-            Box(Modifier.size(44.dp).background(colors.accent, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_play_arrow), stringResource(R.string.home_start_routine_description, routine.routine.name), tint = colors.onAccent)
-            }
-        }
-        MoreMenu(description = stringResource(R.string.home_routine_more, routine.routine.name), actions = menu)
-    }
-}
-
-/** 오른쪽 위의 더보기 버튼과 메뉴. 누르는 영역은 48dp다(NF-10). */
-@Composable
-private fun MoreMenu(description: String, actions: List<MenuAction>, tint: Color = NextSetTheme.colors.text2) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { expanded = true }, modifier = Modifier.size(NextSetTheme.sizes.minTouchTarget)) {
-            Icon(
-                painter = painterResource(R.drawable.ic_more_vert),
-                contentDescription = description,
-                tint = tint,
-            )
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            actions.forEach { action ->
-                DropdownMenuItem(
-                    text = { Text(text = action.label, style = NextSetTheme.typography.body) },
-                    onClick = {
-                        expanded = false
-                        action.onClick()
-                    },
-                )
-            }
-        }
-    }
-}
-
 /** "벤치 프레스, 인클라인 덤벨 프레스 외 3개". 종목이 없으면 null이다. */
 @Composable
 internal fun exercisePreview(names: List<String>): String? = when {
     names.isEmpty() -> null
     names.size <= PREVIEW_COUNT -> names.joinToString(", ")
     else -> stringResource(R.string.home_exercises_more, names.take(PREVIEW_COUNT).joinToString(", "), names.size - PREVIEW_COUNT)
-}
-
-/** "종목 5개 · 지난번 11월 12일 (목)". 한 적이 없으면 종목 수만 적는다. */
-@Composable
-private fun routineRowDetail(routine: HomeRoutineUi, today: LocalDate): String {
-    val count = stringResource(R.string.home_exercise_count, routine.exerciseNames.size)
-    val last = routine.lastDoneOn ?: return count
-    return stringResource(
-        R.string.home_row_detail,
-        count,
-        stringResource(R.string.home_last_done, dateText(last, showYear = last.year != today.year)),
-    )
 }
 
 private const val PREVIEW_COUNT = 2

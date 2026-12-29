@@ -36,7 +36,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * 앱의 화면 이동 그대로 루틴을 만들고 고친다. 홈("루틴 만들기", 메뉴의 "편집", "순서 편집") → 루틴 편집 → 종목 고르기 → 종목 설정.
+ * 앱의 화면 이동 그대로 루틴을 만들고 고친다. 홈("루틴 만들기", 메뉴의 "편집")과 루틴 탭("순서 편집") → 루틴 편집 → 종목 고르기 → 종목 설정.
  * 저장소는 메모리 가짜를 쓴다.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -120,7 +120,7 @@ class RoutineNavigationTest {
         assertEquals(listOf(pushUp.id, benchPress.id), repository.itemsOf(routine.id).map { it.exerciseId })
 
         back()
-        compose.onNodeWithText("가슴과 삼두").assertIsDisplayed()
+        compose.onNode(hasText("01") and hasText("가슴과 삼두")).assertIsDisplayed()
     }
 
     @Test
@@ -157,7 +157,7 @@ class RoutineNavigationTest {
         }
         show()
         // 홈에서 루틴을 누르면 운동이 시작되므로 메뉴의 "편집"으로 연다(#23).
-        compose.onNodeWithContentDescription(text(R.string.home_routine_more, "가슴")).performClick()
+        compose.onNodeWithContentDescription(text(R.string.home_top_routine_more, "가슴")).performClick()
         compose.onNodeWithText(text(R.string.home_edit)).performClick()
         compose.onNodeWithText(benchPress.nameKo).performClick()
 
@@ -194,15 +194,15 @@ class RoutineNavigationTest {
             repository.addRoutine("하체")
         }
         show()
-        compose.onNodeWithTag(HOME_LIST_TAG).performScrollToNode(hasText(text(R.string.home_reorder)))
+        compose.onNodeWithText(text(R.string.nav_routines)).performClick()
         compose.onNodeWithText(text(R.string.home_reorder)).performClick()
-        compose.onNodeWithTag(HOME_LIST_TAG).performScrollToNode(hasText("하체"))
+        compose.onNodeWithTag(ROUTINE_LIST_TAG).performScrollToNode(hasText("하체"))
         val node = compose.onNodeWithText("하체").fetchSemanticsNode()
         val moveUp = node.config.getOrNull(SemanticsActions.CustomActions).orEmpty()
             .single { it.label == text(R.string.move_up) }
         compose.runOnIdle { moveUp.action() }
 
         settle { repository.routines.value.map { it.name } == listOf("가슴", "하체", "등") }
-        compose.onNodeWithTag(HOME_LIST_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(ROUTINE_LIST_TAG).assertIsDisplayed()
     }
 }

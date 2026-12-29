@@ -77,6 +77,7 @@
 
     <!-- 하단 내비게이션(docs/DESIGN.md "이동 구조") -->
     <string name="nav_home">홈</string>
+    <string name="nav_routines">루틴</string>
     <string name="nav_history">기록</string>
     <string name="nav_settings">설정</string>
 
@@ -86,13 +87,9 @@
     <string name="settings_default_rest_note">휴식 시간을 따로 정한 종목은 그 값을 따라요.</string>
     <string name="settings_theme_mode">화면 모드</string>
     <string name="settings_set_timer_alert">세트 타이머 알림</string>
-    <string name="settings_set_timer_alert_note">시간 종목의 세트 타이머가 이만큼 남았을 때 소리나 진동으로 알려요. 끝날 때는 늘 알려요.</string>
+    <string name="settings_set_timer_alert_note">시간 종목의 세트 타이머가 이만큼 남았을 때 짧은 신호로 알려요. 끝날 때는 늘 알려요.</string>
     <string name="set_timer_alert_off">끄기</string>
     <string name="set_timer_alert_seconds">%1$d초 전</string>
-    <string name="settings_rest_end_sound">휴식 끝 소리</string>
-    <string name="settings_rest_end_sound_note">항상 울리기는 무음·진동 모드에서도 알람 음량으로 울려요. 방해 금지 모드에서는 울리지 않아요.</string>
-    <string name="rest_end_sound_follow_ringer">벨소리 모드 따르기</string>
-    <string name="rest_end_sound_always">항상 울리기</string>
     <string name="theme_mode_system">시스템 설정 따름</string>
     <string name="theme_mode_light">밝게</string>
     <string name="theme_mode_dark">어둡게</string>
@@ -115,6 +112,12 @@
         <item>시간 종목에 세트 타이머가 생겼어요.</item>
         <item>종목 이름을 누르면 그 종목의 기록과 흐름을 봐요.</item>
         <item>새 버전이 나오면 홈에서 알려 드려요.</item>
+    </string-array>
+    <string-array name="whats_new_0_2_1">
+        <item>루틴 탭에서 루틴을 만들고, 고치고, 순서를 바꿔요.</item>
+        <item>운동 시간은 운동 시작을 누르거나 첫 세트를 완료할 때부터 흘러요.</item>
+        <item>타이머 소리가 미디어 음량을 따르고, 이어폰을 끼면 이어폰으로 나요.</item>
+        <item>휴식 시간을 10초 단위로 정해요.</item>
     </string-array>
     <string name="update_notice_title">새 버전 %1$s%2$s 나왔어요.</string>
     <string name="update_notice_caption">눌러서 받는 곳을 열어요.</string>
@@ -273,6 +276,8 @@
     <string name="workout_elapsed_hours_minutes">%1$d시간 %2$d분째</string>
     <string name="workout_elapsed_clock_description">운동 시간 %1$d분 %2$d초</string>
     <string name="workout_elapsed_clock_description_hours">운동 시간 %1$d시간 %2$d분 %3$d초</string>
+    <!-- 운동 중 화면에서 운동 시간을 흐르게 하는 버튼 -->
+    <string name="workout_start">운동 시작</string>
     <string name="workout_finish">끝내기</string>
     <string name="workout_more">운동 메뉴</string>
     <string name="workout_note">운동 메모</string>
@@ -377,27 +382,32 @@
     <string name="home_record_days_ago">%1$d일 전</string>
     <string name="home_record_detail">%1$s · %2$s</string>
     <string name="home_routine_counts">종목 %1$d개 · %2$d세트</string>
-    <string name="home_routine_minutes">%1$s · 지난번 %2$d분</string>
+    <!-- %1$s 종목 수와 세트 수, %2$s 지난번 운동 시간("48분", "1시간 12분") -->
+    <string name="home_routine_last_duration">%1$s · 지난번 %2$s</string>
     <string name="home_week_volumes">월요일부터 일요일까지 볼륨: %1$s</string>
     <string name="home_pinned_label">직접 고름</string>
     <string name="home_unpin">자동 순서로</string>
-    <string name="home_start">운동 시작</string>
-    <!-- 카드의 "운동 시작" 버튼. 화면 읽기 프로그램에는 "가슴 루틴 시작"으로 읽힌다 -->
-    <string name="home_start_routine_description">%1$s 시작</string>
+    <string name="home_start">루틴 열기</string>
+    <!-- 카드의 "루틴 열기" 버튼. 화면 읽기 프로그램에는 "가슴 루틴 열기"로 읽힌다 -->
+    <string name="home_start_routine_description">%1$s 열기</string>
     <!-- 종목 미리보기. 종목이 셋 이상이면 앞의 둘과 남은 수. %1$s 앞 종목 이름들, %2$d 남은 종목 수 -->
     <string name="home_exercises_more">%1$s 외 %2$d개</string>
     <!-- %1$s 날짜("11월 14일 (토)") -->
     <string name="home_last_done">지난번 %1$s</string>
     <string name="home_exercise_count">종목 %1$d개</string>
-    <!-- 루틴 행의 보조 줄. %1$s 종목 수, %2$s 지난번 -->
+    <!-- 루틴 행의 보조 줄. %1$s 종목 수, %2$s 지난번. 루틴 화면의 맨 위 루틴이면 %1$s "다음 루틴"이나 "직접 고름", %2$s 나머지 보조 줄 -->
     <string name="home_row_detail">%1$s · %2$s</string>
     <string name="home_other_routines">내 루틴</string>
+    <!-- 루틴 화면(docs/DESIGN.md "루틴"). 행과 메뉴의 글자는 홈과 함께 쓴다 -->
+    <string name="routine_list_title">루틴</string>
     <string name="home_reorder">순서 편집</string>
     <string name="home_reorder_done">완료</string>
     <string name="home_pin">맨 위에 올리기</string>
     <string name="home_edit">편집</string>
     <!-- 더보기 버튼. 화면 읽기 프로그램에는 "가슴 루틴 메뉴"로 읽힌다 -->
     <string name="home_routine_more">%1$s 메뉴</string>
+    <!-- 맨 위 카드의 더보기 버튼. 같은 루틴이 목록에도 있어 화면 낭독기가 둘을 구분하게 한다. %1$s: 루틴 이름 -->
+    <string name="home_top_routine_more">맨 위 루틴 %1$s 메뉴</string>
     <!-- 순서 편집 상태의 지우기 버튼. %1$s 루틴 이름 -->
     <string name="home_routine_delete">%1$s 지우기</string>
     <string name="home_empty">아직 루틴이 없어요.</string>
