@@ -395,13 +395,21 @@ class QuickBackTest {
         assertEquals(listOf("새 루틴", "가슴", "등"), names())
     }
 
-    /** 저장된 새 루틴이 목록에 먼저 나와 그 행으로 편집을 열었다. 식별자가 늦게 와도 열려 있는 편집의 루틴을 버리지 않는다. */
+    /**
+     * 저장된 새 루틴이 다른 탭의 목록에 먼저 나와 그 행으로 편집을 열었다. 식별자가 늦게 와도 열려 있는 편집의 루틴을 버리지 않는다.
+     * 만들기를 누른 화면에는 그 행이 보이지 않는다(#244).
+     */
     @Test
     fun newRoutineOpenedFromItsRowWhileSavingIsKept() {
         val gate = CompletableDeferred<Unit>()
-        openRoutineTab(slowToReturn(gate))
+        show(slowToReturn(gate))
+        waitFor(newRoutine)
         tap(newRoutine)
         settle()
+        assertEquals("만들기를 누른 홈에는 새 루틴 행이 없다", 0, count(newRoutineRow))
+        tap(hasText("루틴") and isSelectable())
+        waitFor(hasTestTag(ROUTINE_LIST_TAG))
+        compose.waitUntil(TIMEOUT) { count(hasTestTag(HOME_LIST_TAG)) == 0 }
         tap(newRoutineRow)
         waitFor(nameField)
         gate.complete(Unit)

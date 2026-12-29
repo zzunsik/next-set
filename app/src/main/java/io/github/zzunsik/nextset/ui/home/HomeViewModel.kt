@@ -288,12 +288,19 @@ class HomeViewModel(
         commands.delete(prompt.routineId)
     }
 
-    /** "새 루틴"과 "루틴 만들기". [onCreated]는 만든 루틴의 편집을 열고, 열었는지를 돌려준다. 열지 못하면 만든 루틴을 버린다(#223). */
-    fun createRoutine(onCreated: (Long) -> Boolean) {
-        if (leaving.begin()) commands.create { id -> onCreated(id).also { leaving.settle() } }
+    /** "새 루틴"과 "루틴 만들기". [onCreated]는 만든 루틴의 편집을 열고, 열었는지를 돌려준다. 열지 못하면 만든 루틴을 버린다(#223). 받지 않은 누르기면 false를 돌려준다. */
+    fun createRoutine(onCreated: (Long) -> Boolean): Boolean {
+        if (!leaving.begin()) return false
+        commands.create { id -> onCreated(id).also { leaving.settle() } }
+        return true
     }
 
-    suspend fun hasRoutine(routineId: Long): Boolean = commands.exists(routineId)
+    /** 만든 루틴이 남아 있는지. 버린 루틴이면 [uiState]에서도 빠진 뒤에 false를 돌려준다(#244). */
+    suspend fun hasRoutine(routineId: Long): Boolean {
+        if (commands.exists(routineId)) return true
+        uiState.first { state -> state.routines.none { it.routine.id == routineId } }
+        return false
+    }
 
     /** 그 사이에 다른 곳에서 운동이 시작됐으면 새로 시작하지 않고 그 운동을 이어서 한다. */
     private fun start(pending: PendingStart) {

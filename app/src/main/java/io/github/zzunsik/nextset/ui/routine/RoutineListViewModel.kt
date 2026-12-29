@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 
 data class RoutineListUiState(
@@ -78,12 +79,19 @@ class RoutineListViewModel(
         deletingId.value = null
     }
 
-    /** "새 루틴"과 "루틴 만들기". 빠르게 두 번 눌러도 하나만 만든다(#103). [onCreated]는 만든 루틴의 편집을 열고, 열었는지를 돌려준다. 열지 못하면 만든 루틴을 버린다(#223). */
-    fun createRoutine(onCreated: (Long) -> Boolean) {
-        if (leaving.begin()) commands.create { id -> onCreated(id).also { leaving.settle() } }
+    /** "새 루틴"과 "루틴 만들기". 빠르게 두 번 눌러도 하나만 만든다(#103). [onCreated]는 만든 루틴의 편집을 열고, 열었는지를 돌려준다. 열지 못하면 만든 루틴을 버린다(#223). 받지 않은 누르기면 false를 돌려준다. */
+    fun createRoutine(onCreated: (Long) -> Boolean): Boolean {
+        if (!leaving.begin()) return false
+        commands.create { id -> onCreated(id).also { leaving.settle() } }
+        return true
     }
 
-    suspend fun hasRoutine(routineId: Long): Boolean = commands.exists(routineId)
+    /** 만든 루틴이 남아 있는지. 버린 루틴이면 [uiState]에서도 빠진 뒤에 false를 돌려준다(#244). */
+    suspend fun hasRoutine(routineId: Long): Boolean {
+        if (commands.exists(routineId)) return true
+        uiState.first { state -> state.routines.none { it.routine.id == routineId } }
+        return false
+    }
 
     /** 순서 편집(RTN-05). 다음 차례 계산(HOME-02)이 이 순서를 쓴다. */
     fun reorder(orderedIds: List<Long>) {

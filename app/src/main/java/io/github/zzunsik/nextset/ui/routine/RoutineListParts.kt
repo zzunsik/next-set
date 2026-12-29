@@ -298,6 +298,71 @@ internal fun rememberNewRoutineReveal(exists: suspend (Long) -> Boolean): NewRou
 }
 
 /**
+ * "새 루틴"을 누른 때부터 돌아올 때까지 앞 화면이 그릴 값(#244). 편집을 열기 전에 루틴을 저장하므로, 전환이 끝날 때까지 보이는
+ * 앞 화면이 저장소를 그대로 따라가면 만드는 중인 루틴이 잠깐 나타난다. 저장소의 Flow는 식별자를 돌려받기 전에 새 루틴을 내보낼 수
+ * 있어, 식별자로 거르지 않고 누른 순간에 보이던 값을 통째로 붙든다. 값 하나를 통째로 붙들어 그 안의 조합이 어긋나지 않는다(#97).
+ *
+ * 화면이 그려진 동안만 있고 저장하지 않는다. 전환이 끝나거나 회전하면 사라지고, 돌아온 화면은 첫 프레임부터 지금 값을 그린다.
+ */
+@Stable
+internal class FrontScreenHold<S : Any> {
+    /** 붙들고 있는 값. 없으면 null이다. */
+    var held by mutableStateOf<S?>(null)
+        private set
+
+    /** 저장이 끝난 루틴. 편집을 열지 못했어도 적는다. 저장 중이면 null이다. */
+    var createdId by mutableStateOf<Long?>(null)
+        private set
+
+    /**
+     * [shown]을 붙들고 [create]로 루틴을 만든다. 만든 루틴의 편집은 [open]으로 연다.
+     * [create]가 누르기를 받지 않았으면(#103) 누르기 전과 같다.
+     */
+    fun create(shown: S, create: (onCreated: (Long) -> Boolean) -> Boolean, open: (Long) -> Boolean) {
+        val heldBefore = held
+        val createdBefore = createdId
+        held = heldBefore ?: shown
+        createdId = null
+        val accepted = create { id -> open(id).also { createdId = id } }
+        if (!accepted) {
+            held = heldBefore
+            createdId = createdBefore
+        }
+    }
+
+    /** [routineId]를 만들고 돌아왔다. 그 사이 다시 눌렀으면 놓지 않는다. */
+    fun release(routineId: Long) {
+        if (createdId != routineId) return
+        held = null
+        createdId = null
+    }
+}
+
+/**
+ * 전환이 끝나기 전에 돌아오면 앞 화면이 사라진 적이 없어, 앞 화면이 스택의 맨 위로 돌아온 것([isOnTop])을 보고 놓는다.
+ * 빈 루틴은 돌아온 뒤에 버리기도 하므로([awaitEdits], [exists]) 버리기가 끝난 뒤에 놓는다. 남은 루틴이면 [reveal]로 그 행을 보인다.
+ */
+@Composable
+internal fun <S : Any> rememberFrontScreenHold(
+    reveal: NewRoutineReveal,
+    isOnTop: () -> Boolean,
+    awaitEdits: suspend () -> Unit,
+    exists: suspend (Long) -> Boolean,
+): FrontScreenHold<S> {
+    val hold = remember { FrontScreenHold<S>() }
+    val createdId = hold.createdId
+    val onTop = isOnTop()
+    LaunchedEffect(hold, createdId, onTop) {
+        if (createdId == null || !onTop) return@LaunchedEffect
+        awaitEdits()
+        val kept = exists(createdId)
+        reveal.onReturned { kept }
+        hold.release(createdId)
+    }
+    return hold
+}
+
+/**
  * [routineId]의 행이 다 보이지 않으면 보이는 자리까지 목록을 움직인다.
  * [index]는 목록에서 그 행의 자리다. 아직 목록에 없어 null이면 들어올 때까지 기다린다.
  */

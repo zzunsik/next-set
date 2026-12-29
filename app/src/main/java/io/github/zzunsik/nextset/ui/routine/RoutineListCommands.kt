@@ -48,8 +48,12 @@ internal class RoutineListCommands(
     /**
      * 루틴이 저장소에 남아 있는지. 새 루틴을 만들고 돌아왔을 때 그 행으로 움직일지 정한다(#211).
      * 화면 상태는 쓰기보다 늦게 따라와, 이름도 종목도 없어 방금 버린 루틴이 아직 들어 있을 수 있으므로 저장소를 읽는다.
+     * 편집을 열지 못한 루틴은 [create]가 버리므로 앞서 부른 쓰기를 마친 뒤에 읽는다.
      */
-    suspend fun exists(routineId: Long): Boolean = routineRepository.observeRoutine(routineId).first() != null
+    suspend fun exists(routineId: Long): Boolean {
+        writes.awaitWritten()
+        return routineRepository.observeRoutine(routineId).first() != null
+    }
 }
 
 /**

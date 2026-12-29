@@ -38,6 +38,12 @@ class NewRoutineEdits(
     /** 종목을 더했다. 그 뒤 모두 빼도 "되돌리기"로 돌아올 수 있어, 한 번 더한 루틴은 [onRemoved]가 버리지 않는다. */
     internal fun onExercisesAdded(routineId: Long) = mark(FILLED, routineId, true)
 
+    /** 이름도 종목도 넣은 적이 없는 새 루틴인지. 저장소를 읽지 않고도 편집이 빈 채로 시작하는 것을 안다(#244). */
+    internal fun isUntouched(routineId: Long): Boolean = !isNamed(routineId) && routineId !in marked(FILLED)
+
+    /** 닫힌 편집의 저장과 빈 루틴 버리기가 끝날 때까지 기다린다. */
+    suspend fun awaitWritten() = writes.awaitWritten()
+
     /**
      * [keys]의 화면이 스택에서 빠졌다. 새 루틴의 편집이 있으면 그 루틴이 비었을 때만 버린다. 원래 있던 루틴은 건드리지 않는다.
      * 종목 고르기에서 고른 종목은 편집이 다시 그려질 때까지 [results]에 있다. 아직 꺼내지 않았으면 빈 루틴이 아니다.
@@ -47,7 +53,7 @@ class NewRoutineEdits(
             .filter { it.isNew && !results.has(pickedExercisesKey(routinePickerResultName(it.routineId))) }
             .forEach { key ->
                 writes.enqueue {
-                    if (isNamed(key.routineId) || key.routineId in marked(FILLED)) return@enqueue
+                    if (!isUntouched(key.routineId)) return@enqueue
                     withContext(NonCancellable) { repository.discardIfBlank(key.routineId, newRoutineName) }
                 }
             }

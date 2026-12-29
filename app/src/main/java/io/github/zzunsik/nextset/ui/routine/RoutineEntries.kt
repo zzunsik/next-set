@@ -67,6 +67,7 @@ fun EntryProviderScope<NavKey>.routineEntries(
             onOpenRoutine = { id, isNew -> backStack.navigate(RoutineListKey, RoutineEditKey(id, isNew)) },
             isRoutineOpen = backStack::hasRoutineEdit,
             isOnTop = { backStack.lastOrNull() == RoutineListKey },
+            awaitEdits = edits::awaitWritten,
         )
     }
     entry<RoutineEditKey> { key ->

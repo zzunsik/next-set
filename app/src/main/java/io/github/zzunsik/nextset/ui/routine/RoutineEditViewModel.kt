@@ -36,7 +36,7 @@ data class RoutineEditUiState(
     val name: String = "",
     /** 루틴 안의 순서대로. */
     val exercises: List<RoutineExercise> = emptyList(),
-    /** 저장소에서 아직 루틴을 받지 못했다. */
+    /** 저장소에서 아직 루틴을 받지 못해 그릴 것이 없다. 막 만든 빈 새 루틴은 받기 전에도 false다. */
     val loading: Boolean = true,
     /** 루틴이 없다(다른 곳에서 지웠다). */
     val missing: Boolean = false,
@@ -104,9 +104,20 @@ class RoutineEditViewModel(
     var nameText: String by mutableStateOf("")
         private set
 
+    /**
+     * 막 만들어 아직 비어 있는 새 루틴이다. 무엇을 그릴지 알고 있으므로 저장소에서 읽기 전에도 빈 이름 칸과 빈 목록을 그린다(#244).
+     * 이름이나 종목을 넣은 새 루틴이 복원된 때는 읽은 뒤에 그린다.
+     */
+    private val startsBlank = isNew && edits?.isUntouched(routineId) == true
+
+    /** 루틴이 있는 것을 봤다. 그 뒤에 새 루틴이 없어졌으면 비어서 버린 것이다([leave], [NewRoutineEdits.onRemoved]). */
+    private var found = startsBlank
+
     init {
         viewModelScope.launch {
-            val stored = detail.first()?.routine?.name.orEmpty()
+            val routine = detail.first()?.routine
+            if (routine != null) found = true
+            val stored = routine?.name.orEmpty()
             // 새 루틴은 "새 루틴"으로 저장돼 있어도 칸을 비워 둔다. 안내 글 "루틴 이름"이 보인다.
             if (name.value == null) {
                 val initial = if (isNew && stored == newRoutineName) "" else stored
@@ -130,14 +141,15 @@ class RoutineEditViewModel(
             isNew = isNew,
             name = name.orEmpty(),
             exercises = exercises,
-            loading = name == null,
-            missing = name != null && detail == null,
+            loading = name == null && !startsBlank,
+            // 버린 새 루틴은 닫히는 전환 동안 빈 본문을 그대로 그린다. 제목만 남기지 않는다(#244).
+            missing = name != null && detail == null && !(isNew && found),
             expandedId = expanded,
             numberPad = pad,
             hasNextToFill = nextToFill(expanded, queue, exercises) != null,
             defaultRestSeconds = defaultRest,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), RoutineEditUiState(isNew = isNew))
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), RoutineEditUiState(isNew = isNew, loading = !startsBlank))
 
     /** 이름을 바꾼다(RTN-01). 비우면 "새 루틴"으로 저장한다. 루틴 이름은 비어 있을 수 없다. */
     fun onNameChange(value: String) {

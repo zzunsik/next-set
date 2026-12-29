@@ -101,6 +101,7 @@ fun NextSetNavDisplay(
                 onOpenRoutine = { id, isNew -> backStack.navigate(HomeKey, RoutineEditKey(id, isNew)) },
                 isRoutineOpen = backStack::hasRoutineEdit,
                 isOnTop = { backStack.lastOrNull() == HomeKey },
+                awaitEdits = routineEdits::awaitWritten,
                 onOpenHistory = { backStack.navigate(HomeKey, HistoryKey) },
             )
         }
