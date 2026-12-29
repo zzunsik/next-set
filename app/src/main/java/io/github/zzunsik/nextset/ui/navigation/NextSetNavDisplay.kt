@@ -107,7 +107,11 @@ fun NextSetNavDisplay(
     }
     TopLevelScaffold(
         current = backStack.lastOrNull(),
-        onSelect = { backStack.selectTab(it) },
+        onSelect = {
+            // 하단 바는 하위 화면이 열린 뒤 다시 그려질 때까지 남아 있다. 그사이 온 누르기로 막 연 화면을 닫지 않는다(#103과 같다).
+            // 새 루틴의 편집을 이렇게 닫으면 빈 루틴을 버리지 못한다(#223).
+            if (topLevelTabOf(backStack.lastOrNull()) != null) backStack.selectTab(it)
+        },
         modifier = modifier,
     ) { contentModifier ->
         NextSetNavHost(

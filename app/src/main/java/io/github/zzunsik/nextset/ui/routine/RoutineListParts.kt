@@ -21,6 +21,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
@@ -249,8 +250,21 @@ internal class NewRoutineReveal(created: MutableState<Long?>) {
     var routineId by mutableStateOf<Long?>(null)
         private set
 
-    fun onCreated(routineId: Long) {
+    /** 이 화면이 사라졌다. 화면을 다시 만들면(회전 등) 새 화면이 새로 만든 객체를 쓴다. */
+    private var gone = false
+
+    /**
+     * 방금 만든 루틴의 편집을 [open]으로 연다. 열었으면 true다.
+     * 저장하는 사이 화면이 사라졌으면 열지 않는다. [open]이 사라진 화면의 뒤로 가기 스택을 쥐고 있어, 편집이 보이지 않는데도 연 것이 된다(#223).
+     */
+    fun open(routineId: Long, open: () -> Boolean): Boolean {
+        if (gone || !open()) return false
         createdId = routineId
+        return true
+    }
+
+    fun onGone() {
+        gone = true
     }
 
     /** 새 루틴을 만들고 돌아왔다. 버리지 않고 남은 루틴이면 그 행을 보인다. */
@@ -272,6 +286,7 @@ internal fun rememberNewRoutineReveal(exists: suspend (Long) -> Boolean): NewRou
     val reveal = remember(created) { NewRoutineReveal(created) }
     val currentExists by rememberUpdatedState(exists)
     LaunchedEffect(reveal) { reveal.onReturned(currentExists) }
+    DisposableEffect(reveal) { onDispose { reveal.onGone() } }
     return reveal
 }
 

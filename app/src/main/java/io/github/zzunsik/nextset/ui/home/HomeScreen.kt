@@ -86,13 +86,13 @@ data class HomeActions(
 
 /**
  * [HomeViewModel]의 상태로 [HomeScreen]을 그린다. 시작한 운동은 [onOpenWorkout]으로,
- * "새 루틴"으로 만든 루틴과 메뉴의 "편집"은 [onOpenRoutine]으로 연다.
+ * "새 루틴"으로 만든 루틴과 메뉴의 "편집"은 [onOpenRoutine]으로 연다. [onOpenRoutine]은 열었는지를 돌려준다.
  */
 @Composable
 fun HomeRoute(
     viewModel: HomeViewModel,
     onOpenWorkout: (Long) -> Unit,
-    onOpenRoutine: (routineId: Long, isNew: Boolean) -> Unit,
+    onOpenRoutine: (routineId: Long, isNew: Boolean) -> Boolean,
     onOpenHistory: () -> Unit = {},
     now: Instant = Instant.now(),
 ) {
@@ -118,10 +118,7 @@ fun HomeRoute(
             onDeleteRequest = viewModel::onDeleteRequest,
             onDeleteConfirm = viewModel::onDeleteConfirm,
             onNewRoutine = {
-                viewModel.createRoutine { id ->
-                    reveal.onCreated(id)
-                    onOpenRoutine(id, true)
-                }
+                viewModel.createRoutine { id -> reveal.open(id) { onOpenRoutine(id, true) } }
             },
             onPromptResume = viewModel::onPromptResume,
             onPromptFinishAndStart = viewModel::onPromptFinishAndStart,

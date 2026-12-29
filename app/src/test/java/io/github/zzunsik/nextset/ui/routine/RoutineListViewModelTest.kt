@@ -145,7 +145,7 @@ class RoutineListViewModelTest {
         val opened = mutableListOf<Long>()
         val first = CompletableDeferred<Long>()
         vm.createRoutine { opened += it; first.complete(it) }
-        vm.createRoutine { opened += it }
+        vm.createRoutine { opened.add(it) }
         first.get()
 
         // 쓰기는 부른 순서대로라, 두 번째 누르기가 만들었다면 다시 만든 것이 끝났을 때 이미 저장돼 있다.
