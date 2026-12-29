@@ -15,6 +15,9 @@ fun MutableList<NavKey>.navigate(from: NavKey, to: NavKey): Boolean {
     return true
 }
 
+/** [key] 화면 위에 다른 화면이 열려 있다. 전환 중에는 [key] 화면이 아직 그려져 있을 수 있다. 스택에서 이미 빠진 화면이면 false다(#238). */
+fun List<NavKey>.isCovered(key: NavKey): Boolean = key in this && last() != key
+
 /** [routineId]의 루틴 편집이 스택에 있다. 그 위에 종목 고르기 같은 화면이 떠 있어도 true다. */
 fun List<NavKey>.hasRoutineEdit(routineId: Long): Boolean = any { it is RoutineEditKey && it.routineId == routineId }
 

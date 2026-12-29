@@ -610,6 +610,8 @@ class UntouchedRecordTest {
         back()
         resumeClock()
         assertEquals(id, inProgress()?.id)
+        // 뒤로 가기가 고르기를 닫았으므로(#238) 다시 연다.
+        openPicker()
         tap(benchRow)
         waitFor(addOne)
         tap(addOne)
@@ -626,6 +628,8 @@ class UntouchedRecordTest {
         back()
         resumeClock()
         assertEquals(listOf(id), records().map { it.id })
+        // 뒤로 가기가 고르기를 닫았으므로(#238) 다시 연다.
+        openPicker()
         tap(benchRow)
         waitFor(addOne)
         tap(addOne)

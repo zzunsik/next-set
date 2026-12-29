@@ -6,7 +6,7 @@ import io.github.zzunsik.nextset.ui.navigation.ExerciseHistoryKey
 
 import io.github.zzunsik.nextset.ui.navigation.navigate
 import io.github.zzunsik.nextset.ui.navigation.close
-import androidx.activity.compose.BackHandler
+import io.github.zzunsik.nextset.ui.navigation.closeTop
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -27,6 +27,7 @@ import io.github.zzunsik.nextset.ui.navigation.ExercisePickerMode
 import io.github.zzunsik.nextset.ui.navigation.HistoryDetailKey
 import io.github.zzunsik.nextset.ui.navigation.HistoryKey
 import io.github.zzunsik.nextset.ui.navigation.NavResults
+import io.github.zzunsik.nextset.ui.navigation.PickerCaller
 import io.github.zzunsik.nextset.ui.navigation.ResultEffect
 import io.github.zzunsik.nextset.ui.navigation.TopLevelTab
 import io.github.zzunsik.nextset.ui.navigation.selectTab
@@ -58,6 +59,8 @@ fun EntryProviderScope<NavKey>.historyEntries(
     records: UntouchedRecords? = null,
     /** "지난 운동 적기"로 만든 기록의 상세를 연다. */
     onOpenCreated: (HistoryDetailKey) -> Unit = { backStack.navigate(HistoryKey, it) },
+    /** 화면이 받지 않은 뒤로 가기로 맨 위 화면을 닫는다. 종목 고르기에 가려진 화면이 뒤로 가기를 받았을 때 쓴다(#238). */
+    closeTop: () -> Unit = { backStack.closeTop() },
 ) {
     /** [key] 화면이 맨 위에 있을 때만 닫는다. 두 번 불려도 한 화면만 닫힌다. */
     fun close(key: NavKey) {
@@ -142,57 +145,55 @@ fun EntryProviderScope<NavKey>.historyEntries(
         LaunchedEffect(state.loading, state.report == null) {
             if (!state.loading && state.report == null) close(key)
         }
-        // 종목 고르기가 열리는 전환 중에는 이 화면이 아직 그려져 있어 뒤로 가기를 받는다. 맨 위가 아니면 나가는 것이 아니므로 버리지 않고,
-        // 고른 종목을 아직 꺼내지 않았으면 먼저 더한다(#236). 루틴 편집과 같다(#233).
-        val isOnTop = { backStack.lastOrNull() == key }
+        // 이 화면이 맨 위일 때만 불린다([PickerCaller]). 고른 종목을 아직 꺼내지 않았으면 먼저 더한다(#236). 루틴 편집과 같다(#233).
         val leave = {
-            if (isOnTop()) {
-                results.take(pickedKey)?.let(viewModel::onExercisesPicked)
-                viewModel.leave(isOnTop) { close(key) }
-            }
+            results.take(pickedKey)?.let(viewModel::onExercisesPicked)
+            viewModel.leave(isOnTop = { backStack.lastOrNull() == key }) { close(key) }
         }
-        BackHandler(onBack = leave)
-        HistoryDetailScreen(
-            state = state,
-            noteText = viewModel.noteText,
-            today = LocalDate.now(zone),
-            zone = zone,
-            snackbarHostState = snackbarHostState,
-            actions = HistoryDetailActions(
-                onBack = leave,
-                onEditToggle = viewModel::onEditToggle,
-                onDeleteRequest = viewModel::onDeleteRequest,
-                onDeleteConfirm = viewModel::onDeleteConfirm,
-                onDismissDialog = viewModel::dismissDialog,
-                onPickDate = {
-                    state.report?.let { report ->
-                        val today = LocalDate.now(zone)
-                        showDatePicker(context, report.startedAt.atZone(zone).toLocalDate(), today, zone, viewModel::onDateChange)
-                    }
-                },
-                onPickTime = {
-                    state.report?.let { report ->
-                        showTimePicker(context, report.startedAt.atZone(zone).toLocalTime(), viewModel::onStartTimeChange)
-                    }
-                },
-                onMinutesClick = viewModel::onMinutesClick,
-                onNumberPadKey = viewModel::onNumberPadKey,
-                onAddExercise = {
-                    backStack.navigate(key, ExercisePickerKey(ExercisePickerMode.Pick, historyPickerResultName(key.workoutId)))
-                },
-                onRemoveExerciseConfirm = viewModel::onRemoveExerciseConfirm,
-                onExerciseNoteChange = viewModel::onExerciseNoteChange,
-                onNoteChange = viewModel::onNoteChange,
-                edit = ReportEditActions(
-                    onFieldClick = viewModel::onFieldClick,
-                    onAddSet = viewModel::onAddSet,
-                    onDeleteSet = viewModel::onDeleteSet,
-                    onDeleteLastSet = viewModel::onDeleteLastSet,
-                    onExerciseNote = viewModel::onExerciseNoteRequest,
-                    onRemoveExercise = viewModel::onRemoveExerciseRequest,
-                    onOpenExercise = { id -> backStack.navigate(key, ExerciseHistoryKey(id)) },
+        val open = { next: NavKey -> if (backStack.navigate(key, next)) viewModel.onOpened() }
+        PickerCaller(key, backStack, results, closeTop, onLeave = leave) { onBack ->
+            HistoryDetailScreen(
+                state = state,
+                noteText = viewModel.noteText,
+                today = LocalDate.now(zone),
+                zone = zone,
+                snackbarHostState = snackbarHostState,
+                actions = HistoryDetailActions(
+                    onBack = onBack,
+                    onEditToggle = viewModel::onEditToggle,
+                    onDeleteRequest = viewModel::onDeleteRequest,
+                    onDeleteConfirm = viewModel::onDeleteConfirm,
+                    onDismissDialog = viewModel::dismissDialog,
+                    onPickDate = {
+                        state.report?.let { report ->
+                            val today = LocalDate.now(zone)
+                            showDatePicker(context, report.startedAt.atZone(zone).toLocalDate(), today, zone, viewModel::onDateChange)
+                        }
+                    },
+                    onPickTime = {
+                        state.report?.let { report ->
+                            showTimePicker(context, report.startedAt.atZone(zone).toLocalTime(), viewModel::onStartTimeChange)
+                        }
+                    },
+                    onMinutesClick = viewModel::onMinutesClick,
+                    onNumberPadKey = viewModel::onNumberPadKey,
+                    onAddExercise = {
+                        open(ExercisePickerKey(ExercisePickerMode.Pick, historyPickerResultName(key.workoutId)))
+                    },
+                    onRemoveExerciseConfirm = viewModel::onRemoveExerciseConfirm,
+                    onExerciseNoteChange = viewModel::onExerciseNoteChange,
+                    onNoteChange = viewModel::onNoteChange,
+                    edit = ReportEditActions(
+                        onFieldClick = viewModel::onFieldClick,
+                        onAddSet = viewModel::onAddSet,
+                        onDeleteSet = viewModel::onDeleteSet,
+                        onDeleteLastSet = viewModel::onDeleteLastSet,
+                        onExerciseNote = viewModel::onExerciseNoteRequest,
+                        onRemoveExercise = viewModel::onRemoveExerciseRequest,
+                        onOpenExercise = { id -> open(ExerciseHistoryKey(id)) },
+                    ),
                 ),
-            ),
-        )
+            )
+        }
     }
 }

@@ -47,6 +47,16 @@ class BackStackMovesTest {
         assertEquals(listOf(home, picker), stack)
     }
 
+    /** 전환 중에 아직 그려져 있는 화면이 가려진 것인지, 이미 닫힌 것인지 가른다(#238). */
+    @Test
+    fun onlyAScreenUnderAnotherIsCovered() {
+        val stack = listOf<NavKey>(home, edit, picker)
+        assertTrue(stack.isCovered(home))
+        assertTrue(stack.isCovered(edit))
+        assertFalse("맨 위 화면", stack.isCovered(picker))
+        assertFalse("이미 닫힌 화면", listOf<NavKey>(home).isCovered(edit))
+    }
+
     /** 스택이 비면 `NavDisplay`가 앱을 멈춘다(#237). 바꾸기는 화면이 하나여도 된다. */
     @Test
     fun theLastScreenIsNeverClosed() {

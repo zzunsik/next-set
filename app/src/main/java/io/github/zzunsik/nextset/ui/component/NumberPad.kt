@@ -288,6 +288,12 @@ val NumberPadSession<*>?.padSpec: NumberPadSpec?
 internal val LocalNumberPadOverlap = staticCompositionLocalOf<IntState?> { null }
 
 /**
+ * 숫자판이 있는 화면 위에 다른 화면이 열렸으면 그 화면을 닫고 true를 돌려준다. 화면이 바뀌는 동안에는 가려진 화면의 숫자판이 뒤로 가기를
+ * 먼저 받을 수 있다(#238). 위에 다른 화면을 열지 않는 화면은 넣지 않아도 된다.
+ */
+internal val LocalBackWhileCovered = staticCompositionLocalOf<() -> Boolean> { { false } }
+
+/**
  * 숫자판을 쓰는 화면의 틀. 본문([content]) 위 아래쪽에 하단 바([bottomBar], 휴식 타이머 바 자리)와
  * 숫자판을 겹쳐 놓는다. 하단 바는 숫자판 바로 위에 붙는다(휴식 타이머 바, #26).
  *
@@ -316,7 +322,8 @@ fun NumberPadScaffold(
     val density = LocalDensity.current
     val motion = NextSetMotion.standardSpatialDefault
     // 숫자판이 열려 있으면 시스템 뒤로 가기는 숫자판만 닫는다(#159). 화면의 BackHandler보다 나중에 걸려 먼저 받는다.
-    BackHandler(enabled = numberPad != null) { onNumberPadKey(NumberPadKey.Close) }
+    val backWhileCovered = LocalBackWhileCovered.current
+    BackHandler(enabled = numberPad != null) { if (!backWhileCovered()) onNumberPadKey(NumberPadKey.Close) }
     Box(modifier = modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalNumberPadOverlap provides overlap) {
             content(PaddingValues(bottom = with(density) { overlap.intValue.toDp() }))
