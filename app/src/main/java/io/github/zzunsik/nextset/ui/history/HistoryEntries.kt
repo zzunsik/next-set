@@ -32,6 +32,7 @@ import io.github.zzunsik.nextset.ui.navigation.TopLevelTab
 import io.github.zzunsik.nextset.ui.navigation.selectTab
 import io.github.zzunsik.nextset.ui.navigation.WorkoutSummaryKey
 import io.github.zzunsik.nextset.ui.navigation.pickedExercisesKey
+import io.github.zzunsik.nextset.ui.workout.UntouchedRecords
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.launch
@@ -54,6 +55,9 @@ fun EntryProviderScope<NavKey>.historyEntries(
     routineRepository: RoutineRepository,
     exerciseRepository: ExerciseRepository,
     zone: ZoneId = ZoneId.systemDefault(),
+    records: UntouchedRecords? = null,
+    /** "지난 운동 적기"로 만든 기록의 상세를 연다. */
+    onOpenCreated: (HistoryDetailKey) -> Unit = { backStack.navigate(HistoryKey, it) },
 ) {
     /** [key] 화면이 맨 위에 있을 때만 닫는다. 두 번 불려도 한 화면만 닫힌다. */
     fun close(key: NavKey) {
@@ -90,7 +94,7 @@ fun EntryProviderScope<NavKey>.historyEntries(
         val state by viewModel.uiState.collectAsStateWithLifecycle()
         val context = LocalContext.current
         LaunchedEffect(viewModel) {
-            viewModel.openCreated.collect { id -> backStack.navigate(HistoryKey, HistoryDetailKey(id, editing = true, isNew = true)) }
+            viewModel.openCreated.collect { id -> onOpenCreated(HistoryDetailKey(id, editing = true, isNew = true)) }
         }
         HistoryListScreen(
             state = state,
@@ -109,13 +113,14 @@ fun EntryProviderScope<NavKey>.historyEntries(
     }
     entry<HistoryDetailKey> { key ->
         val viewModel = viewModel {
-            WorkoutReportViewModel(workoutRepository, key.workoutId, startEditing = key.editing, isNew = key.isNew, zone = zone)
+            WorkoutReportViewModel(workoutRepository, key.workoutId, startEditing = key.editing, isNew = key.isNew, zone = zone, records = records)
         }
         val state by viewModel.uiState.collectAsStateWithLifecycle()
         val snackbarHostState = remember { SnackbarHostState() }
         val resources = LocalResources.current
         val context = LocalContext.current
-        results.ResultEffect(pickedExercisesKey(historyPickerResultName(key.workoutId))) { ids ->
+        val pickedKey = pickedExercisesKey(historyPickerResultName(key.workoutId))
+        results.ResultEffect(pickedKey) { ids ->
             viewModel.onExercisesPicked(ids)
         }
         LaunchedEffect(viewModel) {
@@ -137,7 +142,15 @@ fun EntryProviderScope<NavKey>.historyEntries(
         LaunchedEffect(state.loading, state.report == null) {
             if (!state.loading && state.report == null) close(key)
         }
-        val leave = { viewModel.leave { close(key) } }
+        // 종목 고르기가 열리는 전환 중에는 이 화면이 아직 그려져 있어 뒤로 가기를 받는다. 맨 위가 아니면 나가는 것이 아니므로 버리지 않고,
+        // 고른 종목을 아직 꺼내지 않았으면 먼저 더한다(#236). 루틴 편집과 같다(#233).
+        val isOnTop = { backStack.lastOrNull() == key }
+        val leave = {
+            if (isOnTop()) {
+                results.take(pickedKey)?.let(viewModel::onExercisesPicked)
+                viewModel.leave(isOnTop) { close(key) }
+            }
+        }
         BackHandler(onBack = leave)
         HistoryDetailScreen(
             state = state,

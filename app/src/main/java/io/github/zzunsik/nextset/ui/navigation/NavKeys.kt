@@ -75,7 +75,7 @@ data class WorkoutSummaryKey(val workoutId: Long) : NavKey
 
 /**
  * 기록 상세·수정(docs/DESIGN.md "기록 상세·수정"). [editing]이면 수정 상태로 연다.
- * [isNew]면 "지난 운동 적기"로 막 만든 기록이다. 완료한 세트 없이 나가면 기록을 지운다.
+ * [isNew]면 "지난 운동 적기"로 막 만든 기록이다. 완료한 세트 없이 나가면 기록을 지운다. 화면을 거치지 않고 닫히면 비었을 때만 지운다(#236).
  */
 @Serializable
 data class HistoryDetailKey(val workoutId: Long, val editing: Boolean = false, val isNew: Boolean = false) : NavKey

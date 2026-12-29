@@ -39,7 +39,7 @@ fun MutableList<NavKey>.replace(key: NavKey, to: NavKey): Boolean {
 /**
  * 알림에서 연 화면(#171). 맨 위가 이미 [key]면 그대로 두고, 아니면 홈 위에 [key] 하나만 둔다.
  * 뒤로 가면 홈으로 온다. 알림은 앱 밖에서 누르므로 맨 위 화면을 따지지 않는다.
- * 닫은 화면들을 돌려준다. 화면의 `leave`를 거치지 않으므로 부른 쪽이 뒷정리한다(#233).
+ * 닫은 화면들을 돌려준다. 화면의 `leave`를 거치지 않으므로 부른 쪽이 뒷정리한다(#233, #236).
  */
 fun MutableList<NavKey>.openFromOutside(key: NavKey): List<NavKey> {
     if (lastOrNull() == key) return emptyList()

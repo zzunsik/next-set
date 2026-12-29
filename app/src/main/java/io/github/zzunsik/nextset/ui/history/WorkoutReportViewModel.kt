@@ -18,6 +18,8 @@ import io.github.zzunsik.nextset.ui.component.NumberPadField
 import io.github.zzunsik.nextset.ui.component.NumberPadKey
 import io.github.zzunsik.nextset.ui.component.NumberPadSession
 import io.github.zzunsik.nextset.ui.component.numberFieldKinds
+import io.github.zzunsik.nextset.ui.routine.SerialWriter
+import io.github.zzunsik.nextset.ui.workout.UntouchedRecords
 import io.github.zzunsik.nextset.ui.workout.amountOf
 import java.time.Duration
 import java.time.Instant
@@ -37,8 +39,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /** 숫자판이 편집하는 칸. 세트의 칸이거나 운동 시간(분)이다. */
 sealed interface ReportFieldId {
@@ -86,6 +86,7 @@ sealed interface ReportEvent {
  * 때문이다(docs/DESIGN.md "기록 상세·수정"). 수정을 마치거나 화면을 나갈 때([leave]) 빈 세트와 세트가 없는 종목을 지운다.
  *
  * @param isNew "지난 운동 적기"로 막 만든 기록. 완료한 세트 없이 나가면 기록을 지운다(제안).
+ * @param records 화면이 [leave] 없이 닫혀도 저장을 마치는 곳(#236). 없으면 저장은 이 화면과 함께 끝난다.
  */
 class WorkoutReportViewModel(
     private val workoutRepository: WorkoutRepository,
@@ -93,8 +94,9 @@ class WorkoutReportViewModel(
     startEditing: Boolean = false,
     private val isNew: Boolean = false,
     private val zone: ZoneId = ZoneId.systemDefault(),
+    records: UntouchedRecords? = null,
 ) : ViewModel() {
-    private val writes = Mutex()
+    private val writes = records?.writes ?: SerialWriter(viewModelScope)
     private val local = MutableStateFlow(Local(editing = startEditing))
     private val eventChannel = Channel<ReportEvent>(Channel.BUFFERED)
     private var lastDeleted: DeletedSet? = null
@@ -132,9 +134,7 @@ class WorkoutReportViewModel(
         }
     }
 
-    private fun write(block: suspend () -> Unit) {
-        viewModelScope.launch { writes.withLock { block() } }
-    }
+    private fun write(block: suspend () -> Unit) = writes.enqueue(block)
 
     private fun stored(): Workout? = history.value?.workouts?.firstOrNull { it.id == workoutId }
 
@@ -147,17 +147,19 @@ class WorkoutReportViewModel(
         if (!editing) write { prune() }
     }
 
-    /** 화면을 나간다. 빈 세트를 지우고, 막 만든 기록에 완료한 세트가 없으면 기록을 지운 뒤 [onDone]을 부른다. */
-    fun leave(onDone: () -> Unit) {
+    /**
+     * 화면을 나간다. 빈 세트를 지우고, 막 만든 기록에 완료한 세트가 없으면 기록을 지운 뒤 [onDone]을 부른다.
+     * 앞선 쓰기를 기다리는 사이 이 화면 위에 다른 화면(종목 고르기)이 열려 [isOnTop]이 거짓이면 나가지 않는다(#236).
+     */
+    fun leave(isOnTop: () -> Boolean = { true }, onDone: () -> Unit) {
         local.update { it.copy(numberPad = null) }
-        viewModelScope.launch {
-            writes.withLock {
-                prune()
-                if (isNew) {
-                    val workout = workoutRepository.observeWorkout(workoutId).first()
-                    if (workout != null && workout.exercises.none { exercise -> exercise.sets.any { it.isCompleted } }) {
-                        workoutRepository.deleteWorkout(workoutId)
-                    }
+        write {
+            if (!isOnTop()) return@write
+            prune()
+            if (isNew) {
+                val workout = workoutRepository.observeWorkout(workoutId).first()
+                if (workout != null && workout.exercises.none { exercise -> exercise.sets.any { it.isCompleted } }) {
+                    workoutRepository.deleteWorkout(workoutId)
                 }
             }
             onDone()

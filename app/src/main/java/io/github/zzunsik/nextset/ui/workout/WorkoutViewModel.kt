@@ -28,6 +28,7 @@ import io.github.zzunsik.nextset.ui.component.NumberPadField
 import io.github.zzunsik.nextset.ui.component.NumberPadKey
 import io.github.zzunsik.nextset.ui.component.NumberPadSession
 import io.github.zzunsik.nextset.ui.component.numberFieldKinds
+import io.github.zzunsik.nextset.ui.routine.SerialWriter
 import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -49,8 +50,6 @@ import io.github.zzunsik.nextset.domain.rule.setTimerElapsedSeconds
 import io.github.zzunsik.nextset.domain.rule.SetTimerAlert
 import io.github.zzunsik.nextset.domain.rest.RestTimer
 import io.github.zzunsik.nextset.domain.rest.SetTimer
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /** 운동 중 화면이 한 번만 처리하는 일. */
 sealed interface WorkoutEvent {
@@ -102,8 +101,10 @@ class WorkoutViewModel(
     private val setTimer: SetTimer? = null,
     /** 휴식 타이머. 세트 타이머를 시작하면 끝낸다(LOG-18, #205). 휴식을 시작하는 것은 [WorkoutEvent.SetCompleted]를 받는 쪽이다. */
     private val restTimer: RestTimer? = null,
+    /** 화면이 나가기([onLeave]) 없이 닫혀도 저장을 마치는 곳(#236). 없으면(화면 이동을 다루지 않는 테스트) 저장은 이 화면과 함께 끝난다. */
+    records: UntouchedRecords? = null,
 ) : ViewModel() {
-    private val writes = Mutex()
+    private val writes = records?.writes ?: SerialWriter(viewModelScope)
     private val finisher = WorkoutFinisher(workoutRepository, routineRepository, clock) { Log.w(TAG, "루틴에 반영하지 못했다", it) }
     private val previousCache = mutableMapOf<Pair<String, RecordType>, List<SetValue>>()
     private val local = MutableStateFlow(LocalState())
@@ -173,9 +174,7 @@ class WorkoutViewModel(
             }
         }
 
-    private fun write(block: suspend () -> Unit) {
-        viewModelScope.launch { writes.withLock { block() } }
-    }
+    private fun write(block: suspend () -> Unit) = writes.enqueue(block)
 
     private fun exit(destination: WorkoutExit) {
         if (exited) return
@@ -544,15 +543,17 @@ class WorkoutViewModel(
      * 뒤로 가기(시스템 뒤로 가기와 상단 바의 뒤로 가기). 앞서 부른 쓰기를 마친 뒤 [onLeft]를 부른다.
      * 손대지 않은 운동([isUntouched])이면 묻지 않고 버린다(docs/DESIGN.md "한 번 눌러 시작"). 손댄 운동은 그대로 남아
      * 홈에서 이어서 한다(HOME-06, LOG-13).
+     *
+     * 앞선 쓰기를 기다리는 사이 이 화면 위에 다른 화면(종목 고르기)이 열려 [isOnTop]이 거짓이면 나가지 않는다.
+     * 그러지 않으면 열린 화면 밑의 운동을 지워 고른 종목이 갈 곳을 잃는다(#236).
      */
-    fun onLeave(onLeft: () -> Unit) {
+    fun onLeave(isOnTop: () -> Boolean = { true }, onLeft: () -> Unit) {
         write {
-            val workout = workoutRepository.observeWorkout(workoutId).first()
-            if (workout != null && workout.isUntouched()) {
-                // 지운 뒤 "운동이 없어졌다"로 홈에 한 번 더 가지 않게 먼저 막는다.
-                exited = true
-                workoutRepository.discardWorkout(workoutId)
-            }
+            if (!isOnTop()) return@write
+            // 지운 뒤 "운동이 없어졌다"로 홈에 한 번 더 가지 않게 먼저 막는다.
+            val before = exited
+            exited = true
+            if (!workoutRepository.discardWorkoutIfUntouched(workoutId)) exited = before
             onLeft()
         }
     }

@@ -46,7 +46,16 @@ fun Workout.nextSet(): NextSetRef? {
  * 끝난 운동은 손대지 않았다고 보지 않는다. 모두 저장된 값으로 정하므로 앱이 꺼졌다 켜져도 판단이 같다(LOG-13).
  */
 fun Workout.isUntouched(): Boolean =
-    isInProgress && !isStarted && !isEdited && note == null &&
+    isInProgress && !isStarted && hasNoInput()
+
+/**
+ * "지난 운동 적기"로 막 만든 뒤 아무것도 넣지 않은 기록이다(#236). 고친 것([Workout.isEdited], 날짜와 시간도 든다), 완료한 세트, 메모가
+ * 하나라도 있으면 빈 기록이 아니다. 진행 중인 운동은 빈 기록으로 보지 않는다.
+ */
+fun Workout.isBlankRecord(): Boolean = !isInProgress && hasNoInput()
+
+private fun Workout.hasNoInput(): Boolean =
+    !isEdited && note == null &&
         exercises.all { exercise -> exercise.note == null && exercise.sets.none { it.isCompleted } }
 
 /**

@@ -19,7 +19,9 @@ import io.github.zzunsik.nextset.domain.model.WorkoutInProgressException
 import io.github.zzunsik.nextset.domain.model.WorkoutSummary
 import io.github.zzunsik.nextset.domain.repository.WorkoutRepository
 import io.github.zzunsik.nextset.domain.rule.fitTo
+import io.github.zzunsik.nextset.domain.rule.isBlankRecord
 import io.github.zzunsik.nextset.domain.rule.isNewRecord
+import io.github.zzunsik.nextset.domain.rule.isUntouched
 import io.github.zzunsik.nextset.domain.rule.prefillValue
 import io.github.zzunsik.nextset.domain.rule.requireSameItems
 import io.github.zzunsik.nextset.domain.rule.validate
@@ -234,7 +236,9 @@ internal class RoomWorkoutRepository(private val database: NextSetDatabase) : Wo
         database.withWriteTransaction {
             val workout = requireWorkout(workoutId)
             require(workout.finishedAt != null) { "진행 중인 운동의 시각은 여기서 고치지 않는다" }
-            workoutDao.updateWorkout(workout.copy(startedAt = startedAt.toEpochMilli(), finishedAt = finishedAt.toEpochMilli()))
+            val moved = workout.copy(startedAt = startedAt.toEpochMilli(), finishedAt = finishedAt.toEpochMilli())
+            // 날짜나 시간만 고친 새 기록도 빈 기록이 아니다(#236).
+            if (moved != workout) workoutDao.updateWorkout(moved.copy(isEdited = true))
         }
     }
 
@@ -275,8 +279,19 @@ internal class RoomWorkoutRepository(private val database: NextSetDatabase) : Wo
         }
     }
 
+    override suspend fun discardWorkoutIfUntouched(workoutId: Long): Boolean = deleteIf(workoutId) { it.isUntouched() }
+
     override suspend fun deleteWorkout(workoutId: Long) {
         workoutDao.deleteWorkout(workoutId)
+    }
+
+    override suspend fun deleteRecordIfBlank(workoutId: Long): Boolean = deleteIf(workoutId) { it.isBlankRecord() }
+
+    /** 읽기와 지우기를 한 트랜잭션에서 한다. 운동이 없으면 false다. */
+    private suspend fun deleteIf(workoutId: Long, condition: (Workout) -> Boolean): Boolean = database.withWriteTransaction {
+        val matches = database.readWorkout(workoutId)?.let(condition) == true
+        if (matches) workoutDao.deleteWorkout(workoutId)
+        matches
     }
 
     override suspend fun getPreviousSets(exerciseId: String, recordType: RecordType, before: Instant): List<SetValue> =
