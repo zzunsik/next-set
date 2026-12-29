@@ -45,6 +45,7 @@ import io.github.zzunsik.nextset.ui.routine.RevealRoutine
 import io.github.zzunsik.nextset.ui.routine.RoutineListButton
 import io.github.zzunsik.nextset.ui.routine.RoutineListHeader
 import io.github.zzunsik.nextset.ui.routine.RoutineRow
+import io.github.zzunsik.nextset.ui.routine.rememberFrontScreenHold
 import io.github.zzunsik.nextset.ui.routine.rememberNewRoutineReveal
 import io.github.zzunsik.nextset.ui.theme.NextSetTheme
 import io.github.zzunsik.nextset.ui.update.UpdateDialog
@@ -88,6 +89,7 @@ data class HomeActions(
  * [HomeViewModel]의 상태로 [HomeScreen]을 그린다. 시작한 운동은 [onOpenWorkout]으로,
  * "새 루틴"으로 만든 루틴과 메뉴의 "편집"은 [onOpenRoutine]으로 연다. [onOpenRoutine]은 열었는지를 돌려준다.
  * [isRoutineOpen]은 그 루틴의 편집이 이미 열려 있는지다. [isOnTop]은 홈이 뒤로 가기 스택의 맨 위인지다. 누를 때마다 묻는다.
+ * [awaitEdits]는 닫힌 루틴 편집이 저장과 버리기를 마칠 때까지 기다린다.
  */
 @Composable
 fun HomeRoute(
@@ -96,12 +98,15 @@ fun HomeRoute(
     onOpenRoutine: (routineId: Long, isNew: Boolean) -> Boolean,
     isRoutineOpen: (Long) -> Boolean,
     isOnTop: () -> Boolean,
+    awaitEdits: suspend () -> Unit,
     onOpenHistory: () -> Unit = {},
     now: Instant = Instant.now(),
 ) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val latest by viewModel.uiState.collectAsStateWithLifecycle()
     val currentOnOpen by rememberUpdatedState(onOpenWorkout)
     val reveal = rememberNewRoutineReveal(viewModel::hasRoutine)
+    val hold = rememberFrontScreenHold<HomeUiState>(reveal, isOnTop, awaitEdits, viewModel::hasRoutine)
+    val state = hold.held?.copy(dialog = latest.dialog) ?: latest
     LaunchedEffect(viewModel) {
         // 홈이 화면에 들어올 때마다(다른 화면에서 돌아올 때도) 다시 그려지며 여기를 지난다. 떠나는 동작을 다시 받는다(#103).
         viewModel.onShown()
@@ -131,7 +136,9 @@ fun HomeRoute(
             onDeleteRequest = viewModel::onDeleteRequest,
             onDeleteConfirm = viewModel::onDeleteConfirm,
             onNewRoutine = {
-                leaveBy { viewModel.createRoutine { id -> reveal.open(id, isRoutineOpen) { onOpenRoutine(id, true) } } }
+                leaveBy {
+                    hold.create(latest, viewModel::createRoutine) { id -> reveal.open(id, isRoutineOpen) { onOpenRoutine(id, true) } }
+                }
             },
             onPromptResume = viewModel::onPromptResume,
             onPromptFinishAndStart = viewModel::onPromptFinishAndStart,

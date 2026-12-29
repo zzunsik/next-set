@@ -1,6 +1,7 @@
 package io.github.zzunsik.nextset.ui.routine
 
 import io.github.zzunsik.nextset.domain.model.Target
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -52,5 +53,12 @@ internal class SerialWriter(scope: CoroutineScope) {
 
     fun enqueue(job: suspend () -> Unit) {
         jobs.trySend(job)
+    }
+
+    /** 지금까지 부른 쓰기가 모두 끝날 때까지 기다린다. */
+    suspend fun awaitWritten() {
+        val done = CompletableDeferred<Unit>()
+        enqueue { done.complete(Unit) }
+        done.await()
     }
 }
