@@ -251,6 +251,63 @@ class RestTimerServiceTest {
         controller.destroy()
     }
 
+    /** 세트 타이머 알림과 그 위에 뜬 휴식 알림을 둘 다 지웠다. 휴식이 끝나도 새 타이머가 시작될 때까지 알림이 없다(#226). */
+    @Test
+    fun dismissingTheRestShownOverTheSetTimerHidesTheSetTimerToo() {
+        val setTimer = app.container.setTimer
+        setTimer.start(workoutId = 1, setId = 10, seconds = 60, alertSeconds = 0)
+        val controller = Robolectric.buildService(RestTimerService::class.java).create().startCommand(0, 1)
+        idleMain()
+        swipeOngoingAway()
+        timer.start(workoutId = 1, setId = 20, seconds = 30)
+        controller.startCommand(0, 2)
+        idleMain()
+        assertEquals("새 휴식의 알림은 뜬다", REST_TITLE, ongoingTitle())
+        swipeOngoingAway()
+
+        timer.skip()
+        idleMain()
+        assertNull("휴식이 끝난 뒤", ongoing())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(59_100))
+        assertNull("세트 타이머가 끝나기 1초 전", ongoing())
+
+        timer.start(workoutId = 1, setId = 21, seconds = 30)
+        controller.startCommand(0, 3)
+        idleMain()
+        assertEquals("다음 휴식의 알림은 뜬다", REST_TITLE, ongoingTitle())
+        timer.skip()
+        setTimer.cancel()
+        idleMain()
+        controller.destroy()
+    }
+
+    /** 휴식 알림을 지운 것이 휴식이 끝난 뒤에 전해졌다. 그 자리에 새로 보이는 세트 타이머 알림은 막지 않는다(#226). */
+    @Test
+    fun aLateDismissalOfAFinishedRestDoesNotHideTheSetTimer() {
+        val setTimer = app.container.setTimer
+        setTimer.start(workoutId = 1, setId = 10, seconds = 60, alertSeconds = 0)
+        timer.start(workoutId = 1, setId = 20, seconds = 1)
+        val controller = Robolectric.buildService(RestTimerService::class.java).create().startCommand(0, 1)
+        idleMain()
+        assertEquals(REST_TITLE, ongoingTitle())
+        val dismissed: PendingIntent? = ongoing().deleteIntent
+
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        val deadline = System.nanoTime() + 10_000_000_000
+        while (timer.state.value?.finished == false && System.nanoTime() < deadline) Thread.sleep(20)
+        idleMain()
+        assertEquals(SET_TIMER_TITLE, ongoingTitle())
+        dismissed?.send()
+        idleMain()
+
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(58_100))
+        assertEquals("세트 타이머 알림은 계속 고친다", listOf(true, true), zeroShown())
+        timer.skip()
+        setTimer.cancel()
+        idleMain()
+        controller.destroy()
+    }
+
     /** 사용자가 알림을 밀어서 지운 것을 흉내 낸다. 시스템은 알림을 지우고 삭제 인텐트를 보낸다. */
     private fun swipeOngoingAway() {
         val delete = ongoing().deleteIntent

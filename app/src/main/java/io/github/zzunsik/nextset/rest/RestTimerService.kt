@@ -23,6 +23,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -71,6 +74,7 @@ class RestTimerService : Service() {
         // startForegroundService() 뒤 5초 안에 불러야 한다. 휴식과 세트 타이머가 이미 끝났어도 부른 뒤 멈춘다.
         val now = Shown(controller.state.value, setTimer.state.value, nextSet.value, controller.notificationRefreshes.value)
         ServiceCompat.startForeground(this, RestNotifications.ONGOING_ID, ongoing(now), restServiceType(Build.VERSION.SDK_INT))
+        mutableForeground.value = true
         shown = now
         // 방금 알림이 다시 보였다. 휴식이 지운 세트 타이머 위에 떴다가 먼저 끝나도, 끝난 휴식 대신 세트 타이머를 보인다.
         setTimer.onOngoingShown()
@@ -79,6 +83,7 @@ class RestTimerService : Service() {
                 combine(controller.state, setTimer.state, nextSet, controller.notificationRefreshes, ::Shown).collectLatest { current ->
                     if (stopped) return@collectLatest
                     if (!restServiceNeeded(current.rest, current.set)) {
+                        awaitBothTimersGone()
                         // 새 타이머가 시작되면 collectLatest가 이 기다림을 버린다.
                         shown?.set?.takeIf { SystemClock.elapsedRealtime() >= it.endsAt }?.let { waitForEndSound(it, current) }
                         stop()
@@ -96,6 +101,16 @@ class RestTimerService : Service() {
             }
         }
         return START_NOT_STICKY
+    }
+
+    /**
+     * 한 타이머가 다른 타이머로 이어질 때, 묶어 받은 상태에는 앞 타이머가 없어진 것만 먼저 보이고 새 타이머가 아직 없을 수 있다.
+     * 메인 스레드가 알림을 올리느라 바쁜 사이 둘이 함께 바뀌면 그렇다. 그대로 멈추면 포그라운드가 잠깐 내려갔다 돌아온다(#206).
+     * 지금 상태를 직접 보고 하나라도 있으면 기다린다. 곧 새 상태가 도착해 collectLatest가 이 기다림을 버린다.
+     * 도착하기 전에 새 타이머도 없어지면 새 상태는 오지 않으므로 되풀이해 본다.
+     */
+    private suspend fun awaitBothTimersGone() {
+        while (restServiceNeeded(controller.state.value, setTimer.state.value)) delay(STATE_RECHECK_MILLIS)
     }
 
     /** 0이 되기 직전에 알림을 한 번 더 올려 카운트다운을 "0:00" 글자로 바꾼다(#214). 그 전에 타이머가 바뀌면 collectLatest가 버린다. */
@@ -142,6 +157,7 @@ class RestTimerService : Service() {
     private fun stop() {
         if (stopped) return
         stopped = true
+        mutableForeground.value = false
         // 알림을 고치던 작업부터 끊는다. 포그라운드를 내린 뒤 도착한 갱신이 알림을 되살리지 못하게 한다.
         job?.cancel()
         job = null
@@ -155,6 +171,7 @@ class RestTimerService : Service() {
 
     override fun onDestroy() {
         running = false
+        mutableForeground.value = false
         scope.cancel()
         if (wakeLock.isHeld) wakeLock.release()
         notifications.cancelOngoing()
@@ -176,12 +193,18 @@ class RestTimerService : Service() {
         private const val TAG = "RestTimer"
         private const val WAKE_LOCK_TAG = "NextSet:RestTimer"
         private const val WAKE_LOCK_MARGIN_MILLIS = 60_000L
+        private const val STATE_RECHECK_MILLIS = 100L
         private const val LEFTOVER_CHECK_DELAY_MILLIS = 1_000L
 
         /** 서비스가 떠 있는가. 프로세스가 죽었다 살아난 뒤 다시 띄울지 정한다. */
         @Volatile
         var running: Boolean = false
             private set
+
+        private val mutableForeground = MutableStateFlow(false)
+
+        /** 서비스가 포그라운드인가. 앱이 화면에 없을 때 소리를 내도 되는지 본다(#206). */
+        val foreground: StateFlow<Boolean> = mutableForeground.asStateFlow()
     }
 }
 
