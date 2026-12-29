@@ -1,5 +1,6 @@
 package io.github.zzunsik.nextset.ui.navigation
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -11,6 +12,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.res.stringResource
 import io.github.zzunsik.nextset.R
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
@@ -33,6 +37,7 @@ import io.github.zzunsik.nextset.ui.home.HomeRoute
 import io.github.zzunsik.nextset.ui.home.HomeViewModel
 import io.github.zzunsik.nextset.ui.workout.workoutEntries
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.zzunsik.nextset.ui.routine.NewRoutineEdits
 import io.github.zzunsik.nextset.ui.routine.routineEntries
 import io.github.zzunsik.nextset.ui.settings.backupEntries
 import io.github.zzunsik.nextset.ui.settings.settingsEntries
@@ -62,14 +67,24 @@ fun NextSetNavDisplay(
 ) {
     val backStack = rememberNavBackStack(HomeKey)
     val results = remember { NavResults() }
+    val newRoutineName = stringResource(R.string.routine_new)
+    val routineEdits = viewModel { NewRoutineEdits(routineRepository, newRoutineName, createSavedStateHandle()) }
+    // 화면이 스스로 닫히지 않고 스택에서 빠지는 뒤로 가기. 화면이 그려진 뒤의 뒤로 가기는 화면이 받는다.
+    val goBack: () -> Unit = { backStack.closeTop()?.let { routineEdits.onRemoved(listOf(it), results) } }
+    // 홈에서 막 연 편집이 그려지기 전의 뒤로 가기는 시스템이 받아 앱을 닫는다. 끝난 액티비티의 스택은 돌아오지 않는다.
+    // 회전이나 시스템이 정리한 액티비티는 끝난 것이 아니고 스택이 복원되므로 버리지 않는다.
+    val activity = LocalActivity.current
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
+        if (activity?.isFinishing == true) routineEdits.onRemoved(backStack.toList(), results)
+    }
     // 알림에서 연 운동 중 화면이 끝내기 물음을 이어 갈 운동(#171). 그 화면이 읽고 비운다. 값이 아니라 상태 객체를 넘긴다:
     // 화면이 이미 맨 위면 Navigation3가 그 화면을 새 인자로 다시 그리지 않아, 화면 안에서 읽어야 바뀐 것을 본다.
     val finishRequest = rememberSaveable { mutableStateOf<Long?>(null) }
     LaunchedEffect(externalOpen) {
         when (val open = externalOpen ?: return@LaunchedEffect) {
-            is ExternalOpen.Summary -> backStack.openFromOutside(WorkoutSummaryKey(open.workoutId))
+            is ExternalOpen.Summary -> routineEdits.onRemoved(backStack.openFromOutside(WorkoutSummaryKey(open.workoutId)), results)
             is ExternalOpen.FinishWorkout -> {
-                backStack.openFromOutside(WorkoutKey(open.workoutId))
+                routineEdits.onRemoved(backStack.openFromOutside(WorkoutKey(open.workoutId)), results)
                 finishRequest.value = open.workoutId
             }
         }
@@ -77,7 +92,6 @@ fun NextSetNavDisplay(
     }
     val entries: EntryProviderScope<NavKey>.() -> Unit = {
         entry<HomeKey> {
-            val newRoutineName = stringResource(R.string.routine_new)
             val viewModel = viewModel {
                 HomeViewModel(workoutRepository, routineRepository, settingsRepository, newRoutineName, installedVersionName = installedVersionName, isFreshInstall = isFreshInstall)
             }
@@ -85,6 +99,8 @@ fun NextSetNavDisplay(
                 viewModel = viewModel,
                 onOpenWorkout = { backStack.navigate(HomeKey, WorkoutKey(it)) },
                 onOpenRoutine = { id, isNew -> backStack.navigate(HomeKey, RoutineEditKey(id, isNew)) },
+                isRoutineOpen = backStack::hasRoutineEdit,
+                isOnTop = { backStack.lastOrNull() == HomeKey },
                 onOpenHistory = { backStack.navigate(HomeKey, HistoryKey) },
             )
         }
@@ -93,7 +109,7 @@ fun NextSetNavDisplay(
             finishRequest = finishRequest,
         )
         historyEntries(backStack, results, workoutRepository, routineRepository, exerciseRepository)
-        routineEntries(backStack, results, routineRepository, exerciseRepository, settingsRepository)
+        routineEntries(backStack, results, routineRepository, exerciseRepository, settingsRepository, routineEdits)
         settingsEntries(
             backStack = backStack,
             settingsRepository = settingsRepository,
@@ -119,6 +135,7 @@ fun NextSetNavDisplay(
             results = results,
             exerciseRepository = exerciseRepository,
             modifier = contentModifier,
+            onBack = goBack,
             entries = entries,
         )
     }
@@ -127,7 +144,7 @@ fun NextSetNavDisplay(
 /**
  * [backStack]을 그리는 곳. 여러 화면이 함께 쓰는 화면(종목 고르기 등)은 여기서 잇고,
  * 부르는 쪽 화면은 [entries]로 더한다. 테스트도 이 함수로 같은 화면을 띄운다.
- * [results]는 뒤 화면이 앞 화면에 값을 돌려줄 때 쓴다.
+ * [results]는 뒤 화면이 앞 화면에 값을 돌려줄 때 쓴다. [onBack]은 화면이 받지 않은 뒤로 가기로 맨 위 화면을 닫는다. 마지막 화면은 닫지 않아야 한다([closeTop]).
  */
 @Composable
 fun NextSetNavHost(
@@ -135,6 +152,7 @@ fun NextSetNavHost(
     results: NavResults,
     exerciseRepository: ExerciseRepository,
     modifier: Modifier = Modifier,
+    onBack: () -> Unit = { backStack.closeTop() },
     entries: EntryProviderScope<NavKey>.() -> Unit,
 ) {
     // Android 8.x에서 화면이 바뀔 때 입력 칸이 저절로 포커스를 잡아 키보드가 뜨지 않게 한다(#105).
@@ -142,7 +160,7 @@ fun NextSetNavHost(
     NavDisplay(
         backStack = backStack,
         modifier = modifier,
-        onBack = { backStack.removeLastOrNull() },
+        onBack = onBack,
         // 뒤로 가기 제스처 중에 지금 화면이 줄어들며 앞 화면을 미리 보이지 않게 한다(NF-12).
         predictivePopTransitionSpec = { noPredictiveBackPreview() },
         entryDecorators = listOf(

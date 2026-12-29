@@ -87,12 +87,15 @@ data class HomeActions(
 /**
  * [HomeViewModel]의 상태로 [HomeScreen]을 그린다. 시작한 운동은 [onOpenWorkout]으로,
  * "새 루틴"으로 만든 루틴과 메뉴의 "편집"은 [onOpenRoutine]으로 연다. [onOpenRoutine]은 열었는지를 돌려준다.
+ * [isRoutineOpen]은 그 루틴의 편집이 이미 열려 있는지다. [isOnTop]은 홈이 뒤로 가기 스택의 맨 위인지다. 누를 때마다 묻는다.
  */
 @Composable
 fun HomeRoute(
     viewModel: HomeViewModel,
     onOpenWorkout: (Long) -> Unit,
     onOpenRoutine: (routineId: Long, isNew: Boolean) -> Boolean,
+    isRoutineOpen: (Long) -> Boolean,
+    isOnTop: () -> Boolean,
     onOpenHistory: () -> Unit = {},
     now: Instant = Instant.now(),
 ) {
@@ -102,15 +105,25 @@ fun HomeRoute(
     LaunchedEffect(viewModel) {
         // 홈이 화면에 들어올 때마다(다른 화면에서 돌아올 때도) 다시 그려지며 여기를 지난다. 떠나는 동작을 다시 받는다(#103).
         viewModel.onShown()
-        viewModel.openWorkout.collect { currentOnOpen(it) }
+        viewModel.openWorkout.collect {
+            currentOnOpen(it)
+            viewModel.onWorkoutOpened()
+        }
     }
+
+    /** 홈을 떠나는 버튼을 눌렀다. */
+    fun leaveBy(action: () -> Unit) {
+        if (isOnTop()) viewModel.onTappedOnTop()
+        action()
+    }
+
     HomeScreen(
         state = state,
         now = now,
         today = now.atZone(ZoneId.systemDefault()).toLocalDate(),
         actions = HomeActions(
-            onStartRoutine = viewModel::onStartRoutine,
-            onStartEmpty = viewModel::onStartEmpty,
+            onStartRoutine = { leaveBy { viewModel.onStartRoutine(it) } },
+            onStartEmpty = { leaveBy(viewModel::onStartEmpty) },
             onResume = viewModel::onResume,
             onPin = viewModel::onPin,
             onUnpin = viewModel::onUnpin,
@@ -118,7 +131,7 @@ fun HomeRoute(
             onDeleteRequest = viewModel::onDeleteRequest,
             onDeleteConfirm = viewModel::onDeleteConfirm,
             onNewRoutine = {
-                viewModel.createRoutine { id -> reveal.open(id) { onOpenRoutine(id, true) } }
+                leaveBy { viewModel.createRoutine { id -> reveal.open(id, isRoutineOpen) { onOpenRoutine(id, true) } } }
             },
             onPromptResume = viewModel::onPromptResume,
             onPromptFinishAndStart = viewModel::onPromptFinishAndStart,

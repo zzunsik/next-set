@@ -57,18 +57,33 @@ internal class RoutineListCommands(
  * 버튼을 빠르게 두 번 누르면 두 번째 누르기가 첫 번째의 저장이 끝나기 전에, 또는 화면 전환 중에 아직 보이는 화면에서 온다.
  * 그때 루틴이나 운동을 하나 더 만들거나, 막 시작한 운동을 "손대지 않은 운동"으로 보고 버리면 안 된다.
  * 시간으로 거르지 않고 화면이 다시 보이는 때로 푼다.
+ *
+ * 전환이 끝나기 전에 뒤로 가면 앞 화면이 사라진 적이 없어 다시 보이는 때도 없다. 그래서 떠나는 일이 끝났는지([settle])를
+ * 적어 두고, 뒤로 가기 스택의 맨 위로 돌아온 화면을 누르면([resetIfSettled]) 푼다(#232).
  */
 internal class LeaveGuard {
     private var leaving = false
+    private var settled = false
 
     /** 떠나는 동작을 받는다. 이미 받았으면 false다. */
     fun begin(): Boolean {
         if (leaving) return false
         leaving = true
+        settled = false
         return true
     }
 
     fun reset() {
         leaving = false
+    }
+
+    /** 떠나는 일이 끝났다. 다른 화면을 열었거나 열지 못했다. 앞 화면은 아직 보일 수 있어 풀지는 않는다. */
+    fun settle() {
+        settled = true
+    }
+
+    /** 스택의 맨 위에 있는 화면을 눌렀다. 떠나는 일이 끝났는데도 맨 위면 돌아온 것이다. 저장 중이면 풀지 않는다. */
+    fun resetIfSettled() {
+        if (settled) reset()
     }
 }
