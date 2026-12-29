@@ -14,7 +14,7 @@ lifecycle = "2.11.0"
 kotlinxSerialization = "1.13.0"
 kotlinxCoroutines = "1.11.0"
 androidxTestCore = "1.7.0"
-roborazzi = "1.82.0"
+roborazzi = "1.84.0"
 reorderable = "3.1.0"
 
 [libraries]
