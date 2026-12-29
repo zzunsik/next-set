@@ -232,13 +232,26 @@ class QuickBackTest {
 
     // --- #233 leave를 거치지 않고 닫힌 편집
 
+    /** 스택에 홈만 있던 동안에는 앱이 뒤로 가기를 받지 않아, 편집이 그려지기 전의 뒤로 가기가 앱을 닫는다. */
     @Test
     fun homeBackBeforeTheEditorIsDrawnLeavesNoBlankRoutine() {
         openHome()
         openAndGoBack(0) { tap(newRoutine) }
-        resumeClock()
-        assertEquals(0, count(nameField))
-        assertEquals(listOf("가슴", "등"), names())
+        assertTrue("앱이 닫힌다", compose.activity.isFinishing)
+        compose.activityRule.scenario.close()
+        assertNamesBecome("가슴", "등")
+    }
+
+    /** 앱이 닫혀도 이름을 넣은 새 루틴은 남는다. */
+    @Test
+    fun namedRoutineIsKeptWhenTheAppIsClosed() {
+        openNewRoutineEditor()
+        type("새 루틴")
+        settle()
+        compose.runOnUiThread { compose.activity.finish() }
+        compose.activityRule.scenario.close()
+        Thread.sleep(500)
+        assertNamesBecome("가슴", "등", "새 루틴")
     }
 
     @Test
@@ -251,8 +264,8 @@ class QuickBackTest {
     }
 
     @Test
-    fun homeNewRoutineWorksAfterGoingBackBeforeTheEditorIsDrawn() {
-        openHome()
+    fun routineTabNewRoutineWorksAfterGoingBackBeforeTheEditorIsDrawn() {
+        openRoutineTab()
         assertNewRoutineOpensAgain(0)
     }
 
@@ -268,12 +281,17 @@ class QuickBackTest {
             compose.activity.finish()
             gate.complete(Unit)
         }
+        assertNamesBecome("가슴", "등")
+    }
+
+    /** 화면이 사라진 뒤에도 메인 스레드를 돌리며 루틴이 [expected]가 되기를 기다린다. */
+    private fun assertNamesBecome(vararg expected: String) {
         val deadline = System.nanoTime() + TIMEOUT * 1_000_000
-        while (names().size > 2 && System.nanoTime() < deadline) {
+        while (names() != expected.toList() && System.nanoTime() < deadline) {
             ShadowLooper.idleMainLooper()
             Thread.sleep(20)
         }
-        assertEquals(listOf("가슴", "등"), names())
+        assertEquals(expected.toList(), names())
     }
 
     /** 루틴을 저장한 뒤 [gate]가 열릴 때까지 식별자를 돌려주지 않는 저장소. */
