@@ -15,8 +15,11 @@ fun MutableList<NavKey>.navigate(from: NavKey, to: NavKey): Boolean {
     return true
 }
 
-/** [key] 화면 위에 다른 화면이 열려 있다. 전환 중에는 [key] 화면이 아직 그려져 있을 수 있다. 스택에서 이미 빠진 화면이면 false다(#238). */
-fun List<NavKey>.isCovered(key: NavKey): Boolean = key in this && last() != key
+/**
+ * 스택의 [index] 자리에 있던 [key] 화면 위에 다른 화면이 열려 있다. 전환 중에는 [key] 화면이 아직 그려져 있을 수 있다. 스택에서 이미 빠진
+ * 화면이면 false다(#238). 기록 상세 > 종목별 기록 > 같은 기록 상세처럼 같은 키가 두 번 있을 수 있어, 키가 있는지가 아니라 그 자리를 본다.
+ */
+fun List<NavKey>.isCovered(key: NavKey, index: Int): Boolean = index in 0 until lastIndex && this[index] == key
 
 /** [routineId]의 루틴 편집이 스택에 있다. 그 위에 종목 고르기 같은 화면이 떠 있어도 true다. */
 fun List<NavKey>.hasRoutineEdit(routineId: Long): Boolean = any { it is RoutineEditKey && it.routineId == routineId }

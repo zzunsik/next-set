@@ -2,7 +2,6 @@ package io.github.zzunsik.nextset.ui.exercise
 
 import io.github.zzunsik.nextset.ui.navigation.ExerciseHistoryKey
 
-import androidx.compose.runtime.remember
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
@@ -17,6 +16,7 @@ import io.github.zzunsik.nextset.ui.navigation.close
 import io.github.zzunsik.nextset.ui.navigation.leaveRequestKey
 import io.github.zzunsik.nextset.ui.navigation.navigate
 import io.github.zzunsik.nextset.ui.navigation.pickedExercisesKey
+import io.github.zzunsik.nextset.ui.navigation.returnedToKey
 
 /** 종목 추가·수정이 새로 만든 종목의 식별자를 종목 고르기에 돌려주는 키. 종목 고르기는 한 번에 하나만 열린다. */
 internal val CreatedExerciseKey = ResultKey<String>("exercise-form/created")
@@ -39,12 +39,11 @@ fun EntryProviderScope<NavKey>.exerciseEntries(
         results.ResultEffect(CreatedExerciseKey) { id -> viewModel.onExerciseCreated(id) }
         // "n개 추가"로 돌아간 화면. 고르기가 사라지는 동안에는 고르기의 뒤로 버튼이 눌리는데, 이때의 누르기는 처음 누른 것이라 돌아간 화면을
         // 나간다(#238). 한 번만 넘긴다. 뒤로 가기로 닫힌 고르기의 뒤로 버튼은 두 번 눌린 것이라 넘기지 않는다(#103).
-        val returnedTo = remember { arrayOfNulls<NavKey>(1) }
+        val returnedTo = returnedToKey(key)
         ExercisePickerRoute(
             viewModel = viewModel,
             onBack = {
-                val caller = returnedTo[0]
-                returnedTo[0] = null
+                val caller = results.take(returnedTo)
                 if (!backStack.close(key) && caller != null && backStack.lastOrNull() == caller) {
                     results.put(leaveRequestKey(caller), Unit)
                 }
@@ -53,7 +52,7 @@ fun EntryProviderScope<NavKey>.exerciseEntries(
                 // 맨 위일 때만 값을 놓고 닫는다. "n개 추가"를 두 번 눌러도 부른 화면(루틴 편집 등)까지 닫히지 않는다(#103).
                 if (backStack.lastOrNull() == key) {
                     results.put(pickedExercisesKey(key.resultName), ids)
-                    if (backStack.close(key)) returnedTo[0] = backStack.lastOrNull()
+                    if (backStack.close(key)) backStack.lastOrNull()?.let { results.put(returnedTo, it) }
                 }
             },
             onNewExercise = { name -> backStack.navigate(key, ExerciseFormKey(initialName = name)) },

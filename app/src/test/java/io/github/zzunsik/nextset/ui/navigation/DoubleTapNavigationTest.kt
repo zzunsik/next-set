@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -19,8 +20,14 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import io.github.zzunsik.nextset.R
 import io.github.zzunsik.nextset.data.repository.TestDbRule
+import io.github.zzunsik.nextset.data.repository.TestExercises.BENCH
+import io.github.zzunsik.nextset.data.repository.at
+import io.github.zzunsik.nextset.data.repository.finishedWorkout
+import io.github.zzunsik.nextset.data.repository.wr
 import io.github.zzunsik.nextset.ui.exercise.EXERCISE_LIST_TAG
 import io.github.zzunsik.nextset.ui.exercise.TestExercises.pushUp
+import io.github.zzunsik.nextset.ui.history.EXERCISE_HISTORY_LIST_TAG
+import io.github.zzunsik.nextset.ui.history.REPORT_LIST_TAG
 import io.github.zzunsik.nextset.ui.home.HOME_LIST_TAG
 import io.github.zzunsik.nextset.ui.routine.FakeRoutineRepository
 import io.github.zzunsik.nextset.ui.routine.ROUTINE_EDIT_LIST_TAG
@@ -265,6 +272,44 @@ class DoubleTapNavigationTest {
         compose.onNodeWithText("Test Library").assertIsDisplayed()
         back()
         waitFor(hasText(text(R.string.nav_home)))
+    }
+
+    /**
+     * 기록 상세에서 종목별 기록을 거쳐 같은 기록을 다시 열면 스택에 같은 키가 두 번 있다. 위의 기록 상세를 나가는 중에 뒤로 버튼이 또 눌려도
+     * 종목별 기록까지 닫지 않는다(#238).
+     */
+    @Test
+    fun doubleTapOnBackClosesOnlyTheUpperOfTwoSameRecords() {
+        runBlocking {
+            db.seed()
+            db.finishedWorkout(at(0), mapOf(BENCH to listOf(wr(60_000, 10))))
+        }
+        show(realHome = true)
+        val row = button(R.string.workout_empty_title)
+        val exercise = hasText("테스트 벤치") and hasClickAction()
+        val record = hasTestTag(REPORT_LIST_TAG)
+        val exerciseHistory = hasTestTag(EXERCISE_HISTORY_LIST_TAG)
+        compose.onNode(hasText(text(R.string.nav_history)) and isSelectable()).performClick()
+        waitFor(row)
+        compose.onNode(row).performClick()
+        waitFor(record)
+        compose.waitForIdle()
+        compose.onNode(record).performScrollToNode(exercise)
+        compose.onNode(exercise).performClick()
+        waitFor(exerciseHistory)
+        compose.waitForIdle()
+        compose.onNode(exerciseHistory).performScrollToNode(row)
+        compose.onNode(row).performClick()
+        waitFor(record)
+        compose.waitForIdle()
+
+        staleTap(hasContentDescription(text(R.string.navigate_back)), opened = exerciseHistory)
+
+        compose.onNode(exerciseHistory).assertIsDisplayed()
+        // 종목별 기록 밑에는 처음 연 기록 상세가 그대로 있다.
+        back()
+        waitFor(record)
+        compose.onNode(record).assertIsDisplayed()
     }
 
     private companion object {

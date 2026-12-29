@@ -18,6 +18,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToNode
@@ -31,6 +32,7 @@ import io.github.zzunsik.nextset.data.repository.finishedWorkout
 import io.github.zzunsik.nextset.data.repository.wr
 import io.github.zzunsik.nextset.domain.model.Workout
 import io.github.zzunsik.nextset.domain.repository.WorkoutRepository
+import io.github.zzunsik.nextset.ui.history.EXERCISE_HISTORY_LIST_TAG
 import io.github.zzunsik.nextset.ui.history.REPORT_LIST_TAG
 import io.github.zzunsik.nextset.ui.home.HOME_LIST_TAG
 import io.github.zzunsik.nextset.ui.routine.ROUTINE_EDIT_LIST_TAG
@@ -60,6 +62,7 @@ import org.robolectric.shadows.ShadowDialog
  * - 열리는 중의 시스템 뒤로 가기는 고르기만 닫는다.
  * - "n개 추가"로 닫히는 중의 화면 뒤로 버튼은 부른 화면을 나간다. 고른 종목은 저장된다.
  * - 뒤로 버튼으로 닫히는 고르기의 뒤로 버튼은 두 번 눌린 것이라 부른 화면을 닫지 않는다(#103).
+ * - 같은 기록 상세가 스택에 두 번 있어도 위의 것만 다룬다.
  *
  * 앱의 화면 이동과 메모리 데이터베이스의 진짜 저장소로 돌린다. 시계를 멈춰 전환 중간에 누른다. 이름과 값은 지어낸 것이다.
  */
@@ -582,6 +585,194 @@ class BackDuringPickerTest {
         settle()
         leaveThenOpenAndCloseThePicker(gate)
         assertEquals(listOf(BENCH), exerciseIds(records().single()))
+    }
+
+    // --- "1개 추가"로 닫힌 고르기를 전환 중에 다시 열었다. 다시 연 고르기는 뒤로 가기로 닫혔으므로 뒤로 버튼은 두 번 눌린 것이다
+
+    /** 다시 연 고르기를 시스템 뒤로 가기로 닫은 뒤 사라지는 고르기의 뒤로 버튼을 누른다. 부른 화면에 머문다. */
+    private fun reopenWhileReturning() {
+        pickBench()
+        val back = clickOf(backButton)
+        addAndReturnHalfway()
+        tap(addExercise)
+        advanceFrames(2)
+        systemBack()
+        advanceFrames(2)
+        compose.runOnUiThread { back() }
+        resumeClock()
+        assertBackOnCaller()
+    }
+
+    @Test
+    fun backButtonOfAReopenedPickerKeepsTheRoutine() {
+        openRoutineEditor()
+        reopenWhileReturning()
+        assertEquals(listOf(BENCH), routineExercises())
+    }
+
+    @Test
+    fun backButtonOfAReopenedPickerKeepsTheWorkout() {
+        openWorkout()
+        reopenWhileReturning()
+        assertEquals(listOf(BENCH), exerciseIds(inProgress()))
+    }
+
+    // --- 스택이 [기록, 종목별 기록, 같은 기록]이다. 두 기록 상세의 키가 같다
+
+    private val exerciseHistory = hasTestTag(EXERCISE_HISTORY_LIST_TAG)
+    private val recordRow by lazy { button(R.string.workout_empty_title) }
+    private val benchHeader = hasText("테스트 벤치") and hasClickAction()
+
+    /** 두 목록 모두 새 기록이 위에 있다. 첫 줄이 [finishedId]다. */
+    private fun tapNewestRecord() {
+        val action = compose.onAllNodes(recordRow).onFirst().fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+        compose.runOnUiThread { action() }
+    }
+
+    /** 아래의 기록 상세를 연다. 더 오래된 기록이 있어 [BENCH]를 또 더하면 그 값으로 채운 세트가 들어간다. */
+    private fun openFinishedRecord() {
+        runBlocking { db.finishedWorkout(at(-10_000), mapOf(BENCH to listOf(wr(50_000, 10)))) }
+        show()
+        tap(tab(R.string.nav_history))
+        waitFor(recordRow)
+        waitGone(home)
+        tapNewestRecord()
+        waitFor(benchHeader)
+        waitGone(addPast)
+        settle()
+    }
+
+    /** 종목별 기록을 거쳐 위의 기록 상세를 연다. */
+    private fun openTheSameRecordAgain() {
+        openFinishedRecord()
+        tap(benchHeader)
+        waitFor(exerciseHistory)
+        waitGone(benchHeader)
+        settle()
+        tapNewestRecord()
+        waitFor(benchHeader)
+        waitGone(exerciseHistory)
+        settle()
+    }
+
+    /** 위의 기록 상세를 수정 상태로 바꾼다. */
+    private fun editTheSameRecordAgain() {
+        openTheSameRecordAgain()
+        caller = hasText(string(R.string.report_edit_done))
+        tap(button(R.string.report_edit))
+        waitFor(caller)
+        settle()
+        compose.onNodeWithTag(REPORT_LIST_TAG).performScrollToNode(addExercise)
+        settle()
+    }
+
+    private fun assertOnExerciseHistory() {
+        assertEquals("종목별 기록이 보인다", 1, count(exerciseHistory))
+        assertEquals("기록 상세가 닫혔다", 0, count(hasTestTag(REPORT_LIST_TAG)))
+    }
+
+    private fun finishedExercises() =
+        exerciseIds(runBlocking { db.workouts.observeFinishedWorkouts().first() }.single { it.id == finishedId })
+
+    @Test
+    fun backButtonTouchedTwiceClosesOnlyTheUpperRecord() {
+        openTheSameRecordAgain()
+        val position = backButtonPosition()
+        stopClock()
+        touch(position)
+        advanceFrames(FRAMES_HALFWAY)
+        assertEquals("사라지는 기록 상세가 아직 그려져 있다", 1, count(benchHeader))
+        touch(position)
+        resumeClock()
+        assertOnExerciseHistory()
+    }
+
+    private fun backButtons() = compose.onAllNodes(backButton).fetchSemanticsNodes()
+
+    /** 아래의 기록 상세가 사라지기 전에 위의 기록 상세가 열리면 두 화면이 화면 상태를 함께 쓴다. 그래도 한 화면만 닫는다. */
+    @Test
+    fun backButtonPressedTwiceRightAfterReopeningClosesOnlyTheUpperRecord() {
+        openFinishedRecord()
+        val below = backButtons().single().id
+        stopClock()
+        tap(benchHeader)
+        advanceFrames(FRAMES_HALFWAY)
+        val exerciseHistoryBack = backButtons().single { it.id != below }.id
+        tapNewestRecord()
+        advanceFrames(FRAMES_HALFWAY)
+        val back = backButtons().single { it.id != exerciseHistoryBack }.config[SemanticsActions.OnClick].action!!
+        compose.runOnUiThread { back() }
+        advanceFrames(2)
+        compose.runOnUiThread { back() }
+        resumeClock()
+        assertOnExerciseHistory()
+    }
+
+    /** 이미 닫힌 화면이 받은 시스템 뒤로 가기는 버튼과 같이 아무것도 하지 않는다. 같은 키가 한 번만 있을 때와 같다. */
+    @Test
+    fun twoSystemBacksWhileTheUpperRecordClosesStayOnTheExerciseHistory() {
+        openTheSameRecordAgain()
+        stopClock()
+        systemBack()
+        advanceFrames(FRAMES_HALFWAY)
+        assertEquals("사라지는 기록 상세가 아직 그려져 있다", 1, count(benchHeader))
+        systemBack()
+        resumeClock()
+        assertOnExerciseHistory()
+    }
+
+    /** 밑의 기록 상세도 돌아온 뒤에는 그대로 움직인다. */
+    @Test
+    fun theLowerRecordWorksAfterTheUpperOneIsClosed() {
+        openTheSameRecordAgain()
+        systemBack()
+        settle()
+        systemBack()
+        settle()
+        caller = hasText(string(R.string.report_edit_done))
+        tap(button(R.string.report_edit))
+        waitFor(caller)
+        settle()
+        compose.onNodeWithTag(REPORT_LIST_TAG).performScrollToNode(addExercise)
+        assertSystemBackClosesTheOpeningPicker()
+        systemBack()
+        settle()
+        assertEquals("기록 목록이 보인다", 1, count(addPast))
+    }
+
+    @Test
+    fun systemBackWhileThePickerOpensReturnsToTheUpperRecord() {
+        editTheSameRecordAgain()
+        assertSystemBackClosesTheOpeningPicker()
+        systemBack()
+        settle()
+        assertOnExerciseHistory()
+        assertEquals(listOf(BENCH), finishedExercises())
+    }
+
+    @Test
+    fun systemBackBeforeThePickerIsDrawnReturnsToTheUpperRecord() {
+        editTheSameRecordAgain()
+        assertSystemBackClosesTheUndrawnPicker()
+        systemBack()
+        settle()
+        assertOnExerciseHistory()
+    }
+
+    @Test
+    fun backButtonWhileReturningToTheUpperRecordLeavesOnlyIt() {
+        editTheSameRecordAgain()
+        touchBackWhileReturning()
+        assertOnExerciseHistory()
+        assertEquals("고른 종목이 저장됐다", listOf(BENCH, BENCH), finishedExercises())
+    }
+
+    @Test
+    fun backButtonBeforeTheUpperRecordIsDrawnSavesAndLeavesOnlyIt() {
+        editTheSameRecordAgain()
+        pressBackBeforeTheCallerIsDrawn()
+        assertOnExerciseHistory()
+        assertEquals(listOf(BENCH, BENCH), finishedExercises())
     }
 
     // --- 고른 종목을 지키는 `leave`와 저장(PR #250 검증의 4번, 5번)

@@ -3,6 +3,8 @@ package io.github.zzunsik.nextset.ui.navigation
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.navigation3.runtime.NavKey
 import io.github.zzunsik.nextset.ui.component.LocalBackWhileCovered
 
@@ -13,7 +15,7 @@ import io.github.zzunsik.nextset.ui.component.LocalBackWhileCovered
  *
  * - 이 화면이 맨 위다: [onLeave]로 나간다.
  * - 이 화면 위에 다른 화면이 열렸다: 나가는 것이 아니다. [closeTop]으로 위의 화면을 닫는다. 숫자판이 받은 뒤로 가기도 같다.
- * - 이 화면이 스택에서 이미 빠졌다: 닫히는 중에 또 눌린 것이라 아무것도 하지 않는다(#103).
+ * - 이 화면이 스택에서 이미 빠졌다: 닫히는 중에 또 눌린 것이라 아무것도 하지 않는다(#103). 밑에 같은 키의 화면이 있어도 같다.
  *
  * "n개 추가"로 닫힌 고르기의 뒤로 버튼은 [leaveRequestKey]로 넘어온다.
  *
@@ -29,8 +31,14 @@ internal fun PickerCaller(
     onLeave: () -> Unit,
     content: @Composable (onBack: () -> Unit) -> Unit,
 ) {
+    // 스택에서 이 화면의 자리. 같은 키가 스택에 두 번 있으면 키만으로는 가려진 것과 빠진 것을 가르지 못한다. 맨 위에 그려질 때마다 다시 적는다.
+    // 그려진 화면에만 둔다. ViewModel과 저장되는 상태는 키가 같은 두 화면이 함께 쓴다. 회전 등으로 화면이 다시 만들어지면 맨 위 화면만 그려진다.
+    val place = remember { intArrayOf(backStack.lastIndexOf(key)) }
+    val top = backStack.lastIndex
+    val isOnTop = backStack.lastOrNull() == key
+    SideEffect { if (isOnTop) place[0] = top }
     val closeCover = {
-        val covered = backStack.isCovered(key)
+        val covered = backStack.isCovered(key, place[0])
         if (covered) closeTop()
         covered
     }
@@ -50,3 +58,10 @@ internal fun PickerCaller(
  * 그 전에 화면이 스택에서 빠지면 스택을 고치는 쪽이 지운다.
  */
 internal fun leaveRequestKey(key: NavKey) = ResultKey<Unit>("leave/$key")
+
+/**
+ * [picker]가 "n개 추가"로 닫혀 돌아간 화면. 사라지는 고르기의 뒤로 버튼이 꺼내 [leaveRequestKey]로 넘긴다.
+ * 고르기를 전환 중에 다시 열면 같은 고르기가 이어서 그려지므로, 다른 길(뒤로 가기, 알림)로 닫힐 때 지운다. 남겨 두면 그 뒤의 뒤로 버튼이
+ * 두 번 눌린 것인데도(#103) 부른 화면까지 닫는다.
+ */
+internal fun returnedToKey(picker: NavKey) = ResultKey<NavKey>("returned/$picker")

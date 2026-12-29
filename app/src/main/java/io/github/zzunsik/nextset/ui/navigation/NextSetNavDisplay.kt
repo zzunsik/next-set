@@ -79,7 +79,10 @@ fun NextSetNavDisplay(
         routineEdits.onRemoved(keys, results)
         records.onRemoved(keys, results) { backStack }
         // 나가기 전에 닫힌 화면을 다시 열었을 때 저절로 나가지 않게 한다(#238).
-        keys.forEach { results.take(leaveRequestKey(it)) }
+        keys.forEach {
+            results.take(leaveRequestKey(it))
+            results.take(returnedToKey(it))
+        }
     }
     // 화면이 스스로 닫히지 않고 스택에서 빠지는 뒤로 가기. 화면이 그려진 뒤의 뒤로 가기는 화면이 받는다.
     val goBack: () -> Unit = { backStack.closeTop()?.let { onRemoved(listOf(it)) } }
