@@ -63,6 +63,7 @@ fun EntryProviderScope<NavKey>.routineEntries(
         RoutineListRoute(
             viewModel = viewModel,
             onOpenRoutine = { id, isNew -> backStack.navigate(RoutineListKey, RoutineEditKey(id, isNew)) },
+            isOnTop = { backStack.lastOrNull() == RoutineListKey },
         )
     }
     entry<RoutineEditKey> { key ->

@@ -85,6 +85,7 @@ fun NextSetNavDisplay(
                 viewModel = viewModel,
                 onOpenWorkout = { backStack.navigate(HomeKey, WorkoutKey(it)) },
                 onOpenRoutine = { id, isNew -> backStack.navigate(HomeKey, RoutineEditKey(id, isNew)) },
+                isOnTop = { backStack.lastOrNull() == HomeKey },
                 onOpenHistory = { backStack.navigate(HomeKey, HistoryKey) },
             )
         }

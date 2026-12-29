@@ -48,9 +48,16 @@ data class RoutineListActions(
     val onDeleteDismiss: () -> Unit = {},
 )
 
-/** [RoutineListViewModel]의 상태로 [RoutineListScreen]을 그린다. 루틴 편집은 [onOpenRoutine]으로 열고, 열었는지를 돌려받는다. */
+/**
+ * [RoutineListViewModel]의 상태로 [RoutineListScreen]을 그린다. 루틴 편집은 [onOpenRoutine]으로 열고, 열었는지를 돌려받는다.
+ * [isOnTop]은 루틴 화면이 뒤로 가기 스택의 맨 위인지다. 누를 때마다 묻는다.
+ */
 @Composable
-fun RoutineListRoute(viewModel: RoutineListViewModel, onOpenRoutine: (routineId: Long, isNew: Boolean) -> Boolean) {
+fun RoutineListRoute(
+    viewModel: RoutineListViewModel,
+    onOpenRoutine: (routineId: Long, isNew: Boolean) -> Boolean,
+    isOnTop: () -> Boolean,
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val reveal = rememberNewRoutineReveal(viewModel::hasRoutine)
     // 루틴 편집에서 돌아올 때도 다시 그려지며 여기를 지난다.
@@ -61,6 +68,7 @@ fun RoutineListRoute(viewModel: RoutineListViewModel, onOpenRoutine: (routineId:
         actions = RoutineListActions(
             onEdit = { onOpenRoutine(it, false) },
             onNew = {
+                if (isOnTop()) viewModel.onTappedOnTop()
                 viewModel.createRoutine { id -> reveal.open(id) { onOpenRoutine(id, true) } }
             },
             onPin = viewModel::onPin,

@@ -195,6 +195,12 @@ class HomeViewModel(
         shownAt.value = clock()
     }
 
+    /** 홈이 뒤로 가기 스택의 맨 위일 때 눌렸다. 전환 중에 돌아왔으면 [onShown]이 불리지 않아 여기서 다시 받는다(#232). */
+    fun onTappedOnTop() = leaving.resetIfSettled()
+
+    /** [openWorkout]의 운동을 화면이 처리했다. */
+    fun onWorkoutOpened() = leaving.settle()
+
     /** 떠나지 않고 묻는다. 물음이 떠 있는 동안 다른 버튼은 가려진다. */
     private fun ask(prompt: HomeDialog.InProgress) {
         leaving.reset()
@@ -284,7 +290,7 @@ class HomeViewModel(
 
     /** "새 루틴"과 "루틴 만들기". [onCreated]는 만든 루틴의 편집을 열고, 열었는지를 돌려준다. 열지 못하면 만든 루틴을 버린다(#223). */
     fun createRoutine(onCreated: (Long) -> Boolean) {
-        if (leaving.begin()) commands.create(onCreated)
+        if (leaving.begin()) commands.create { id -> onCreated(id).also { leaving.settle() } }
     }
 
     suspend fun hasRoutine(routineId: Long): Boolean = commands.exists(routineId)

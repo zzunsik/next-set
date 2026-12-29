@@ -57,6 +57,9 @@ class RoutineListViewModel(
     /** 루틴 화면이 보인다(처음, 또는 루틴 편집에서 돌아와서). "새 루틴"을 다시 받는다(#103). */
     fun onShown() = leaving.reset()
 
+    /** 루틴 화면이 뒤로 가기 스택의 맨 위일 때 눌렸다. 전환 중에 돌아왔으면 [onShown]이 불리지 않아 여기서 다시 받는다(#232). */
+    fun onTappedOnTop() = leaving.resetIfSettled()
+
     fun onPin(routineId: Long) = commands.pin(routineId)
 
     fun onUnpin() = commands.unpin()
@@ -77,7 +80,7 @@ class RoutineListViewModel(
 
     /** "새 루틴"과 "루틴 만들기". 빠르게 두 번 눌러도 하나만 만든다(#103). [onCreated]는 만든 루틴의 편집을 열고, 열었는지를 돌려준다. 열지 못하면 만든 루틴을 버린다(#223). */
     fun createRoutine(onCreated: (Long) -> Boolean) {
-        if (leaving.begin()) commands.create(onCreated)
+        if (leaving.begin()) commands.create { id -> onCreated(id).also { leaving.settle() } }
     }
 
     suspend fun hasRoutine(routineId: Long): Boolean = commands.exists(routineId)
