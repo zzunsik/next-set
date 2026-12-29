@@ -167,7 +167,7 @@ class AppContainer(context: Context) {
         SetTimerController(
             engine = SetTimerEngine(SystemClock::elapsedRealtime),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-            effects = AndroidSetTimerEffects(appContext),
+            effects = AndroidSetTimerEffects(appContext, appVisible = { restTimer.isAppVisible }),
             complete = { state ->
                 setTimerCompletion(state)?.also { done ->
                     notificationSetActions.onSetTimerCompleted(done, appVisible = restTimer.isAppVisible)
