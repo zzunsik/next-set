@@ -47,6 +47,16 @@ class BackStackMovesTest {
         assertEquals(listOf(home, picker), stack)
     }
 
+    /** 스택이 비면 `NavDisplay`가 앱을 멈춘다(#237). 바꾸기는 화면이 하나여도 된다. */
+    @Test
+    fun theLastScreenIsNeverClosed() {
+        val stack = mutableListOf<NavKey>(home)
+        assertFalse(stack.close(home))
+        assertEquals(listOf(home), stack)
+        assertTrue(stack.replace(home, edit))
+        assertEquals(listOf(edit), stack)
+    }
+
     /** 화면 코드는 스택을 직접 add·remove하지 않고 위 함수만 쓴다. 이동 함수와 탭, 시스템 뒤로 가기를 다루는 곳만 예외다. */
     @Test
     fun screensDoNotChangeTheBackStackDirectly() {

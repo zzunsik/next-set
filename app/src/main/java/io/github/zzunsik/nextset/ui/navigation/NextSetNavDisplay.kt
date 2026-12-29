@@ -70,7 +70,7 @@ fun NextSetNavDisplay(
     val newRoutineName = stringResource(R.string.routine_new)
     val routineEdits = viewModel { NewRoutineEdits(routineRepository, newRoutineName, createSavedStateHandle()) }
     // 화면이 스스로 닫히지 않고 스택에서 빠지는 뒤로 가기. 화면이 그려진 뒤의 뒤로 가기는 화면이 받는다.
-    val goBack: () -> Unit = { backStack.removeLastOrNull()?.let { routineEdits.onRemoved(listOf(it), results) } }
+    val goBack: () -> Unit = { backStack.closeTop()?.let { routineEdits.onRemoved(listOf(it), results) } }
     // 홈에서 막 연 편집이 그려지기 전의 뒤로 가기는 시스템이 받아 앱을 닫는다. 끝난 액티비티의 스택은 돌아오지 않는다.
     // 회전이나 시스템이 정리한 액티비티는 끝난 것이 아니고 스택이 복원되므로 버리지 않는다.
     val activity = LocalActivity.current
@@ -144,7 +144,7 @@ fun NextSetNavDisplay(
 /**
  * [backStack]을 그리는 곳. 여러 화면이 함께 쓰는 화면(종목 고르기 등)은 여기서 잇고,
  * 부르는 쪽 화면은 [entries]로 더한다. 테스트도 이 함수로 같은 화면을 띄운다.
- * [results]는 뒤 화면이 앞 화면에 값을 돌려줄 때 쓴다. [onBack]은 화면이 받지 않은 뒤로 가기로 맨 위 화면을 닫는다.
+ * [results]는 뒤 화면이 앞 화면에 값을 돌려줄 때 쓴다. [onBack]은 화면이 받지 않은 뒤로 가기로 맨 위 화면을 닫는다. 마지막 화면은 닫지 않아야 한다([closeTop]).
  */
 @Composable
 fun NextSetNavHost(
@@ -152,7 +152,7 @@ fun NextSetNavHost(
     results: NavResults,
     exerciseRepository: ExerciseRepository,
     modifier: Modifier = Modifier,
-    onBack: () -> Unit = { backStack.removeLastOrNull() },
+    onBack: () -> Unit = { backStack.closeTop() },
     entries: EntryProviderScope<NavKey>.() -> Unit,
 ) {
     // Android 8.x에서 화면이 바뀔 때 입력 칸이 저절로 포커스를 잡아 키보드가 뜨지 않게 한다(#105).
