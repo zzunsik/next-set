@@ -22,7 +22,9 @@ import io.github.zzunsik.nextset.ui.routine.SerialWriter
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -35,7 +37,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 진행 중인 운동의 이어서 하기 카드(HOME-06, LOG-13). */
 data class InProgressWorkoutUi(
@@ -102,7 +106,7 @@ data class HomeUiState(
  * - 진행 중인 운동이 있으면 맨 위가 이어서 하기 카드다(HOME-06). 이때 루틴 행이나 "빈 운동 시작"을 누르면
  *   바로 시작하지 않고 묻는다(HOME-01의 예외). 묻는 것은 손댄 운동일 때뿐이고, 손대지 않은 운동은 묻지 않고 버린 뒤
  *   시작한다(docs/DESIGN.md "진행 중인 운동이 있을 때 다른 루틴을 시작하려 하면"). 손대지 않은 운동은 보통 운동 중
- *   화면을 나갈 때 이미 버려지지만, 뒤로 가기가 아닌 길(앱 전환 뒤 프로세스 종료 등)로 남을 수 있다.
+ *   화면을 나갈 때 이미 버려지지만, 앱 전환 뒤 프로세스가 끝나는 것처럼 화면을 나가지 않은 채 남을 수 있다.
  *
  * @param newRoutineName "새 루틴"으로 만든 루틴의 이름. 문자열 리소스에서 받는다(NF-03).
  * @param installedVersionName 설치된 앱의 versionName. 있으면 설정 저장소의 마지막 확인 결과로 새 버전 안내를 만든다(UPD-05).
@@ -224,7 +228,8 @@ class HomeViewModel(
                     ask(HomeDialog.InProgress(inProgress.copy(untouched = false), pending))
                     return@launch
                 }
-                if (stored?.isUntouched() == true) workoutRepository.discardWorkout(stored.id)
+                // 막 닫힌 운동 중 화면도 같은 운동을 버리는 중일 수 있다(#236). 이미 없으면 아무것도 하지 않는다.
+                workoutRepository.discardWorkoutIfUntouched(inProgress.workoutId)
                 start(pending)
             }
             else -> ask(HomeDialog.InProgress(inProgress, pending))
@@ -302,18 +307,25 @@ class HomeViewModel(
         return false
     }
 
-    /** 그 사이에 다른 곳에서 운동이 시작됐으면 새로 시작하지 않고 그 운동을 이어서 한다. */
+    /**
+     * 그 사이에 다른 곳에서 운동이 시작됐으면 새로 시작하지 않고 그 운동을 이어서 한다.
+     * 저장하는 사이 이 화면 상태가 사라졌으면(앱이 닫힘) 열 화면이 없으므로 손대지 않은 운동을 버린다. 저장한 뒤 취소되면 식별자를 잃어
+     * 버릴 수 없으므로 여기는 취소하지 않는다(#236, 새 루틴의 [RoutineListCommands.create]와 같다).
+     */
     private fun start(pending: PendingStart) {
         viewModelScope.launch {
-            val id = try {
-                when (pending) {
-                    is PendingStart.FromRoutine -> workoutRepository.startFromRoutine(pending.routineId, clock())
-                    PendingStart.Empty -> workoutRepository.startEmpty(clock())
+            val screenState = currentCoroutineContext()
+            withContext(NonCancellable) {
+                val id = try {
+                    when (pending) {
+                        is PendingStart.FromRoutine -> workoutRepository.startFromRoutine(pending.routineId, clock())
+                        PendingStart.Empty -> workoutRepository.startEmpty(clock())
+                    }
+                } catch (e: WorkoutInProgressException) {
+                    e.workoutId
                 }
-            } catch (e: WorkoutInProgressException) {
-                e.workoutId
+                if (screenState.isActive) started.send(id) else workoutRepository.discardWorkoutIfUntouched(id)
             }
-            started.send(id)
         }
     }
 }

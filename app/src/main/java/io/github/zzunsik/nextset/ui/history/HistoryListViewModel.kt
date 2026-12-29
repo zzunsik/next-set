@@ -18,7 +18,9 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -28,7 +30,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 기록 행 하나(docs/DESIGN.md "기록 목록"). 날짜, 루틴 이름, "48분 · 15세트 · 4,250kg", 최고 기록이 있으면 배지. */
 data class HistoryRowUi(
@@ -110,6 +114,7 @@ class HistoryListViewModel(
      * 지난 운동을 만든다(HIST-06). [routineId]가 null이면 빈 기록이다.
      * 시작 시각은 고른 날의 지금 시각에서 한 시간 앞, 운동 시간은 한 시간이다. 그러면 오늘을 골라도 끝난 시각이 지금보다
      * 뒤가 아니다(제안). 시각은 기록 상세에서 고친다. 루틴에서 미리 채운 세트 가운데 값이 찬 세트는 완료로 둔다.
+     * 저장하는 사이 이 화면 상태가 사라졌으면 열 화면이 없으므로 빈 기록을 버린다. 식별자를 잃지 않게 여기는 취소하지 않는다(#236).
      */
     fun onAddPast(routineId: Long?) {
         val dialog = addPast.value ?: return
@@ -118,13 +123,16 @@ class HistoryListViewModel(
             val now = ZonedDateTime.ofInstant(clock(), zone)
             val finishedAt = ZonedDateTime.of(dialog.date, now.toLocalTime(), zone).toInstant()
             val startedAt = finishedAt.minus(PAST_WORKOUT_LENGTH)
-            val id = workoutRepository.addPastWorkout(startedAt, finishedAt, routineId)
-            workoutRepository.observeWorkout(id).first()?.exercises?.forEach { exercise ->
-                exercise.sets.filter { it.value.isFilled(exercise.recordType) }.forEach {
-                    workoutRepository.completeSet(it.id, finishedAt)
+            val screenState = currentCoroutineContext()
+            withContext(NonCancellable) {
+                val id = workoutRepository.addPastWorkout(startedAt, finishedAt, routineId)
+                workoutRepository.observeWorkout(id).first()?.exercises?.forEach { exercise ->
+                    exercise.sets.filter { it.value.isFilled(exercise.recordType) }.forEach {
+                        workoutRepository.completeSet(it.id, finishedAt)
+                    }
                 }
+                if (screenState.isActive) openChannel.send(id) else workoutRepository.deleteRecordIfBlank(id)
             }
-            openChannel.send(id)
         }
     }
 

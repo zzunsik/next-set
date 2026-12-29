@@ -35,6 +35,7 @@ import io.github.zzunsik.nextset.ui.exercise.exerciseEntries
 import io.github.zzunsik.nextset.ui.history.historyEntries
 import io.github.zzunsik.nextset.ui.home.HomeRoute
 import io.github.zzunsik.nextset.ui.home.HomeViewModel
+import io.github.zzunsik.nextset.ui.workout.UntouchedRecords
 import io.github.zzunsik.nextset.ui.workout.workoutEntries
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.zzunsik.nextset.ui.routine.NewRoutineEdits
@@ -69,22 +70,42 @@ fun NextSetNavDisplay(
     val results = remember { NavResults() }
     val newRoutineName = stringResource(R.string.routine_new)
     val routineEdits = viewModel { NewRoutineEdits(routineRepository, newRoutineName, createSavedStateHandle()) }
+    val records = viewModel {
+        UntouchedRecords(workoutRepository) { id -> restTimer?.state?.value?.workoutId == id || setTimer?.state?.value?.workoutId == id }
+    }
+    // 화면의 나가기를 거치지 않고 스택에서 빠진 화면. 빈 새 루틴, 빈 새 기록, 손대지 않은 운동을 버린다(#233, #236).
+    // 알림이 같은 운동을 다시 열 수 있어, 운동과 기록은 지금 스택에 있으면 남긴다.
+    val onRemoved: (List<NavKey>) -> Unit = { keys ->
+        routineEdits.onRemoved(keys, results)
+        records.onRemoved(keys, results) { backStack }
+    }
     // 화면이 스스로 닫히지 않고 스택에서 빠지는 뒤로 가기. 화면이 그려진 뒤의 뒤로 가기는 화면이 받는다.
-    val goBack: () -> Unit = { backStack.closeTop()?.let { routineEdits.onRemoved(listOf(it), results) } }
+    val goBack: () -> Unit = { backStack.closeTop()?.let { onRemoved(listOf(it)) } }
     // 홈에서 막 연 편집이 그려지기 전의 뒤로 가기는 시스템이 받아 앱을 닫는다. 끝난 액티비티의 스택은 돌아오지 않는다.
     // 회전이나 시스템이 정리한 액티비티는 끝난 것이 아니고 스택이 복원되므로 버리지 않는다.
     val activity = LocalActivity.current
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
-        if (activity?.isFinishing == true) routineEdits.onRemoved(backStack.toList(), results)
+        if (activity?.isFinishing == true) {
+            routineEdits.onRemoved(backStack.toList(), results)
+            records.onRemoved(backStack.toList(), results) { emptyList() }
+        }
+    }
+    // 막 만든 운동이나 기록을 연다. 저장하는 사이에 뒤로 가거나 다른 화면을 열었거나 앱이 닫히는 중이면 열지 못하므로 비었을 때 버린다(#236).
+    val openOrDiscard: (NavKey, NavKey) -> Unit = { from, key ->
+        if (activity?.isFinishing == true) {
+            records.onRemoved(listOf(key), results) { emptyList() }
+        } else if (!backStack.navigate(from, key)) {
+            records.onRemoved(listOf(key), results) { backStack }
+        }
     }
     // 알림에서 연 운동 중 화면이 끝내기 물음을 이어 갈 운동(#171). 그 화면이 읽고 비운다. 값이 아니라 상태 객체를 넘긴다:
     // 화면이 이미 맨 위면 Navigation3가 그 화면을 새 인자로 다시 그리지 않아, 화면 안에서 읽어야 바뀐 것을 본다.
     val finishRequest = rememberSaveable { mutableStateOf<Long?>(null) }
     LaunchedEffect(externalOpen) {
         when (val open = externalOpen ?: return@LaunchedEffect) {
-            is ExternalOpen.Summary -> routineEdits.onRemoved(backStack.openFromOutside(WorkoutSummaryKey(open.workoutId)), results)
+            is ExternalOpen.Summary -> onRemoved(backStack.openFromOutside(WorkoutSummaryKey(open.workoutId)))
             is ExternalOpen.FinishWorkout -> {
-                routineEdits.onRemoved(backStack.openFromOutside(WorkoutKey(open.workoutId)), results)
+                onRemoved(backStack.openFromOutside(WorkoutKey(open.workoutId)))
                 finishRequest.value = open.workoutId
             }
         }
@@ -97,7 +118,7 @@ fun NextSetNavDisplay(
             }
             HomeRoute(
                 viewModel = viewModel,
-                onOpenWorkout = { backStack.navigate(HomeKey, WorkoutKey(it)) },
+                onOpenWorkout = { openOrDiscard(HomeKey, WorkoutKey(it)) },
                 onOpenRoutine = { id, isNew -> backStack.navigate(HomeKey, RoutineEditKey(id, isNew)) },
                 isRoutineOpen = backStack::hasRoutineEdit,
                 isOnTop = { backStack.lastOrNull() == HomeKey },
@@ -108,8 +129,13 @@ fun NextSetNavDisplay(
         workoutEntries(
             backStack, results, workoutRepository, routineRepository, settingsRepository, exerciseRepository, restTimer, setTimer,
             finishRequest = finishRequest,
+            records = records,
         )
-        historyEntries(backStack, results, workoutRepository, routineRepository, exerciseRepository)
+        historyEntries(
+            backStack, results, workoutRepository, routineRepository, exerciseRepository,
+            records = records,
+            onOpenCreated = { openOrDiscard(HistoryKey, it) },
+        )
         routineEntries(backStack, results, routineRepository, exerciseRepository, settingsRepository, routineEdits)
         settingsEntries(
             backStack = backStack,

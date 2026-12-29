@@ -85,7 +85,7 @@ interface WorkoutRepository {
 
     suspend fun updateExerciseNote(workoutExerciseId: Long, note: String?)
 
-    /** 지난 기록의 시각을 고친다(HIST-05). */
+    /** 지난 기록의 시각을 고친다(HIST-05). 다른 시각이면 고친 기록으로 적는다([Workout.isEdited], #236). */
     suspend fun updateWorkoutTimes(workoutId: Long, startedAt: Instant, finishedAt: Instant)
 
     /**
@@ -104,8 +104,20 @@ interface WorkoutRepository {
     /** 진행 중인 운동을 버린다. 직접 고른 루틴은 그대로 둔다. */
     suspend fun discardWorkout(workoutId: Long)
 
+    /**
+     * 손대지 않은 진행 중인 운동([io.github.zzunsik.nextset.domain.rule.isUntouched])일 때만 버리고, 버렸는지 돌려준다.
+     * 확인과 버리기를 한 트랜잭션에서 해서 그 사이에 넣은 내용을 지우지 않는다(#236). 운동이 없거나 끝났으면 아무것도 하지 않는다.
+     */
+    suspend fun discardWorkoutIfUntouched(workoutId: Long): Boolean
+
     /** 지난 기록을 지운다(HIST-05). */
     suspend fun deleteWorkout(workoutId: Long)
+
+    /**
+     * 아무것도 넣지 않은 지난 기록([io.github.zzunsik.nextset.domain.rule.isBlankRecord])일 때만 지우고, 지웠는지 돌려준다.
+     * 위와 같이 확인과 지우기를 한 트랜잭션에서 한다(#236).
+     */
+    suspend fun deleteRecordIfBlank(workoutId: Long): Boolean
 
     /**
      * 직전 기록(LOG-03). [before]보다 먼저 시작해 끝난 운동 가운데 [exerciseId]를 [recordType]으로 적고

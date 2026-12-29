@@ -33,6 +33,7 @@ internal const val ADD_EXERCISE_RESULT = "workout/add-exercise"
  *
  * - 뒤로 가기: 앞 화면(홈)으로 간다. 운동은 저장돼 있어 계속된다(docs/DESIGN.md "운동 중").
  *   손대지 않은 운동은 버리고 간다(docs/DESIGN.md "한 번 눌러 시작", [WorkoutViewModel.onLeave]).
+ *   이 화면을 거치지 않고 닫히면 스택을 고치는 쪽이 [UntouchedRecords]로 버린다(#236).
  * - 끝내기: 운동 중 화면을 운동 요약(#27)으로 바꾼다. 요약의 "확인"과 뒤로 가기는 홈으로 간다.
  * - 버리기: 운동 중 화면을 닫는다.
  * - 종목 추가: 종목 고르기(#21)를 [ADD_EXERCISE_RESULT]로 열고 고른 종목을 끝에 더한다.
@@ -52,6 +53,7 @@ fun EntryProviderScope<NavKey>.workoutEntries(
      * 이 화면이 이미 맨 위에 떠 있을 때 들어와도 바로 본다.
      */
     finishRequest: MutableState<Long?> = mutableStateOf(null),
+    records: UntouchedRecords? = null,
 ) {
     entry<WorkoutKey> { key ->
         val viewModel = viewModel {
@@ -63,9 +65,11 @@ fun EntryProviderScope<NavKey>.workoutEntries(
                 exerciseRepository = exerciseRepository,
                 setTimer = setTimer,
                 restTimer = restTimer,
+                records = records,
             )
         }
-        results.ResultEffect(pickedExercisesKey(ADD_EXERCISE_RESULT)) { ids -> viewModel.onExercisesPicked(ids) }
+        val pickedKey = pickedExercisesKey(ADD_EXERCISE_RESULT)
+        results.ResultEffect(pickedKey) { ids -> viewModel.onExercisesPicked(ids) }
         val request = finishRequest.value
         LaunchedEffect(request) {
             if (request == key.workoutId) {
@@ -73,7 +77,15 @@ fun EntryProviderScope<NavKey>.workoutEntries(
                 viewModel.requestFinishWhenLoaded()
             }
         }
-        val leave = { viewModel.onLeave { backStack.close(key) } }
+        // 종목 고르기가 열리는 전환 중에는 이 화면이 아직 그려져 있어 뒤로 가기를 받는다. 맨 위가 아니면 나가는 것이 아니므로 버리지 않고,
+        // 고른 종목을 아직 꺼내지 않았으면 먼저 더한다(#236). 루틴 편집과 같다(#233).
+        val isOnTop = { backStack.lastOrNull() == key }
+        val leave = {
+            if (isOnTop()) {
+                results.take(pickedKey)?.let(viewModel::onExercisesPicked)
+                viewModel.onLeave(isOnTop) { backStack.close(key) }
+            }
+        }
         BackHandler(onBack = leave)
         WorkoutRoute(
             viewModel = viewModel,
