@@ -37,7 +37,7 @@
 - 색, 글자, 간격, 모서리, 크기는 `NextSetTheme.colors`·`typography`·`spacing`·`radius`·`sizes`에서 꺼낸다. 화면 코드에서 `MaterialTheme`을 직접 읽거나 색 값을 적지 않는다. 토큰에 없는 크기만 `dp`로 적는다.
 - 토큰을 바꾸면 `DESIGN.md`의 표를 함께 고친다. `DesignTokenSyncTest`와 `MotionTokenSyncTest`가 둘을 견준다.
 - 글자가 든 요소의 높이는 고정하지 않고 `heightIn(min = …)`으로 준다. 글자 크기를 키우면 늘어나야 한다(NF-10).
-- 화면 이동은 `ui/navigation/BackStackMoves.kt`의 `navigate`, `close`, `replace`를, 하단 탭 이동은 `TopLevelNavigation.kt`의 `selectTab`을 쓴다. 알림처럼 앱 밖에서 화면을 열 때는 `BackStackMoves.kt`의 `openFromOutside`를 쓴다. 화면 코드는 스택을 직접 `add`·`remove`하지 않는다. `BackStackMovesTest`가 `ui/navigation`의 스택 관리 파일을 뺀 화면 코드를 검사한다(#103).
+- 화면 이동은 `ui/navigation/BackStackMoves.kt`의 `navigate`, `close`, `replace`를, 하단 탭 이동은 `TopLevelNavigation.kt`의 `selectTab`을 쓴다. `selectTab`은 맨 위 화면을 따지지 않고 홈 위의 화면을 모두 빼므로, 부르는 쪽이 자기 화면이 맨 위인지 먼저 본다(#239). 알림처럼 앱 밖에서 화면을 열 때는 `BackStackMoves.kt`의 `openFromOutside`를 쓴다. 화면 코드는 스택을 직접 `add`·`remove`하지 않는다. `BackStackMovesTest`가 `ui/navigation`의 스택 관리 파일을 뺀 화면 코드를 검사한다(#103).
 
 ## 문자열
 
