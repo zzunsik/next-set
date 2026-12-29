@@ -1,5 +1,6 @@
 package io.github.zzunsik.nextset.ui.routine
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -243,7 +244,7 @@ internal fun DeleteRoutineDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
 
 /** 방금 만든 루틴과, 루틴 편집에서 돌아와 목록에 보일 루틴(#211). */
 @Stable
-internal class NewRoutineReveal(created: MutableState<Long?>) {
+internal class NewRoutineReveal(created: MutableState<Long?>, private val isFinishing: () -> Boolean = { false }) {
     private var createdId by created
 
     /** 목록에서 보이는 자리까지 움직일 루틴. 없으면 null이다. */
@@ -256,9 +257,14 @@ internal class NewRoutineReveal(created: MutableState<Long?>) {
     /**
      * 방금 만든 루틴의 편집을 [open]으로 연다. 열었으면 true다.
      * 저장하는 사이 화면이 사라졌으면 열지 않는다. [open]이 사라진 화면의 뒤로 가기 스택을 쥐고 있어, 편집이 보이지 않는데도 연 것이 된다(#223).
+     * 액티비티가 끝나는 중이어도 열지 않는다. 화면은 아직 있지만 연 편집이 액티비티와 함께 사라져 빈 루틴이 남는다(#233).
+     *
+     * 새 루틴은 식별자를 받기 전에 목록에 먼저 나올 수 있다. 그 사이 사용자가 그 행으로 연 편집이 있으면([isOpen]) 연 것으로 본다.
+     * 아니면 사용자가 쓰고 있는 루틴을 버리게 된다(#233).
      */
-    fun open(routineId: Long, open: () -> Boolean): Boolean {
-        if (gone || !open()) return false
+    fun open(routineId: Long, isOpen: (Long) -> Boolean, open: () -> Boolean): Boolean {
+        if (isOpen(routineId)) return true
+        if (gone || isFinishing() || !open()) return false
         createdId = routineId
         return true
     }
@@ -283,7 +289,8 @@ internal class NewRoutineReveal(created: MutableState<Long?>) {
 @Composable
 internal fun rememberNewRoutineReveal(exists: suspend (Long) -> Boolean): NewRoutineReveal {
     val created = rememberSaveable { mutableStateOf<Long?>(null) }
-    val reveal = remember(created) { NewRoutineReveal(created) }
+    val activity = LocalActivity.current
+    val reveal = remember(created) { NewRoutineReveal(created) { activity?.isFinishing == true } }
     val currentExists by rememberUpdatedState(exists)
     LaunchedEffect(reveal) { reveal.onReturned(currentExists) }
     DisposableEffect(reveal) { onDispose { reveal.onGone() } }

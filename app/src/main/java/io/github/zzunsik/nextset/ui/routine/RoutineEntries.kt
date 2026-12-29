@@ -1,6 +1,7 @@
 package io.github.zzunsik.nextset.ui.routine
 
 import io.github.zzunsik.nextset.ui.navigation.navigate
+import io.github.zzunsik.nextset.ui.navigation.hasRoutineEdit
 import io.github.zzunsik.nextset.ui.navigation.close
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.SnackbarDuration
@@ -51,6 +52,7 @@ fun EntryProviderScope<NavKey>.routineEntries(
     routineRepository: RoutineRepository,
     exerciseRepository: ExerciseRepository,
     settingsRepository: SettingsRepository,
+    edits: NewRoutineEdits,
 ) {
     /** [key] 화면이 맨 위에 있을 때만 닫는다. 두 번 불려도 한 화면만 닫힌다. */
     fun close(key: NavKey) {
@@ -63,13 +65,14 @@ fun EntryProviderScope<NavKey>.routineEntries(
         RoutineListRoute(
             viewModel = viewModel,
             onOpenRoutine = { id, isNew -> backStack.navigate(RoutineListKey, RoutineEditKey(id, isNew)) },
+            isRoutineOpen = backStack::hasRoutineEdit,
             isOnTop = { backStack.lastOrNull() == RoutineListKey },
         )
     }
     entry<RoutineEditKey> { key ->
         val newRoutineName = stringResource(R.string.routine_new)
         val viewModel = viewModel {
-            RoutineEditViewModel(routineRepository, key.routineId, key.isNew, newRoutineName, exerciseRepository, settingsRepository)
+            RoutineEditViewModel(routineRepository, key.routineId, key.isNew, newRoutineName, exerciseRepository, settingsRepository, edits)
         }
         val state by viewModel.uiState.collectAsStateWithLifecycle()
         val snackbarHostState = remember { SnackbarHostState() }

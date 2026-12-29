@@ -15,6 +15,9 @@ fun MutableList<NavKey>.navigate(from: NavKey, to: NavKey): Boolean {
     return true
 }
 
+/** [routineId]의 루틴 편집이 스택에 있다. 그 위에 종목 고르기 같은 화면이 떠 있어도 true다. */
+fun List<NavKey>.hasRoutineEdit(routineId: Long): Boolean = any { it is RoutineEditKey && it.routineId == routineId }
+
 /** [key] 화면이 맨 위에 있을 때만 닫는다. 닫았으면 true. 두 번 불려도 한 화면만 닫힌다. */
 fun MutableList<NavKey>.close(key: NavKey): Boolean {
     if (lastOrNull() != key) return false
@@ -32,10 +35,13 @@ fun MutableList<NavKey>.replace(key: NavKey, to: NavKey): Boolean {
 /**
  * 알림에서 연 화면(#171). 맨 위가 이미 [key]면 그대로 두고, 아니면 홈 위에 [key] 하나만 둔다.
  * 뒤로 가면 홈으로 온다. 알림은 앱 밖에서 누르므로 맨 위 화면을 따지지 않는다.
+ * 닫은 화면들을 돌려준다. 화면의 `leave`를 거치지 않으므로 부른 쪽이 뒷정리한다(#233).
  */
-fun MutableList<NavKey>.openFromOutside(key: NavKey) {
-    if (lastOrNull() == key) return
+fun MutableList<NavKey>.openFromOutside(key: NavKey): List<NavKey> {
+    if (lastOrNull() == key) return emptyList()
+    val removed = toList()
     clear()
     add(HomeKey)
     add(key)
+    return removed
 }
