@@ -528,6 +528,9 @@
     <string name="report_started_at">%1$s 시작</string>
     <string name="report_edit">수정</string>
     <string name="report_edit_done">완료</string>
+    <!-- 기록 상세의 보기 상태. 종목은 있지만 적은 세트가 없을 때와 종목이 없을 때 -->
+    <string name="report_no_sets">적은 세트가 없어요.</string>
+    <string name="report_no_exercises">적은 종목이 없어요. \'수정\'을 눌러 추가해 주세요.</string>
     <string name="report_more">기록 메뉴</string>
     <string name="report_delete_confirm">이 기록을 지울까요? 되돌릴 수 없어요.</string>
     <string name="report_date">날짜</string>

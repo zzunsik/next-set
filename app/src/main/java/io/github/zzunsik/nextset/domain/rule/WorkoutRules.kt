@@ -55,8 +55,10 @@ fun Workout.isUntouched(): Boolean =
 fun Workout.isBlankRecord(): Boolean = !isInProgress && hasNoInput()
 
 private fun Workout.hasNoInput(): Boolean =
-    !isEdited && note == null &&
-        exercises.all { exercise -> exercise.note == null && exercise.sets.none { it.isCompleted } }
+    !isEdited && note == null && !hasCompletedSet() && exercises.all { it.note == null }
+
+/** 완료한 세트가 하나라도 있다. 하나도 없는 기록은 고른 종목과 적다 만 세트를 정리하지 않고 그대로 보인다(#252). */
+fun Workout.hasCompletedSet(): Boolean = exercises.any { exercise -> exercise.sets.any { it.isCompleted } }
 
 /**
  * 세트 행에 제안하는 값. 미리 채우기(LOG-03, [prefillValue])가 비워 둔 칸은 바로 위 행([above])의 값으로 채운다

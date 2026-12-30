@@ -77,6 +77,7 @@ class UntouchedRecordTest {
     private val startEmpty by lazy { button(R.string.home_start_empty) }
     private val addPast by lazy { button(R.string.history_add_past) }
     private val blankRecord by lazy { button(R.string.history_add_past_blank) }
+    private val blankRecordRow by lazy { hasText(string(R.string.workout_empty_title)) and hasClickAction() and hasText("0세트", substring = true) }
     private val addExercise by lazy { button(R.string.workout_add_exercise) }
     private val finishWorkout by lazy { hasText(string(R.string.workout_finish)) }
     private val noteField = hasSetTextAction()
@@ -529,6 +530,67 @@ class UntouchedRecordTest {
         notify(ExternalOpen.Summary(finishedId))
         resumeClock()
         assertEquals(1, records().size)
+    }
+
+    /** 메모만 치고 바로 뒤로 갔다(#252). 기록이 목록에 보인다. */
+    @Test
+    fun recordWithOnlyANoteIsKeptWhenGoingBack() {
+        openBlankRecord()
+        openNote()
+        type("지어낸 메모")
+        back()
+        waitFor(addPast)
+        settle()
+        assertEquals(listOf("지어낸 메모"), records().map { it.note })
+        assertEquals("목록에 보인다", 1, count(blankRecordRow))
+    }
+
+    /** 새 기록에서 지난 기록이 없는 종목을 고르고 "1개 추가"를 누른다. 시계는 멈춘 채다. */
+    private fun addPullUpToBlankRecord() {
+        openBlankRecord()
+        openPicker()
+        tap(hasText("테스트 풀업") and isToggleable())
+        waitFor(addOne)
+        settle()
+        stopClock()
+        tap(addOne)
+    }
+
+    /** 목록에서 기록을 열어 종목이 보이는지 보고 그냥 나간다. 그래도 종목이 남는다. */
+    private fun reopenAndLeaveKeepsPullUp() {
+        assertEquals("기록 목록이 보인다", 1, count(addPast))
+        tap(blankRecordRow)
+        waitFor(hasText("테스트 풀업"))
+        compose.waitUntil(TIMEOUT) { count(addPast) == 0 }
+        settle()
+        back()
+        waitFor(addPast)
+        settle()
+        assertEquals(listOf(PULL_UP), exerciseIds(records().singleOrNull()))
+    }
+
+    /** 고르기에서 돌아오는 전환 중에, 기록 상세가 그려진 뒤 뒤로 갔다(#252). */
+    @Test
+    fun recordWithANewExerciseIsKeptWhenGoingBackWhileReturning() {
+        addPullUpToBlankRecord()
+        repeat(3) {
+            compose.mainClock.advanceTimeByFrame()
+            settle()
+        }
+        assertEquals("기록 상세가 그려졌다", 1, count(addExercise))
+        back()
+        resumeClock()
+        assertEquals(listOf(PULL_UP), exerciseIds(records().singleOrNull()))
+        reopenAndLeaveKeepsPullUp()
+    }
+
+    /** 기록 상세가 다시 그려지기 전에 뒤로 갔다(#252). 고른 종목은 다시 열 때 들어오고, 그 뒤로는 그냥 나가도 남는다. */
+    @Test
+    fun recordWithAJustPickedNewExerciseIsKeptWhenGoingBack() {
+        addPullUpToBlankRecord()
+        back()
+        resumeClock()
+        reopenAndLeaveKeepsPullUp()
     }
 
     /** 원래 있던 기록은 비어 있어도 지우지 않는다. */

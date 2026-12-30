@@ -67,4 +67,18 @@ object ReportSamples {
         )
         return state(listOf(now), 31)
     }
+
+    /** 완료한 세트가 없는 기록(#252). 풀업은 고르기만 했고 벤치 프레스는 무게만 적었다. */
+    fun unfinished(): ReportUiState {
+        val now = finished(
+            41, 0, 60, null,
+            named(15, "pull-up", "풀업", listOf(SampleSet(SetValue.EMPTY, false)), RecordType.REPS),
+            bench(16, SampleSet(SetValue(weight = WorkoutSamples.kg(60.0)), false)),
+        )
+        return state(listOf(now.copy(note = "세트는 나중에 적기")), 41)
+    }
+
+    /** 종목 없이 메모만 적은 기록(#252). */
+    fun onlyNote(): ReportUiState =
+        state(listOf(finished(51, 0, 60, null).copy(note = "세트는 나중에 적기")), 51)
 }

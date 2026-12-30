@@ -113,4 +113,36 @@ class ReportScreenshotTest {
 
     @Test
     fun detailOneRecord() = captureDetail(ReportSamples.oneRecord())
+
+    // ---- 기록 상세: 완료한 세트가 없는 기록(#252) ----
+
+    @Test
+    fun detailUnfinished() = captureDetail(ReportSamples.unfinished())
+
+    @Test
+    @Config(fontScale = LARGE_FONT_SCALE)
+    fun detailUnfinishedLargeFont() = captureDetail(ReportSamples.unfinished())
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detailUnfinishedDark() = captureDetail(ReportSamples.unfinished())
+
+    @Test
+    @Config(qualifiers = "+night", fontScale = LARGE_FONT_SCALE)
+    fun detailUnfinishedDarkLargeFont() = captureDetail(ReportSamples.unfinished())
+
+    @Test
+    fun detailOnlyNote() = captureDetail(ReportSamples.onlyNote())
+
+    @Test
+    @Config(fontScale = LARGE_FONT_SCALE)
+    fun detailOnlyNoteLargeFont() = captureDetail(ReportSamples.onlyNote())
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detailOnlyNoteDark() = captureDetail(ReportSamples.onlyNote())
+
+    @Test
+    @Config(qualifiers = "+night", fontScale = LARGE_FONT_SCALE)
+    fun detailOnlyNoteDarkLargeFont() = captureDetail(ReportSamples.onlyNote())
 }

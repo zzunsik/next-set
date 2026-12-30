@@ -171,7 +171,17 @@ private fun ReportExerciseHeader(block: ReportExerciseUi, editing: Boolean, acti
                 modifier = Modifier.padding(horizontal = spacing.lg),
             )
         }
-        SetTableHeader(block.recordType)
+        if (editing || block.sets.isNotEmpty()) {
+            SetTableHeader(block.recordType)
+        } else {
+            // 완료한 세트가 없는 기록의 고르기만 한 종목(#252).
+            Text(
+                text = stringResource(R.string.report_no_sets),
+                style = NextSetTheme.typography.caption,
+                color = colors.text2,
+                modifier = Modifier.padding(horizontal = spacing.lg, vertical = spacing.xs),
+            )
+        }
     }
 }
 
