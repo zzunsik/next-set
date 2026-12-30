@@ -79,6 +79,17 @@ class WorkoutReportTest {
         )
     }
 
+    /** 고르기만 한 종목은 완료한 세트가 하나도 없는 기록에서만 보인다(#252). */
+    @Test
+    fun exercisesWithoutCompletedSetsAreShownOnlyWhenNothingIsCompleted() {
+        val pullUp = WorkoutSamples.block(3, "풀업", listOf(WorkoutSamples.SampleSet(SetValue.EMPTY, done = false)), RecordType.REPS)
+        fun names(vararg blocks: io.github.zzunsik.nextset.domain.model.WorkoutExercise) =
+            buildWorkoutReport(1, listOf(finished(1, 0, null, *blocks)), emptySet(), includeIncomplete = false)!!.exercises.map { it.name }
+
+        assertEquals(listOf("벤치 프레스"), names(bench(2, listOf(done(60.0, 10))), pullUp))
+        assertEquals(listOf("벤치 프레스", "풀업"), names(bench(2, listOf(todo(60.0, 10))), pullUp))
+    }
+
     @Test
     fun noDeltaWithoutAnEarlierWorkoutOfTheSameRoutine() {
         val empty = finished(1, 0, null, WorkoutSamples.block(1, "벤치 프레스", listOf(done(60.0, 10))))

@@ -121,7 +121,11 @@ fun HistoryDetailScreen(
                         reportRecordPanel(report)
                         reportVolumes(report)
                         reportExercises(report, state.editing, state.numberPad, actions.edit)
-                        if (state.editing) addExercise(report.exercises.isEmpty(), actions.onAddExercise)
+                        if (state.editing) {
+                            addExercise(report.exercises.isEmpty(), actions.onAddExercise)
+                        } else if (report.exercises.isEmpty()) {
+                            noExercises()
+                        }
                         if (state.editing) noteRow(noteText, actions.onNoteChange) else noteRowReadOnly(report.note)
                         bottomSpace()
                     }
@@ -285,6 +289,18 @@ private fun LazyListScope.addExercise(empty: Boolean, onAddExercise: () -> Unit)
                 Text(text = stringResource(R.string.workout_add_exercise), style = NextSetTheme.typography.label)
             }
         }
+    }
+}
+
+/** 보기 상태에서 종목이 없는 기록의 안내(#252). 메모나 날짜만 넣은 기록이 비어 보이지 않게 한다. */
+private fun LazyListScope.noExercises() {
+    item(key = "no-exercises") {
+        Text(
+            text = stringResource(R.string.report_no_exercises),
+            style = NextSetTheme.typography.body,
+            color = NextSetTheme.colors.text2,
+            modifier = Modifier.padding(horizontal = NextSetTheme.spacing.lg, vertical = NextSetTheme.spacing.md),
+        )
     }
 }
 

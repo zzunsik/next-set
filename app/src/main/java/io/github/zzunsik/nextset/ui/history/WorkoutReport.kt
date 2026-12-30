@@ -7,6 +7,7 @@ import io.github.zzunsik.nextset.domain.rule.ExerciseVolume
 import io.github.zzunsik.nextset.domain.rule.PreviousRecordValue
 import io.github.zzunsik.nextset.domain.rule.WorkoutStats
 import io.github.zzunsik.nextset.domain.rule.exerciseVolumes
+import io.github.zzunsik.nextset.domain.rule.hasCompletedSet
 import io.github.zzunsik.nextset.domain.rule.previousBest
 import io.github.zzunsik.nextset.domain.rule.previousOfSameRoutine
 import io.github.zzunsik.nextset.domain.rule.previousRecordValue
@@ -76,7 +77,8 @@ data class WorkoutReportUi(
  *
  * @param records 최고 기록을 세운 세트([io.github.zzunsik.nextset.domain.rule.recordSetIds]).
  * @param includeIncomplete 참이면 완료하지 않은 세트와 그런 세트만 있는 종목도 넣는다(기록 수정).
- *   거짓이면 완료한 세트만 보인다. 숫자는 어느 쪽이든 완료한 세트만 센다.
+ *   거짓이면 완료한 세트만 보인다. 다만 완료한 세트가 하나도 없는 기록은 고른 종목을 모두, 세트는 값을 적은 것만 보인다(#252).
+ *   숫자는 어느 쪽이든 완료한 세트만 센다.
  */
 fun buildWorkoutReport(
     workoutId: Long,
@@ -88,9 +90,11 @@ fun buildWorkoutReport(
     val finishedAt = workout.finishedAt ?: return null
     val stats = workout.stats()
     val previous = workout.previousOfSameRoutine(workouts)?.stats()
+    val unfinished = !workout.hasCompletedSet()
     val exercises = workout.exercises.sortedBy { it.position }.mapNotNull { exercise ->
-        val sets = exercise.sets.sortedBy { it.position }.filter { includeIncomplete || it.isCompleted }
-        if (sets.isEmpty() && !includeIncomplete) return@mapNotNull null
+        val sets = exercise.sets.sortedBy { it.position }
+            .filter { includeIncomplete || it.isCompleted || (unfinished && it.value != SetValue.EMPTY) }
+        if (sets.isEmpty() && !includeIncomplete && !unfinished) return@mapNotNull null
         ReportExerciseUi(
             id = exercise.id,
             exerciseId = exercise.exercise.id,

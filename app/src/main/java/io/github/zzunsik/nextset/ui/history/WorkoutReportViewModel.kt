@@ -9,6 +9,7 @@ import io.github.zzunsik.nextset.domain.model.SetValue
 import io.github.zzunsik.nextset.domain.model.Weight
 import io.github.zzunsik.nextset.domain.model.Workout
 import io.github.zzunsik.nextset.domain.repository.WorkoutRepository
+import io.github.zzunsik.nextset.domain.rule.hasCompletedSet
 import io.github.zzunsik.nextset.domain.rule.isFilled
 import io.github.zzunsik.nextset.domain.rule.recordSetIds
 import io.github.zzunsik.nextset.domain.rule.suggestedValue
@@ -84,8 +85,9 @@ sealed interface ReportEvent {
  *
  * 수정 상태에서 세트는 칸이 모두 차 있으면 완료, 비어 있으면 완료하지 않은 상태로 둔다. 수정 상태에는 체크 버튼이 없기
  * 때문이다(docs/DESIGN.md "기록 상세·수정"). 수정을 마치거나 화면을 나갈 때([leave]) 빈 세트와 세트가 없는 종목을 지운다.
+ * 완료한 세트가 하나도 없는 기록은 정리하지 않는다. 고른 종목이 저절로 사라지지 않게 한다(#252).
  *
- * @param isNew "지난 운동 적기"로 막 만든 기록. 완료한 세트 없이 나가면 기록을 지운다(제안).
+ * @param isNew "지난 운동 적기"로 막 만든 기록. 아무것도 넣지 않고 나가면 기록을 지운다(#252).
  * @param records 화면이 [leave] 없이 닫혀도 저장을 마치는 곳(#236). 없으면 저장은 이 화면과 함께 끝난다.
  */
 class WorkoutReportViewModel(
@@ -140,7 +142,7 @@ class WorkoutReportViewModel(
 
     // ---- 수정 상태 ----
 
-    /** "수정"과 "완료". 수정을 마치면 빈 세트와 세트가 없는 종목을 지운다. */
+    /** "수정"과 "완료". 수정을 마치면 빈 세트와 세트가 없는 종목을 지운다([prune]). */
     fun onEditToggle() {
         val editing = !local.value.editing
         local.update { it.copy(editing = editing, numberPad = null, dialog = null) }
@@ -148,7 +150,8 @@ class WorkoutReportViewModel(
     }
 
     /**
-     * 화면을 나간다. 빈 세트를 지우고, 막 만든 기록에 완료한 세트가 없으면 기록을 지운 뒤 [onDone]을 부른다.
+     * 화면을 나간다. 막 만든 기록이 비었으면 지우고, 아니면 빈 세트를 정리한 뒤 [onDone]을 부른다.
+     * 비었는지는 화면을 거치지 않고 닫힐 때(`UntouchedRecords`)와 같은 기준으로, 정리가 종목을 빼기 전에 본다(#252).
      * 앞선 쓰기를 기다리는 사이 이 화면 위에 다른 화면(종목 고르기)이 열려 [isOnTop]이 거짓이면 나가지 않는다(#236).
      */
     fun leave(isOnTop: () -> Boolean = { true }, onDone: () -> Unit) {
@@ -156,13 +159,8 @@ class WorkoutReportViewModel(
         val openedBefore = opened
         write {
             if (!isOnTop() || opened != openedBefore) return@write
-            prune()
-            if (isNew) {
-                val workout = workoutRepository.observeWorkout(workoutId).first()
-                if (workout != null && workout.exercises.none { exercise -> exercise.sets.any { it.isCompleted } }) {
-                    workoutRepository.deleteWorkout(workoutId)
-                }
-            }
+            val deleted = isNew && workoutRepository.deleteRecordIfBlank(workoutId)
+            if (!deleted) prune()
             onDone()
         }
     }
@@ -175,8 +173,10 @@ class WorkoutReportViewModel(
         opened++
     }
 
+    /** 빈 세트와 세트가 없는 종목을 지운다(#27). 완료한 세트가 하나도 없으면 넣은 것이 모두 사라지므로 그대로 둔다(#252). */
     private suspend fun prune() {
         val workout = workoutRepository.observeWorkout(workoutId).first() ?: return
+        if (!workout.hasCompletedSet()) return
         workout.exercises.forEach { exercise ->
             val empty = exercise.sets.filter { !it.isCompleted }
             if (empty.size == exercise.sets.size) {
