@@ -110,6 +110,8 @@ fun NextSetNavDisplay(
     // 알림에서 연 운동 중 화면이 끝내기 물음을 이어 갈 운동(#171). 그 화면이 읽고 비운다. 값이 아니라 상태 객체를 넘긴다:
     // 화면이 이미 맨 위면 Navigation3가 그 화면을 새 인자로 다시 그리지 않아, 화면 안에서 읽어야 바뀐 것을 본다.
     val finishRequest = rememberSaveable { mutableStateOf<Long?>(null) }
+    // 끝내기를 잊은 운동의 알림에서 연 운동(#255). 화면이 이미 맨 위면 알림을 누른 것을 이것으로만 안다.
+    val finishTimeRequest = rememberSaveable { mutableStateOf<Long?>(null) }
     LaunchedEffect(externalOpen) {
         when (val open = externalOpen ?: return@LaunchedEffect) {
             is ExternalOpen.Summary -> onRemoved(backStack.openFromOutside(WorkoutSummaryKey(open.workoutId)))
@@ -126,6 +128,7 @@ fun NextSetNavDisplay(
                     else -> WorkoutSummaryKey(open.workoutId)
                 }
                 onRemoved(backStack.openFromOutside(key))
+                if (key is WorkoutKey) finishTimeRequest.value = open.workoutId
             }
         }
         onExternalOpenHandled()
@@ -148,6 +151,7 @@ fun NextSetNavDisplay(
         workoutEntries(
             backStack, results, workoutRepository, routineRepository, settingsRepository, exerciseRepository, restTimer, setTimer,
             finishRequest = finishRequest,
+            finishTimeRequest = finishTimeRequest,
             records = records,
             closeTop = goBack,
             forgotten = forgotten,

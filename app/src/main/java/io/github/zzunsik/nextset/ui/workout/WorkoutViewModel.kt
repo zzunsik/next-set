@@ -515,14 +515,25 @@ class WorkoutViewModel(
     private var askedPause: WorkoutPause? = null
     private var shown = false
 
+    /** 화면에 막 들어왔다. 저장된 운동으로 물을지 정할 때까지 남는다. 운동을 아직 읽지 못했으면 읽은 뒤에 정한다. */
+    private var entering = false
+
     /** 끝내기 물음의 답을 받아 끝나거나 다음 물음이 뜰 때까지다. 그사이 [onTick]이 묻지 않는다. */
     private var answering = false
 
-    /** 화면이 보인다. 앱을 내렸다가 돌아온 때도 부른다. */
+    /** 화면이 보인다. 앱을 내렸다가 돌아온 때도 부른다. 화면을 돌리면 [onScreenHidden] 없이 다시 부르며, 들어온 것이 아니다. */
     fun onScreenShown() {
+        if (!shown) entering = true
         shown = true
         forgotten?.onWorkoutShown(workoutId)
         // 앞의 끝내기 물음이 남아 있으면 그것이 먼저 보이지 않게 바로 본다.
+        onTick()
+    }
+
+    /** 끝내기를 잊은 운동의 알림을 눌러 이 화면을 열었다. 화면이 이미 떠 있었어도 들어온 것으로 본다. */
+    fun onOpenedFromReminder() {
+        entering = true
+        askedPause = null
         onTick()
     }
 
@@ -536,16 +547,20 @@ class WorkoutViewModel(
     /**
      * 화면이 보이는 동안 1초마다 부른다. 20분이 지났으면 운동 시간을 묻는다. 시간을 고르지 않은 채 남아 있던 끝내기 물음은
      * 운동 시간 물음으로 바꾼다. 메모처럼 끝내기와 관계없는 대화상자나 숫자판이 열려 있으면 닫힌 뒤에 묻는다.
+     * 화면에 막 들어왔으면([entering]) 그것을 닫고 바로 묻는다. 치던 숫자와 메모는 칠 때마다 저장해 두었다(NF-09).
      */
     fun onTick() {
         if (!shown || exited || answering) return
         val dialog = local.value.dialog
+        val workout = stored.value?.workout ?: return
+        val entered = entering
+        entering = false
         // 화면이 가려진 사이에 띄운 물음이 이제 보인다.
         if (dialog is WorkoutDialog.FinishTime) return markAsked(dialog.pause)
         // 고른 시각으로 이어지는 물음에 답하는 중이다.
         if (chosenEnd != null) return
-        val workout = stored.value?.workout ?: return
-        val canAsk = if (dialog == null) local.value.numberPad == null && workout.pause() != askedPause else dialog.isFinishQuestion
+        val busy = dialog != null || local.value.numberPad != null
+        val canAsk = dialog?.isFinishQuestion == true || ((entered || !busy) && workout.pause() != askedPause)
         if (canAsk) askFinishTime(workout)
     }
 

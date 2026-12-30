@@ -40,6 +40,7 @@ internal const val ADD_EXERCISE_RESULT = "workout/add-exercise"
  * - 버리기: 운동 중 화면을 닫는다.
  * - 종목 추가: 종목 고르기(#21)를 [ADD_EXERCISE_RESULT]로 열고 고른 종목을 끝에 더한다.
  * - 알림에서 열기: 루틴과 달라진 운동의 "모든 세트 완료" 알림을 누르면 이 화면이 열리고 끝내기 물음을 이어 간다([finishRequest], #171).
+ *   끝내기를 잊은 운동의 알림을 누르면 이 화면이 열리고 운동 시간을 묻는다([finishTimeRequest], #255).
  */
 fun EntryProviderScope<NavKey>.workoutEntries(
     backStack: MutableList<NavKey>,
@@ -55,6 +56,8 @@ fun EntryProviderScope<NavKey>.workoutEntries(
      * 이 화면이 이미 맨 위에 떠 있을 때 들어와도 바로 본다.
      */
     finishRequest: MutableState<Long?> = mutableStateOf(null),
+    /** 끝내기를 잊은 운동의 알림에서 열어 운동 시간을 물을 운동(#255). [finishRequest]처럼 이 운동의 화면이 읽고 비운다. */
+    finishTimeRequest: MutableState<Long?> = mutableStateOf(null),
     records: UntouchedRecords? = null,
     /** 화면이 받지 않은 뒤로 가기로 맨 위 화면을 닫는다. 종목 고르기에 가려진 화면이 뒤로 가기를 받았을 때 쓴다(#238). */
     closeTop: () -> Unit = { backStack.closeTop() },
@@ -81,6 +84,13 @@ fun EntryProviderScope<NavKey>.workoutEntries(
             if (request == key.workoutId) {
                 finishRequest.value = null
                 viewModel.requestFinishWhenLoaded()
+            }
+        }
+        val timeRequest = finishTimeRequest.value
+        LaunchedEffect(timeRequest) {
+            if (timeRequest == key.workoutId) {
+                finishTimeRequest.value = null
+                viewModel.onOpenedFromReminder()
             }
         }
         // 이 화면이 맨 위일 때만 불린다([PickerCaller]). 고른 종목을 아직 꺼내지 않았으면 먼저 더한다(#236). 루틴 편집과 같다(#233).

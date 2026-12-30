@@ -7,11 +7,15 @@ import android.os.Looper
 import androidx.activity.ComponentDialog
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.Lifecycle
+import androidx.test.platform.app.InstrumentationRegistry
 import io.github.zzunsik.nextset.MainActivity
 import io.github.zzunsik.nextset.NextSetApplication
 import io.github.zzunsik.nextset.R
@@ -183,5 +187,94 @@ class ForgottenWorkoutAppTest {
 
         compose.onNode(title).assertDoesNotExist()
         assertNotNull(runBlocking { workouts.observeInProgressWorkout().first() })
+    }
+
+    // ---- 운동 중 화면에서 알림을 눌렀을 때 ----
+
+    private val title get() = hasText(text(R.string.finish_time_title))
+
+    /** 알림을 누른 것과 같다. 떠 있는 액티비티가 알림의 인텐트를 `onNewIntent`로 받는다. */
+    private fun tapNotice(id: Long) {
+        val intent = shadowOf(MainActivity.chooseFinishTimeIntent(app, id)).savedIntent
+        compose.runOnUiThread {
+            val launched = compose.activity.intent
+            InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(compose.activity, intent)
+            // ActivityScenario는 띄울 때의 인텐트로 액티비티를 알아본다. 되돌리지 않으면 테스트가 끝날 때 닫히기를 끝없이 기다린다.
+            compose.activity.intent = launched
+        }
+    }
+
+    private fun openWorkout() {
+        waitFor(hasText(text(R.string.home_resume)))
+        compose.onNodeWithText(text(R.string.home_resume)).performClick()
+        waitFor(hasContentDescription(text(R.string.workout_more)))
+    }
+
+    private fun openNote() {
+        compose.onNodeWithContentDescription(text(R.string.workout_more)).performClick()
+        compose.onNodeWithText(text(R.string.workout_note)).performClick()
+        waitFor(hasSetTextAction())
+    }
+
+    @Test
+    fun tappingTheNoticeOverAnOpenNoteAsksRightAwayAndKeepsTheNote() {
+        val id = workout(minutesAgo = 5)
+        openWorkout()
+        openNote()
+        compose.onNode(hasSetTextAction()).performTextInput("어깨 조심")
+        // 보고 있는 사이 20분이 지났다. 메모가 열려 있어 아직 묻지 않는다.
+        runBlocking {
+            val set = workouts.observeWorkout(id).first()!!.exercises.single().sets.single()
+            workouts.completeSet(set.id, Instant.now().minusSeconds(30 * 60))
+        }
+        settle()
+        compose.mainClock.advanceTimeBy(3_000)
+        compose.waitForIdle()
+        compose.onNode(title).assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).assertExists()
+
+        tapNotice(id)
+
+        waitFor(title)
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        until("메모는 저장돼 있다") { runBlocking { workouts.observeWorkout(id).first()!!.note } == "어깨 조심" }
+    }
+
+    @Test
+    fun tappingTheNoticeAsksAgainAfterTheQuestionWasClosed() {
+        val id = workout(minutesAgo = 30)
+        openWorkout()
+        waitFor(title)
+        compose.runOnUiThread { (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressedDispatcher.onBackPressed() }
+        compose.waitUntil("물음이 닫힌다", 5_000) { compose.onAllNodes(title).fetchSemanticsNodes().isEmpty() }
+
+        tapNotice(id)
+        waitFor(title)
+
+        // 처리한 요청이 남아 화면을 돌릴 때 다시 묻지 않는다.
+        compose.runOnUiThread { (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressedDispatcher.onBackPressed() }
+        compose.waitUntil("물음이 닫힌다", 5_000) { compose.onAllNodes(title).fetchSemanticsNodes().isEmpty() }
+        compose.activityRule.scenario.recreate()
+        waitFor(hasContentDescription(text(R.string.navigate_back)))
+        compose.mainClock.advanceTimeBy(3_000)
+        compose.waitForIdle()
+        compose.onNode(title).assertDoesNotExist()
+    }
+
+    @Test
+    fun tappingTheNoticeAfterKeepGoingDoesNotAsk() {
+        val id = workout(minutesAgo = 30)
+        openWorkout()
+        waitFor(title)
+        compose.onNodeWithText(text(R.string.finish_keep_going)).performClick()
+        openNote()
+
+        tapNotice(id)
+        settle()
+        compose.mainClock.advanceTimeBy(3_000)
+        compose.waitForIdle()
+
+        compose.onNode(title).assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).assertExists()
     }
 }

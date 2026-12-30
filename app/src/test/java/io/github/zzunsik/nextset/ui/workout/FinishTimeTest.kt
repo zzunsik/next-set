@@ -10,7 +10,9 @@ import io.github.zzunsik.nextset.data.repository.TestExercises.SQUAT
 import io.github.zzunsik.nextset.data.repository.at
 import io.github.zzunsik.nextset.data.repository.wr
 import io.github.zzunsik.nextset.domain.model.RoutineDetail
+import io.github.zzunsik.nextset.domain.model.Workout
 import io.github.zzunsik.nextset.domain.repository.RoutineRepository
+import io.github.zzunsik.nextset.domain.repository.WorkoutRepository
 import io.github.zzunsik.nextset.domain.rest.ForgottenWorkoutEffects
 import io.github.zzunsik.nextset.domain.rest.ForgottenWorkoutReminder
 import io.github.zzunsik.nextset.domain.rest.WorkoutFinisher
@@ -443,6 +445,199 @@ class FinishTimeTest {
 
         vm.awaitAsking(id)
         assertEquals(7, stored(id).exercises.flatMap { it.sets }.last().value.reps)
+    }
+
+    // ---- 끝내기와 관계없는 입력을 연 채 나갔다가 들어올 때 ----
+
+    /** 55분에 화면을 열어 [open]으로 무언가를 열어 두고 나갔다가 180분에 돌아온다. */
+    private fun comeBackWith(id: Long, open: WorkoutViewModel.() -> Unit): WorkoutViewModel {
+        now = at(55)
+        val vm = open(id)
+        vm.open()
+        vm.onTick()
+        vm.onScreenHidden()
+        now = at(180)
+        vm.onScreenShown()
+        return vm
+    }
+
+    private fun lastSet(id: Long) = stored(id).exercises.flatMap { it.sets }.last()
+
+    /** 쓰기는 뒤에서 차례로 한다. 저장된 운동이 [predicate]가 될 때까지 기다린다. */
+    private fun awaitStored(id: Long, predicate: (Workout) -> Boolean) = runBlocking {
+        withContext(Dispatchers.Default) { withTimeout(5_000) { db.workouts.observeWorkout(id).first { it != null && predicate(it) } } }
+    }
+
+    @Test
+    fun comingBackWithTheNumberPadOpenAsksRightAwayAndKeepsTheTypedNumber() {
+        val id = workout(incomplete = 1)
+        val setId = lastSet(id).id
+        val vm = comeBackWith(id) {
+            onFieldClick(setId, NumberFieldKind.REPS)
+            onNumberPadKey(NumberPadKey.Digit(1))
+            onNumberPadKey(NumberPadKey.Digit(7))
+        }
+
+        assertNull("숫자판을 닫는다", vm.awaitAsking(id).numberPad)
+        awaitStored(id) { it.exercises.last().sets.last().value == wr(60_000, 17) }
+        assertNull("세트를 완료하지는 않는다", lastSet(id).completedAt)
+    }
+
+    @Test
+    fun comingBackWithANoteOpenAsksRightAwayAndKeepsTheNotes() {
+        val id = workout()
+        val exerciseId = stored(id).exercises.single().id
+        val vm = comeBackWith(id) {
+            onExerciseNoteRequest(exerciseId)
+            onExerciseNoteChange(exerciseId, "팔꿈치 모으기")
+            dismissDialog()
+            onWorkoutNoteRequest()
+            onWorkoutNoteChange("어깨 조심")
+        }
+
+        vm.awaitAsking(id)
+        awaitStored(id) { it.note == "어깨 조심" && it.exercises.single().note == "팔꿈치 모으기" }
+    }
+
+    @Test
+    fun comingBackClosesAnyOtherDialogWithoutDoingWhatItAsks() {
+        val id = workout()
+        val exerciseId = stored(id).exercises.single().id
+        val dialogs = listOf<WorkoutViewModel.() -> Unit>(
+            { onRemoveExerciseRequest(exerciseId) },
+            { onDiscardRequest() },
+            { onReorderRequest() },
+            { onRestTimeRequest(exerciseId) },
+        )
+        dialogs.forEach { request ->
+            val vm = comeBackWith(id) {
+                request()
+                assertTrue("대화상자가 떠 있다", uiState.value.dialog != null)
+            }
+            vm.awaitAsking(id)
+            assertEquals(listOf(exerciseId), stored(id).exercises.map { it.id })
+            assertTrue(stored(id).isInProgress)
+        }
+    }
+
+    @Test
+    fun comingBackBeforeTwentyMinutesLeavesTheNoteUntilItIsClosed() {
+        now = at(55)
+        val id = workout()
+        val vm = open(id)
+        vm.onWorkoutNoteRequest()
+        vm.onScreenHidden()
+        now = at(60)
+        vm.onScreenShown()
+        // 들어올 때는 아직 20분이 아니었다. 보고 있는 중에 20분이 되면 닫힌 뒤에 묻는다.
+        now = at(180)
+        vm.onTick()
+        assertEquals(WorkoutDialog.WorkoutNote(""), vm.uiState.value.dialog)
+
+        vm.dismissDialog()
+        vm.onTick()
+        vm.awaitAsking(id)
+    }
+
+    @Test
+    fun rotatingIsNotComingBack() {
+        now = at(55)
+        val id = workout()
+        val vm = open(id)
+        vm.onWorkoutNoteRequest()
+        now = at(180)
+
+        // 화면을 돌리면 가려졌다는 말 없이 보인다는 말만 다시 온다.
+        vm.onScreenShown()
+        vm.onTick()
+        assertEquals(WorkoutDialog.WorkoutNote(""), vm.uiState.value.dialog)
+
+        vm.dismissDialog()
+        vm.onTick()
+        vm.awaitAsking(id)
+        vm.dismissDialog()
+        vm.onScreenShown()
+        vm.onTick()
+        assertNull("닫은 물음은 다시 뜨지 않는다", vm.uiState.value.dialog)
+    }
+
+    @Test
+    fun openingFromTheReminderAsksRightAwayEvenAfterTheQuestionWasClosed() {
+        val id = workout()
+        val vm = open(id)
+        vm.awaitAsking(id)
+        vm.dismissDialog()
+        assertNull(vm.uiState.value.dialog)
+
+        vm.onOpenedFromReminder()
+
+        vm.awaitAsking(id)
+    }
+
+    @Test
+    fun comingBackAfterKeepGoingLeavesTheNote() {
+        val id = workout()
+        val vm = open(id)
+        vm.awaitAsking(id)
+        vm.onKeepGoing()
+        vm.onWorkoutNoteRequest()
+
+        vm.onScreenHidden()
+        vm.onScreenShown()
+        vm.onTick()
+
+        assertEquals(WorkoutDialog.WorkoutNote(""), vm.uiState.value.dialog)
+    }
+
+    @Test
+    fun comingBackWhileAnsweringALaterQuestionKeepsTheChosenTime() {
+        val id = workout(incomplete = 1)
+        val vm = open(id)
+        vm.awaitAsking(id)
+        vm.onFinishTimeChosen(at(50))
+        vm.await { it.dialog == WorkoutDialog.IncompleteSets(1) }
+
+        vm.onScreenHidden()
+        now = at(200)
+        vm.onScreenShown()
+        vm.onTick()
+
+        assertEquals(WorkoutDialog.IncompleteSets(1), vm.uiState.value.dialog)
+        vm.onIncompleteConfirm()
+        vm.awaitExit()
+        assertEquals(at(50), stored(id).finishedAt)
+    }
+
+    /** 운동을 읽는 동안 붙잡는다. */
+    private class HeldWorkouts(private val real: WorkoutRepository) : WorkoutRepository by real {
+        val gate = CompletableDeferred<Unit>()
+        override fun observeWorkout(id: Long): Flow<Workout?> = flow {
+            gate.await()
+            emitAll(real.observeWorkout(id))
+        }
+    }
+
+    @Test
+    fun comingInBeforeTheWorkoutIsReadAsksOnceItIsRead() {
+        val id = workout(incomplete = 1)
+        val setId = lastSet(id).id
+        val held = HeldWorkouts(db.workouts)
+        val reminder = ForgottenWorkoutReminder(db.workouts, ForgottenWorkoutStore(RuntimeEnvironment.getApplication()), NoEffects, clock = { now })
+        val factory = viewModelFactory {
+            initializer { WorkoutViewModel(held, db.routines, id, clock = { now }, forgotten = reminder) }
+        }
+        val vm = viewModelJobs.track(ViewModelProvider.create(store, factory)["held", WorkoutViewModel::class])
+        vm.onScreenShown()
+        vm.onTick()
+        assertNull(vm.uiState.value.dialog)
+
+        // 읽자마자, 다음 1초가 되기 전에 숫자판을 열었다.
+        held.gate.complete(Unit)
+        vm.await { it.exercises.isNotEmpty() }
+        vm.onFieldClick(setId, NumberFieldKind.REPS)
+        vm.onTick()
+
+        assertNull(vm.awaitAsking(id).numberPad)
     }
 
     @Test
