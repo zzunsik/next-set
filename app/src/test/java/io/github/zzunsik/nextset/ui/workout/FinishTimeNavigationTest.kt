@@ -76,13 +76,13 @@ class FinishTimeNavigationTest {
     private fun waitFor(matcher: SemanticsMatcher) =
         compose.waitUntil(matcher.description, 5_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
 
-    private fun workout(): Long = runBlocking {
+    private fun workout(completedAt: Instant = startedAt.plus(Duration.ofMinutes(50))): Long = runBlocking {
         val id = db.workouts.startEmpty(startedAt)
         db.workouts.startClock(id, startedAt)
         db.workouts.addExercise(id, BENCH, setCount = 1)
         val set = db.workouts.observeWorkout(id).first()!!.exercises.single().sets.single()
         db.workouts.updateSet(set.id, wr(60_000, 10))
-        db.workouts.completeSet(set.id, startedAt.plus(Duration.ofMinutes(50)))
+        db.workouts.completeSet(set.id, completedAt)
         id
     }
 
@@ -101,6 +101,15 @@ class FinishTimeNavigationTest {
 
         waitFor(hasText(text(R.string.action_confirm)))
         assertEquals(startedAt.plus(Duration.ofMinutes(50)), stored(id).finishedAt)
+    }
+
+    @Test
+    fun homeDoesNotShowTheIdleTimeBeforeTwentyMinutes() {
+        workout(completedAt = Instant.now().minus(Duration.ofMinutes(10)))
+        show()
+        waitFor(hasText(text(R.string.home_resume)))
+        compose.onNode(hasText(text(R.string.home_resume_idle, "10분"))).assertDoesNotExist()
+        compose.onNode(hasText("마지막 세트 뒤", substring = true)).assertDoesNotExist()
     }
 
     @Test

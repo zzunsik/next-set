@@ -500,6 +500,7 @@ class WorkoutViewModel(
      * 마지막 세트를 완료하고 20분이 지났으면 그 앞에 운동 시간을 묻는다(#255, [onFinishTimeChosen]).
      */
     fun onFinishRequest() {
+        if (answering || exited) return
         val workout = stored.value?.workout ?: return
         chosenEnd = null
         if (!askFinishTime(workout)) askBlocker(workout)
@@ -514,10 +515,15 @@ class WorkoutViewModel(
     private var askedPause: WorkoutPause? = null
     private var shown = false
 
+    /** 끝내기 물음의 답을 받아 끝나거나 다음 물음이 뜰 때까지다. 그사이 [onTick]이 묻지 않는다. */
+    private var answering = false
+
     /** 화면이 보인다. 앱을 내렸다가 돌아온 때도 부른다. */
     fun onScreenShown() {
         shown = true
         forgotten?.onWorkoutShown(workoutId)
+        // 앞의 끝내기 물음이 남아 있으면 그것이 먼저 보이지 않게 바로 본다.
+        onTick()
     }
 
     /** 화면이 가려졌다. 다시 들어오면 다시 묻는다. */
@@ -527,26 +533,40 @@ class WorkoutViewModel(
         forgotten?.onWorkoutHidden(workoutId)
     }
 
-    /** 화면이 보이는 동안 1초마다 부른다. 20분이 지났으면 운동 시간을 묻는다. 다른 대화상자가 떠 있으면 닫힌 뒤에 묻는다. */
+    /**
+     * 화면이 보이는 동안 1초마다 부른다. 20분이 지났으면 운동 시간을 묻는다. 시간을 고르지 않은 채 남아 있던 끝내기 물음은
+     * 운동 시간 물음으로 바꾼다. 메모처럼 끝내기와 관계없는 대화상자나 숫자판이 열려 있으면 닫힌 뒤에 묻는다.
+     */
     fun onTick() {
-        if (!shown || exited || local.value.dialog != null) return
+        if (!shown || exited || answering) return
+        val dialog = local.value.dialog
+        // 화면이 가려진 사이에 띄운 물음이 이제 보인다.
+        if (dialog is WorkoutDialog.FinishTime) return markAsked(dialog.pause)
+        // 고른 시각으로 이어지는 물음에 답하는 중이다.
+        if (chosenEnd != null) return
         val workout = stored.value?.workout ?: return
-        // 답을 받고 끝내는 중이다. 끝나거나 다음 물음이 뜬다.
-        if (chosenEnd != null || workout.pause() == askedPause) return
-        askFinishTime(workout)
+        val canAsk = if (dialog == null) local.value.numberPad == null && workout.pause() != askedPause else dialog.isFinishQuestion
+        if (canAsk) askFinishTime(workout)
     }
 
     private fun askFinishTime(workout: Workout): Boolean {
-        val reminder = forgotten?.takeIf { it.shouldAsk(workout) } ?: return false
+        if (forgotten?.shouldAsk(workout) != true) return false
         val pause = workout.pause() ?: return false
-        askedPause = pause
-        reminder.onAsked(pause)
         showDialog(WorkoutDialog.FinishTime(pause))
+        markAsked(pause)
         return true
+    }
+
+    /** 물음이 화면에 보일 때만 물은 것으로 남긴다. 가려져 있으면 다시 보일 때 [onTick]이 남긴다. */
+    private fun markAsked(pause: WorkoutPause) {
+        if (!shown || askedPause == pause) return
+        askedPause = pause
+        forgotten?.onAsked(pause)
     }
 
     /** 운동 시간을 골랐다. [end]는 화면에 보인 시간의 끝이다. 남은 물음을 이어 간다. */
     fun onFinishTimeChosen(end: Instant) {
+        if (answering) return
         val workout = stored.value?.workout ?: return
         closeDialog()
         chosenEnd = end
@@ -569,31 +589,48 @@ class WorkoutViewModel(
 
     /**
      * 알림에서 운동 중 화면을 열었을 때(#171, 루틴과 달라진 운동의 "모든 세트 완료"). 운동을 읽은 뒤 [onFinishRequest]와 같이 묻는다.
-     * 운동이 없거나 끝났으면 묻지 않는다.
+     * 운동이 없거나 끝났으면 묻지 않는다. 운동 시간을 골라 이어지는 물음에 답하는 중이었으면 그 물음을 그대로 둔다(#255).
      */
     fun requestFinishWhenLoaded() {
         viewModelScope.launch {
             val loaded = stored.first { it != null }?.workout ?: return@launch
-            if (loaded.isInProgress) onFinishRequest()
+            val midway = chosenEnd != null && local.value.dialog?.isFinishQuestion == true
+            if (loaded.isInProgress && !midway) onFinishRequest()
         }
     }
 
     /** 2번 물음에서 "끝내기". */
     fun onIncompleteConfirm() = askRoutineChange()
 
-    private fun askRoutineChange() {
-        closeDialog()
-        val end = chosenEnd
-        write {
-            if (finisher.routinePlan(workoutId) != null) showDialog(WorkoutDialog.RoutineChange) else finish(applyToRoutine = false, end)
-        }
+    private fun askRoutineChange() = answer { end ->
+        if (finisher.routinePlan(workoutId) != null) showDialog(WorkoutDialog.RoutineChange) else finish(applyToRoutine = false, end)
     }
 
     /** 3번 물음의 답. [apply]가 참이면 "루틴에 반영"이다. */
-    fun onRoutineChangeAnswer(apply: Boolean) {
+    fun onRoutineChangeAnswer(apply: Boolean) = answer { end -> finish(applyToRoutine = apply, end) }
+
+    /**
+     * 끝내기 물음의 답을 받아 [next]로 이어 간다. 화면에서 끝나는 길은 모두 여기를 지난다.
+     * 물음을 띄워 둔 사이 20분이 지났는데 시간을 고르지 않았으면 이어 가지 않고 운동 시간부터 묻는다(#255).
+     */
+    private fun answer(next: suspend (end: Instant?) -> Unit) {
+        if (answering || exited) return
+        answering = true
         closeDialog()
         val end = chosenEnd
-        write { finish(applyToRoutine = apply, end) }
+        write {
+            var handled = false
+            try {
+                // 앞선 쓰기(세트 완료 등)를 마친 저장된 운동으로 본다.
+                val workout = workoutRepository.observeWorkout(workoutId).first()
+                if (end != null || workout == null || !askFinishTime(workout)) next(end)
+                handled = true
+            } finally {
+                answering = false
+                // 끝내지 못하고 멈췄다. 고른 시각을 버려 다시 물을 수 있게 한다.
+                if (!handled) chosenEnd = null
+            }
+        }
     }
 
     /**
@@ -604,7 +641,12 @@ class WorkoutViewModel(
     private suspend fun finish(applyToRoutine: Boolean, end: Instant?) {
         // 끝낸 운동을 보고 "운동이 끝났다"로 홈에 먼저 가지 않게 막는다. 끝내지 못하면 푼다.
         exited = true
-        val outcome = finisher.finish(workoutId, applyToRoutine, end)
+        val outcome = try {
+            finisher.finish(workoutId, applyToRoutine, end)
+        } catch (e: Exception) {
+            exited = false
+            throw e
+        }
         if (outcome !is FinishOutcome.Done) {
             exited = false
             showDialog(WorkoutDialog.RoutineUpdateFailed)

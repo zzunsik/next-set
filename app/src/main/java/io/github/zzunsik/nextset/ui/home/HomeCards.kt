@@ -22,10 +22,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -123,7 +126,14 @@ private fun HeroStartButton(text: String, onClick: () -> Unit, modifier: Modifie
 
 /** 이어서 하기 카드(`NextRoutineCard`의 "진행 중" 상태, HOME-06). */
 @Composable
-internal fun ResumeCard(workout: InProgressWorkoutUi, now: Instant, onResume: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ResumeCard(
+    workout: InProgressWorkoutUi,
+    now: Instant,
+    onResume: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** 지난 시간이 화면에 보이는지 바뀔 때마다 부른다(#255). */
+    onIdleVisible: (Boolean) -> Unit = {},
+) {
     val colors = NextSetTheme.colors
     val resumeLabel = stringResource(R.string.home_resume)
     HomeCard(onClick = onResume, onClickLabel = resumeLabel, modifier = modifier) {
@@ -148,7 +158,10 @@ internal fun ResumeCard(workout: InProgressWorkoutUi, now: Instant, onResume: ()
                 text = stringResource(R.string.home_resume_idle, workoutDurationText(idle.toMinutes())),
                 style = NextSetTheme.typography.bodyStrong,
                 color = colors.onAccent,
+                // 목록을 내려 가려졌으면 보인 것이 아니다.
+                modifier = Modifier.onGloballyPositioned { onIdleVisible(it.boundsInWindow().height >= it.size.height) },
             )
+            DisposableEffect(Unit) { onDispose { onIdleVisible(false) } }
         }
         HeroStartButton(text = resumeLabel, onClick = onResume, modifier = Modifier.padding(top = NextSetTheme.spacing.sm))
     }

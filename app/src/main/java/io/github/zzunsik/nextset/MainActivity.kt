@@ -91,7 +91,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         container.restTimer.onAppVisible(serviceRunning = RestTimerService.running)
-        container.launchInApp(onDone = {}) { container.forgottenWorkouts.onAppVisible() }
+        container.forgottenWorkouts.onAppVisible()
     }
 
     override fun onStop() {

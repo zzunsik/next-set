@@ -67,6 +67,10 @@ data class NextSetUi(
 
 /** 화면에 띄운 대화상자. */
 sealed interface WorkoutDialog {
+    /** 끝내기의 순서에서 묻는 것이다. 답하는 사이 20분이 지나면 운동 시간 물음으로 바뀐다(#255). */
+    val isFinishQuestion: Boolean
+        get() = this is NoCompletedSets || this is IncompleteSets || this is RoutineChange || this is RoutineUpdateFailed
+
     /** 끝내기 1: 완료한 세트가 없다. "계속 운동", "버리기". */
     data object NoCompletedSets : WorkoutDialog
 

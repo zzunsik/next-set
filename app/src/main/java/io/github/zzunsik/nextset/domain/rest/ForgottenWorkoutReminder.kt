@@ -69,8 +69,12 @@ class ForgottenWorkoutReminder(
     /** 알림을 띄우는 일과 화면이 "물었다"고 남기는 일을 차례로 한다. 그러지 않으면 대화상자를 보인 뒤에 알림이 올 수 있다. */
     private val lock = Any()
 
-    private var appVisible = false
+    /** 앱이 화면에 나온 때. 가려져 있으면 null이다. */
+    private var visibleSince: Instant? = null
     private var shownWorkoutId: Long? = null
+
+    /** [watch]가 마지막으로 본 멈춤. 앱이 보이거나 가려질 때 저장소를 다시 읽지 않고 바로 판단한다. */
+    private var watched: WorkoutPause? = null
 
     /** 진행 중인 운동과 세트 타이머를 따라가며 예약을 맞춘다. 앱이 살아 있는 동안 돈다. */
     suspend fun watch() {
@@ -81,6 +85,7 @@ class ForgottenWorkoutReminder(
     }
 
     private fun update(pause: WorkoutPause?, timerRunning: Boolean): Unit = synchronized(lock) {
+        watched = pause
         // 떠 있는 알림은 알린 그 멈춤의 것이다. 멈춤이 끝났으면 지운다.
         if (pause == null || memory.notified != pause) effects.cancelReminder()
         if (pause == null || timerRunning || isSettled(pause)) {
@@ -90,8 +95,9 @@ class ForgottenWorkoutReminder(
         val delay = Duration.between(clock(), pause.remindAt)
         when {
             delay > Duration.ZERO -> effects.schedule(delay)
-            // 이미 지났는데 앱을 보고 있다(완료를 풀었거나 세트 타이머를 멈춤). 앱 안에서 보인다.
-            appVisible -> settle(pause)
+            // 이미 지났는데 앱을 보고 있다(지난 채로 앱을 열었거나, 완료를 풀었거나, 세트 타이머를 멈춤). 앱 안에서 보인다.
+            // 보지 못하고 나가면 [onAppHidden]이 예약한다.
+            visibleSince != null -> effects.cancelAlarm()
             // 앱을 여는 중일 수 있어 조금 기다린다. 그사이 앱이 보이면 [onAppVisible]이 예약을 없앤다.
             else -> effects.schedule(OVERDUE_DELAY)
         }
@@ -108,11 +114,10 @@ class ForgottenWorkoutReminder(
                     effects.schedule(Duration.between(clock(), pause.remindAt))
                     false
                 }
-                // 운동 중 화면을 보고 있으면 그 화면이 대화상자로 묻는다.
-                shownWorkoutId == pause.workoutId -> {
-                    settle(pause)
-                    false
-                }
+                // 운동 중 화면을 보고 있으면 그 화면이 대화상자로 묻는다([onAsked]). 메모를 적는 중이라 아직 묻지 못했으면 나갈 때 다시 예약한다.
+                shownWorkoutId == pause.workoutId -> false
+                // 이미 지난 채로 앱을 열었다. 앱 안에서 보이고, 보지 못하고 나가면 [onAppHidden]이 다시 예약한다.
+                visibleSince?.let { it >= pause.remindAt } == true -> false
                 else -> {
                     post(pause)
                     true
@@ -136,18 +141,30 @@ class ForgottenWorkoutReminder(
     }
 
     /**
-     * 앱이 화면에 나왔다. 이미 20분이 지났으면 홈의 이어서 하기 면과 운동 중 화면이 알리므로 휴대폰 알림을 새로 띄우지 않는다.
-     * 떠 있는 알림은 둔다. 운동 중 화면에서 묻거나 운동이 끝나면 지운다.
+     * 앱이 화면에 나왔다. 이미 20분이 지났으면 앱을 보는 동안에는 휴대폰 알림을 새로 띄우지 않는다. 홈의 이어서 하기 면([onIdleShown])이나
+     * 운동 중 화면([onAsked])이 보여야 알린 것이다. 떠 있는 알림은 둔다. 운동 중 화면에서 묻거나 운동이 끝나면 지운다.
+     *
+     * 액티비티가 부른 순서가 그대로 남도록 여기와 [onAppHidden]은 기다리지 않는다. 저장소는 [watch]가 읽는다.
      */
-    suspend fun onAppVisible() {
-        synchronized(lock) { appVisible = true }
-        val pause = currentPause() ?: return
-        synchronized(lock) {
-            if (appVisible && !isSettled(pause) && clock() >= pause.remindAt && !isTimerRunning(pause.workoutId)) settle(pause)
-        }
+    fun onAppVisible(): Unit = synchronized(lock) {
+        visibleSince = clock()
+        if (overduePause() != null) effects.cancelAlarm()
     }
 
-    fun onAppHidden(): Unit = synchronized(lock) { appVisible = false }
+    /** 앱이 가려졌다. 20분이 지났는데 홈도 운동 중 화면도 보지 않고 나갔으면 휴대폰 알림을 예약한다. 화면을 돌리는 중일 수 있어 조금 기다린다. */
+    fun onAppHidden(): Unit = synchronized(lock) {
+        visibleSince = null
+        if (overduePause() != null) effects.schedule(OVERDUE_DELAY)
+    }
+
+    /** 홈의 이어서 하기 면에 [pause] 뒤로 지난 시간이 보인다. 휴대폰 알림은 필요 없다. 떠 있는 알림은 둔다. */
+    fun onIdleShown(pause: WorkoutPause): Unit = synchronized(lock) {
+        if (clock() >= pause.remindAt && !isSettled(pause)) settle(pause)
+    }
+
+    /** 20분이 지났는데 아직 알리지 않은 멈춤. */
+    private fun overduePause(): WorkoutPause? =
+        watched?.takeIf { clock() >= it.remindAt && !isSettled(it) && !isTimerRunning(it.workoutId) }
 
     /** 운동 중 화면이 보인다. */
     fun onWorkoutShown(workoutId: Long): Unit = synchronized(lock) { shownWorkoutId = workoutId }
@@ -178,9 +195,10 @@ class ForgottenWorkoutReminder(
 
     private fun isSettled(pause: WorkoutPause) = memory.notified == pause || memory.continued == pause
 
+    /** [pause]를 알린 것으로 남긴다. 화면이 늦게 따라와 앞의 멈춤을 보였으면 그사이 새로 건 예약은 두어야 한다. */
     private fun settle(pause: WorkoutPause) {
         memory.notified = pause
-        effects.cancelAlarm()
+        if (watched == null || watched == pause) effects.cancelAlarm()
     }
 
     /** 먼저 남기고 띄운다. 띄운 직후 프로세스가 죽어도 같은 멈춤을 두 번 알리지 않는다. */

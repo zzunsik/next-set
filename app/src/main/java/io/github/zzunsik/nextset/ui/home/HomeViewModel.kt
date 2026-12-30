@@ -8,11 +8,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.zzunsik.nextset.domain.model.HomeRoutine
 import io.github.zzunsik.nextset.domain.model.Routine
+import io.github.zzunsik.nextset.domain.model.Workout
 import io.github.zzunsik.nextset.domain.model.WorkoutInProgressException
 import io.github.zzunsik.nextset.domain.repository.RoutineRepository
 import io.github.zzunsik.nextset.domain.repository.SettingsRepository
 import io.github.zzunsik.nextset.domain.repository.WorkoutRepository
+import io.github.zzunsik.nextset.domain.rest.FinishOutcome
 import io.github.zzunsik.nextset.domain.rest.ForgottenWorkoutReminder
+import io.github.zzunsik.nextset.domain.rest.WorkoutFinisher
 import io.github.zzunsik.nextset.domain.rest.WorkoutPause
 import io.github.zzunsik.nextset.domain.rest.pause
 import io.github.zzunsik.nextset.domain.rule.isUntouched
@@ -32,6 +35,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -80,11 +84,23 @@ sealed interface PendingStart {
 }
 
 sealed interface HomeDialog {
+    /** 묻고 있는 운동. 운동에 관한 물음이 아니면 null이다. */
+    val askedWorkoutId: Long? get() = null
+
+    /** 저장된 [workout]에 더는 맞지 않는 물음인가. 물음이 떠 있는 동안 알림에서 운동을 열어 끝내거나 이어 갈 수 있다(#255). */
+    fun isStaleFor(workout: Workout?): Boolean = false
+
     /** "진행 중인 운동이 있어요."(docs/DESIGN.md "진행 중인 운동이 있을 때 다른 루틴을 시작하려 하면"). */
-    data class InProgress(val workout: InProgressWorkoutUi, val pending: PendingStart) : HomeDialog
+    data class InProgress(val workout: InProgressWorkoutUi, val pending: PendingStart) : HomeDialog {
+        override val askedWorkoutId get() = workout.workoutId
+        override fun isStaleFor(workout: Workout?) = workout?.isInProgress != true
+    }
 
     /** "끝내고 새로 시작"을 골랐는데 마지막 세트 뒤 20분이 지났다. 끝낼 운동의 시간을 묻는다(#255). */
-    data class FinishTime(val pause: WorkoutPause, val startedAt: Instant, val pending: PendingStart) : HomeDialog
+    data class FinishTime(val pause: WorkoutPause, val startedAt: Instant, val pending: PendingStart) : HomeDialog {
+        override val askedWorkoutId get() = pause.workoutId
+        override fun isStaleFor(workout: Workout?) = workout?.pause() != pause
+    }
 
     /** 루틴 지우기 확인. */
     data class DeleteRoutine(val routineId: Long, val name: String) : HomeDialog
@@ -141,6 +157,19 @@ class HomeViewModel(
     private val leaving = LeaveGuard()
     private val dialog = MutableStateFlow<HomeDialog?>(null)
     private val shownAt = MutableStateFlow(clock())
+
+    private val finisher = WorkoutFinisher(workoutRepository, routineRepository, clock)
+
+    init {
+        // 물음의 운동이 끝났거나 없어졌거나 멈춤이 바뀌면 물음을 닫는다(#255). 닫기만 하고 새 운동을 시작하지 않는다.
+        viewModelScope.launch {
+            dialog.collectLatest { prompt ->
+                val workoutId = prompt?.askedWorkoutId ?: return@collectLatest
+                workoutRepository.observeWorkout(workoutId).first(prompt::isStaleFor)
+                dialog.compareAndSet(prompt, null)
+            }
+        }
+    }
 
     /** 시작했거나 이어서 할 운동. 화면은 이 운동의 운동 중 화면으로 간다. */
     val openWorkout: Flow<Long> = started.receiveAsFlow()
@@ -271,9 +300,19 @@ class HomeViewModel(
                 ask(HomeDialog.FinishTime(pause, workout.startedAt, prompt.pending))
                 return@launch
             }
-            workoutRepository.finishWorkout(prompt.workout.workoutId, clock())
-            start(prompt.pending)
+            finishAndStart(prompt.workout.workoutId, end = null, prompt.pending)
         }
+    }
+
+    /** 진행 중인 운동을 끝내고 새 운동을 시작한다. 그 사이 다른 곳에서 끝났거나 없어졌으면 다시 끝내지 않고 새 운동도 시작하지 않는다(#255). */
+    private suspend fun finishAndStart(workoutId: Long, end: Instant?, pending: PendingStart) {
+        val outcome = finisher.finish(workoutId, applyToRoutine = false, end)
+        if ((outcome as? FinishOutcome.Done)?.result != null) start(pending) else leaving.reset()
+    }
+
+    /** 홈의 이어서 하기 면에 지난 시간이 보인다. 휴대폰 알림으로 또 알리지 않는다(#255). */
+    fun onIdleShown(pause: WorkoutPause) {
+        forgotten?.onIdleShown(pause)
     }
 
     /** 운동 시간을 골랐다(#255). [end]로 끝내고 새 운동을 시작한다. */
@@ -281,10 +320,7 @@ class HomeViewModel(
         val prompt = dialog.value as? HomeDialog.FinishTime ?: return
         dialog.value = null
         leaving.begin()
-        viewModelScope.launch {
-            workoutRepository.finishWorkout(prompt.pause.workoutId, maxOf(end, prompt.startedAt))
-            start(prompt.pending)
-        }
+        viewModelScope.launch { finishAndStart(prompt.pause.workoutId, end, prompt.pending) }
     }
 
     fun dismissDialog() = dialog.update { null }

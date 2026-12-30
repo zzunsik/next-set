@@ -9,20 +9,30 @@ import io.github.zzunsik.nextset.data.repository.TestExercises.BENCH
 import io.github.zzunsik.nextset.data.repository.TestExercises.SQUAT
 import io.github.zzunsik.nextset.data.repository.at
 import io.github.zzunsik.nextset.data.repository.wr
+import io.github.zzunsik.nextset.domain.model.RoutineDetail
+import io.github.zzunsik.nextset.domain.repository.RoutineRepository
 import io.github.zzunsik.nextset.domain.rest.ForgottenWorkoutEffects
 import io.github.zzunsik.nextset.domain.rest.ForgottenWorkoutReminder
 import io.github.zzunsik.nextset.domain.rest.WorkoutFinisher
 import io.github.zzunsik.nextset.domain.rest.WorkoutPause
+import io.github.zzunsik.nextset.domain.rule.RoutineUpdatePlan
 import io.github.zzunsik.nextset.domain.rule.stats
 import io.github.zzunsik.nextset.rest.ForgottenWorkoutStore
 import io.github.zzunsik.nextset.ui.ViewModelJobs
+import io.github.zzunsik.nextset.ui.component.NumberFieldKind
+import io.github.zzunsik.nextset.ui.component.NumberPadKey
 import io.github.zzunsik.nextset.ui.exercise.MainDispatcherRule
 import java.time.Duration
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -59,10 +69,10 @@ class FinishTimeTest {
 
     private var created = 0
 
-    private fun open(workoutId: Long): WorkoutViewModel {
+    private fun open(workoutId: Long, routines: RoutineRepository = db.routines): WorkoutViewModel {
         val reminder = ForgottenWorkoutReminder(db.workouts, ForgottenWorkoutStore(RuntimeEnvironment.getApplication()), NoEffects, clock = { now })
         val factory = viewModelFactory {
-            initializer { WorkoutViewModel(db.workouts, db.routines, workoutId, clock = { now }, forgotten = reminder) }
+            initializer { WorkoutViewModel(db.workouts, routines, workoutId, clock = { now }, forgotten = reminder) }
         }
         val vm = viewModelJobs.track(ViewModelProvider.create(store, factory)["vm-${created++}", WorkoutViewModel::class])
         vm.await { it.exercises.isNotEmpty() }
@@ -72,7 +82,8 @@ class FinishTimeTest {
     }
 
     private fun WorkoutViewModel.await(predicate: (WorkoutUiState) -> Boolean): WorkoutUiState = runBlocking {
-        withContext(Dispatchers.Default) { withTimeout(5_000) { uiState.first { !it.loading && predicate(it) } } }
+        withContext(Dispatchers.Default) { withTimeoutOrNull(5_000) { uiState.first { !it.loading && predicate(it) } } }
+            ?: throw AssertionError("기다린 상태가 되지 않았다. 떠 있는 대화상자: ${uiState.value.dialog}")
     }
 
     private fun WorkoutViewModel.awaitExit() = runBlocking {
@@ -217,6 +228,237 @@ class FinishTimeTest {
         runBlocking { db.workouts.completeSet(stored(id).exercises.flatMap { it.sets }.last().id, now) }
 
         vm.await { it.dialog == null }
+    }
+
+    // ---- 20분 전에 띄운 끝내기 물음이 남아 있을 때 ----
+
+    /** 55분에 [question]을 띄워 두고 앱을 나갔다가 180분에 돌아올 준비를 한다. */
+    private fun leaveWithQuestion(id: Long, question: WorkoutDialog): WorkoutViewModel {
+        now = at(55)
+        val vm = open(id)
+        vm.onFinishRequest()
+        vm.await { it.dialog == question }
+        vm.onScreenHidden()
+        now = at(180)
+        return vm
+    }
+
+    @Test
+    fun anOldIncompleteSetsQuestionGivesWayToTheTime() {
+        val id = workout(incomplete = 1)
+        val vm = leaveWithQuestion(id, WorkoutDialog.IncompleteSets(1))
+
+        vm.onScreenShown()
+        vm.onTick()
+        vm.awaitAsking(id)
+
+        vm.onFinishTimeChosen(at(50))
+        vm.await { it.dialog == WorkoutDialog.IncompleteSets(1) }
+        vm.onIncompleteConfirm()
+        vm.awaitExit()
+        assertEquals(at(50), stored(id).finishedAt)
+    }
+
+    @Test
+    fun anOldRoutineQuestionGivesWayToTheTime() {
+        val id = workout(changed = true)
+        val vm = leaveWithQuestion(id, WorkoutDialog.RoutineChange)
+
+        vm.onScreenShown()
+        vm.onTick()
+
+        vm.awaitAsking(id)
+        assertTrue(stored(id).isInProgress)
+    }
+
+    /** 화면이 바뀌기 전에 눌러도 답을 받는 쪽이 다시 본다. */
+    private fun answeringLateAsksForTheTime(id: Long, question: WorkoutDialog, answer: WorkoutViewModel.() -> Unit) {
+        val vm = leaveWithQuestion(id, question)
+
+        vm.answer()
+
+        vm.await { it.dialog != question && it.dialog != null }
+        assertEquals(asking.copy(pause = WorkoutPause(id, at(50))), vm.uiState.value.dialog)
+        assertTrue("시간을 고르기 전에는 끝나지 않는다", stored(id).isInProgress)
+    }
+
+    @Test
+    fun answeringAnOldIncompleteSetsQuestionAsksForTheTime() =
+        answeringLateAsksForTheTime(workout(incomplete = 1, changed = true), WorkoutDialog.IncompleteSets(1)) { onIncompleteConfirm() }
+
+    @Test
+    fun answeringAnOldRoutineQuestionAsksForTheTime() =
+        answeringLateAsksForTheTime(workout(changed = true), WorkoutDialog.RoutineChange) { onRoutineChangeAnswer(false) }
+
+    private class UnwritableRoutines(private val real: RoutineRepository) : RoutineRepository by real {
+        override suspend fun applyRoutineUpdate(plan: RoutineUpdatePlan) = error("지어낸 실패")
+    }
+
+    /** 반영이 실패한 뒤의 "다시 시도"([apply])와 "이번만 끝내기". */
+    private fun afterAFailedUpdateTheTimeIsStillAsked(apply: Boolean) {
+        now = at(55)
+        val id = workout(changed = true)
+        val vm = open(id, UnwritableRoutines(db.routines))
+        vm.onFinishRequest()
+        vm.await { it.dialog == WorkoutDialog.RoutineChange }
+        vm.onRoutineChangeAnswer(true)
+        vm.await { it.dialog == WorkoutDialog.RoutineUpdateFailed }
+        now = at(180)
+
+        vm.onRoutineChangeAnswer(apply)
+
+        vm.awaitAsking(id)
+        assertTrue(stored(id).isInProgress)
+    }
+
+    @Test
+    fun retryingAfterAFailedUpdateAsksForTheTime() = afterAFailedUpdateTheTimeIsStillAsked(apply = true)
+
+    @Test
+    fun finishingWithoutTheRoutineAfterAFailedUpdateAsksForTheTime() = afterAFailedUpdateTheTimeIsStillAsked(apply = false)
+
+    @Test
+    fun aFailedUpdateKeepsTheChosenTime() {
+        val id = workout(changed = true)
+        val vm = open(id, UnwritableRoutines(db.routines))
+        vm.awaitAsking(id)
+        vm.onFinishTimeChosen(at(50))
+        vm.await { it.dialog == WorkoutDialog.RoutineChange }
+        vm.onRoutineChangeAnswer(true)
+        vm.await { it.dialog == WorkoutDialog.RoutineUpdateFailed }
+
+        vm.onTick()
+        vm.onRoutineChangeAnswer(false)
+        vm.awaitExit()
+
+        assertEquals(at(50), stored(id).finishedAt)
+    }
+
+    @Test
+    fun theFinishIntentKeepsTheChosenTimeAndReplacesAnOldQuestion() {
+        val id = workout(incomplete = 1)
+        val vm = leaveWithQuestion(id, WorkoutDialog.IncompleteSets(1))
+        vm.requestFinishWhenLoaded()
+        vm.awaitAsking(id)
+        vm.onFinishTimeChosen(at(50))
+        vm.await { it.dialog == WorkoutDialog.IncompleteSets(1) }
+
+        vm.requestFinishWhenLoaded()
+
+        assertEquals(WorkoutDialog.IncompleteSets(1), vm.uiState.value.dialog)
+        vm.onIncompleteConfirm()
+        vm.awaitExit()
+        assertEquals(at(50), stored(id).finishedAt)
+    }
+
+    /** 루틴을 읽는 동안 붙잡는다. 답을 받고 끝나기 전의 사이다. */
+    private class HeldRoutines(private val real: RoutineRepository) : RoutineRepository by real {
+        val reading = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        override fun observeRoutine(id: Long): Flow<RoutineDetail?> = flow {
+            reading.complete(Unit)
+            gate.await()
+            emitAll(real.observeRoutine(id))
+        }
+    }
+
+    private fun <T> CompletableDeferred<T>.awaitSoon(): T = runBlocking { withContext(Dispatchers.Default) { withTimeout(5_000) { await() } } }
+
+    @Test
+    fun theTimeIsNotAskedWhileFinishing() {
+        now = at(69)
+        val id = workout()
+        val held = HeldRoutines(db.routines)
+        val vm = open(id, held)
+        vm.onFinishRequest()
+        held.reading.awaitSoon()
+
+        now = at(75)
+        vm.onTick()
+        vm.onFinishRequest()
+
+        assertNull(vm.uiState.value.dialog)
+        held.gate.complete(Unit)
+        vm.awaitExit()
+        assertNull(vm.uiState.value.dialog)
+    }
+
+    @Test
+    fun theTimeIsAskedAgainAfterFinishingFails() {
+        now = at(55)
+        val id = workout()
+        val held = HeldRoutines(db.routines)
+        val vm = open(id, held)
+        vm.onFinishRequest()
+        held.reading.awaitSoon()
+        held.gate.completeExceptionally(IllegalArgumentException("지어낸 실패"))
+        assertTrue(stored(id).isInProgress)
+
+        // 화면은 1초마다 다시 본다. 실패가 화면 상태에 닿을 때까지 되풀이한다.
+        now = at(180)
+        val deadline = System.currentTimeMillis() + 5_000
+        while (vm.uiState.value.dialog == null && System.currentTimeMillis() < deadline) {
+            vm.onTick()
+            Thread.sleep(10)
+        }
+
+        vm.awaitAsking(id)
+    }
+
+    // ---- 끝내기와 관계없는 대화상자와 입력 ----
+
+    @Test
+    fun aNoteIsClosedBeforeTheTimeIsAsked() {
+        now = at(55)
+        val id = workout()
+        val vm = open(id)
+        vm.onWorkoutNoteRequest()
+        vm.onWorkoutNoteChange("어깨 조심")
+        now = at(180)
+        vm.onTick()
+        assertEquals(WorkoutDialog.WorkoutNote("어깨 조심"), vm.uiState.value.dialog)
+
+        vm.dismissDialog()
+        vm.onTick()
+
+        vm.awaitAsking(id)
+        assertEquals("어깨 조심", stored(id).note)
+    }
+
+    @Test
+    fun theNumberPadIsClosedBeforeTheTimeIsAsked() {
+        now = at(55)
+        val id = workout(incomplete = 1)
+        val vm = open(id)
+        val setId = stored(id).exercises.flatMap { it.sets }.last().id
+        vm.onFieldClick(setId, NumberFieldKind.REPS)
+        vm.onNumberPadKey(NumberPadKey.Digit(7))
+        now = at(180)
+        vm.onTick()
+        assertNull(vm.uiState.value.dialog)
+        assertEquals(setId, vm.uiState.value.numberPad?.focused?.id?.setId)
+
+        vm.onNumberPadKey(NumberPadKey.Close)
+        vm.onTick()
+
+        vm.awaitAsking(id)
+        assertEquals(7, stored(id).exercises.flatMap { it.sets }.last().value.reps)
+    }
+
+    @Test
+    fun closingALaterQuestionLetsTheTimeBeAskedOnTheNextVisit() {
+        val id = workout(incomplete = 1)
+        val vm = open(id)
+        vm.awaitAsking(id)
+        vm.onFinishTimeChosen(at(50))
+        vm.await { it.dialog is WorkoutDialog.IncompleteSets }
+        vm.dismissDialog()
+
+        vm.onScreenHidden()
+        vm.onScreenShown()
+        vm.onTick()
+
+        vm.awaitAsking(id)
     }
 
     @Test
