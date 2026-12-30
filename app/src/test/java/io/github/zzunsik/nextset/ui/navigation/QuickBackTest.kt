@@ -551,6 +551,9 @@ class QuickBackTest {
         back()
         resumeClock()
         assertEquals(listOf("가슴", "등", "새 루틴"), names())
+        // 뒤로 가기가 고르기를 닫았으므로(#238) 다시 연다.
+        openPicker()
+        waitFor(benchRow)
         tap(benchRow)
         waitFor(addOne)
         tap(addOne)

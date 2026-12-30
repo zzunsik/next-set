@@ -3,7 +3,7 @@ package io.github.zzunsik.nextset.ui.routine
 import io.github.zzunsik.nextset.ui.navigation.navigate
 import io.github.zzunsik.nextset.ui.navigation.hasRoutineEdit
 import io.github.zzunsik.nextset.ui.navigation.close
-import androidx.activity.compose.BackHandler
+import io.github.zzunsik.nextset.ui.navigation.closeTop
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -22,6 +22,7 @@ import io.github.zzunsik.nextset.domain.repository.SettingsRepository
 import io.github.zzunsik.nextset.ui.navigation.ExercisePickerKey
 import io.github.zzunsik.nextset.ui.navigation.ExercisePickerMode
 import io.github.zzunsik.nextset.ui.navigation.NavResults
+import io.github.zzunsik.nextset.ui.navigation.PickerCaller
 import io.github.zzunsik.nextset.ui.navigation.ResultEffect
 import io.github.zzunsik.nextset.ui.navigation.ResultKey
 import io.github.zzunsik.nextset.ui.navigation.RoutineEditKey
@@ -53,6 +54,8 @@ fun EntryProviderScope<NavKey>.routineEntries(
     exerciseRepository: ExerciseRepository,
     settingsRepository: SettingsRepository,
     edits: NewRoutineEdits,
+    /** 화면이 받지 않은 뒤로 가기로 맨 위 화면을 닫는다. 종목 고르기에 가려진 화면이 뒤로 가기를 받았을 때 쓴다(#238). */
+    closeTop: () -> Unit = { backStack.closeTop() },
 ) {
     /** [key] 화면이 맨 위에 있을 때만 닫는다. 두 번 불려도 한 화면만 닫힌다. */
     fun close(key: NavKey) {
@@ -93,41 +96,39 @@ fun EntryProviderScope<NavKey>.routineEntries(
                 if (result == SnackbarResult.ActionPerformed) viewModel.restore(removed)
             }
         }
-        // 종목 고르기가 열리는 전환 중에는 편집이 아직 그려져 있어 뒤로 가기를 받는다(#233). 편집이 맨 위가 아니면 나가는 것이 아니므로
-        // 루틴을 버리지 않고, 고른 종목을 아직 꺼내지 않았으면 먼저 더한다.
+        // 편집이 맨 위일 때만 불린다([PickerCaller]). 고른 종목을 아직 꺼내지 않았으면 먼저 더한다(#233).
         val leave = {
-            if (backStack.lastOrNull() == key) {
-                results.take(pickedKey)?.let(viewModel::addExercises)
-                viewModel.leave { close(key) }
-            }
+            results.take(pickedKey)?.let(viewModel::addExercises)
+            viewModel.leave { close(key) }
         }
         // 뒤로 간 뒤 저장을 기다리는 사이에 다른 화면을 열면 나가기를 취소하고, 루틴을 버리기 시작했으면 열지 않는다(#244).
         // 그러지 않으면 열린 화면 밑에 이미 버린 루틴의 편집이 남는다.
         val open = { next: NavKey ->
             if (!viewModel.isClosing && backStack.navigate(key, next)) viewModel.onOpened()
         }
-        BackHandler(onBack = leave)
-        RoutineEditScreen(
-            // 이름 칸은 화면 상태가 아니라 화면 상태 객체의 Compose 상태를 바로 읽는다(RoutineEditViewModel.nameText).
-            state = state.copy(name = viewModel.nameText),
-            onBack = leave,
-            onNameChange = viewModel::onNameChange,
-            onAddExercise = {
-                open(ExercisePickerKey(ExercisePickerMode.Pick, routinePickerResultName(key.routineId)))
-            },
-            onOpenExercise = {
-                viewModel.onOpenExercise(it.id)
-                open(RoutineExerciseKey(key.routineId, it.id))
-            },
-            onReorder = viewModel::reorder,
-            onDelete = { viewModel.delete { close(key) } },
-            snackbarHostState = snackbarHostState,
-            onToggleExercise = viewModel::onToggleExercise,
-            onSetCountChange = viewModel::onSetCountChange,
-            onFieldClick = viewModel::onFieldClick,
-            onNumberPadKey = viewModel::onNumberPadKey,
-            onRestChange = viewModel::onRestChange,
-        )
+        PickerCaller(key, backStack, results, closeTop, onLeave = leave) { onBack ->
+            RoutineEditScreen(
+                // 이름 칸은 화면 상태가 아니라 화면 상태 객체의 Compose 상태를 바로 읽는다(RoutineEditViewModel.nameText).
+                state = state.copy(name = viewModel.nameText),
+                onBack = onBack,
+                onNameChange = viewModel::onNameChange,
+                onAddExercise = {
+                    open(ExercisePickerKey(ExercisePickerMode.Pick, routinePickerResultName(key.routineId)))
+                },
+                onOpenExercise = {
+                    viewModel.onOpenExercise(it.id)
+                    open(RoutineExerciseKey(key.routineId, it.id))
+                },
+                onReorder = viewModel::reorder,
+                onDelete = { viewModel.delete { close(key) } },
+                snackbarHostState = snackbarHostState,
+                onToggleExercise = viewModel::onToggleExercise,
+                onSetCountChange = viewModel::onSetCountChange,
+                onFieldClick = viewModel::onFieldClick,
+                onNumberPadKey = viewModel::onNumberPadKey,
+                onRestChange = viewModel::onRestChange,
+            )
+        }
     }
     entry<RoutineExerciseKey> { key ->
         val viewModel = viewModel {

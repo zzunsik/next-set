@@ -3,7 +3,7 @@ package io.github.zzunsik.nextset.ui.workout
 import io.github.zzunsik.nextset.ui.navigation.replace
 import io.github.zzunsik.nextset.ui.navigation.navigate
 import io.github.zzunsik.nextset.ui.navigation.close
-import androidx.activity.compose.BackHandler
+import io.github.zzunsik.nextset.ui.navigation.closeTop
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
@@ -20,6 +20,7 @@ import io.github.zzunsik.nextset.domain.rest.SetTimer
 import io.github.zzunsik.nextset.ui.navigation.ExercisePickerKey
 import io.github.zzunsik.nextset.ui.navigation.ExercisePickerMode
 import io.github.zzunsik.nextset.ui.navigation.NavResults
+import io.github.zzunsik.nextset.ui.navigation.PickerCaller
 import io.github.zzunsik.nextset.ui.navigation.ResultEffect
 import io.github.zzunsik.nextset.ui.navigation.WorkoutSummaryKey
 import io.github.zzunsik.nextset.ui.navigation.WorkoutKey
@@ -54,6 +55,8 @@ fun EntryProviderScope<NavKey>.workoutEntries(
      */
     finishRequest: MutableState<Long?> = mutableStateOf(null),
     records: UntouchedRecords? = null,
+    /** 화면이 받지 않은 뒤로 가기로 맨 위 화면을 닫는다. 종목 고르기에 가려진 화면이 뒤로 가기를 받았을 때 쓴다(#238). */
+    closeTop: () -> Unit = { backStack.closeTop() },
 ) {
     entry<WorkoutKey> { key ->
         val viewModel = viewModel {
@@ -77,45 +80,43 @@ fun EntryProviderScope<NavKey>.workoutEntries(
                 viewModel.requestFinishWhenLoaded()
             }
         }
-        // 종목 고르기가 열리는 전환 중에는 이 화면이 아직 그려져 있어 뒤로 가기를 받는다. 맨 위가 아니면 나가는 것이 아니므로 버리지 않고,
-        // 고른 종목을 아직 꺼내지 않았으면 먼저 더한다(#236). 루틴 편집과 같다(#233).
-        val isOnTop = { backStack.lastOrNull() == key }
+        // 이 화면이 맨 위일 때만 불린다([PickerCaller]). 고른 종목을 아직 꺼내지 않았으면 먼저 더한다(#236). 루틴 편집과 같다(#233).
         val leave = {
-            if (isOnTop()) {
-                results.take(pickedKey)?.let(viewModel::onExercisesPicked)
-                viewModel.onLeave(isOnTop) { backStack.close(key) }
-            }
+            results.take(pickedKey)?.let(viewModel::onExercisesPicked)
+            viewModel.onLeave(isOnTop = { backStack.lastOrNull() == key }) { backStack.close(key) }
         }
-        BackHandler(onBack = leave)
-        WorkoutRoute(
-            viewModel = viewModel,
-            onBack = leave,
-            onAddExercise = {
-                backStack.navigate(key, ExercisePickerKey(mode = ExercisePickerMode.Pick, resultName = ADD_EXERCISE_RESULT))
-            },
-            restActive = restTimer?.state?.collectAsStateWithLifecycle()?.value?.workoutId == key.workoutId,
-            onSetCompleted = { event ->
-                if (restTimer != null) {
-                    // 휴식 중에 다른 세트를 완료하면 그 세트의 휴식 시간으로 다시 시작한다. 마지막 세트면 시작하지 않는다(제안).
-                    val seconds = restSecondsToStart(event, viewModel.uiState.value)
-                    if (seconds == null) restTimer.cancel() else restTimer.start(key.workoutId, event.setId, seconds)
-                }
-            },
-            onSetUncompleted = { event -> restTimer?.stopForSet(event.setId) },
-            setTimerNow = { setTimer?.now() ?: 0L },
-            restTimerBar = {
-                if (restTimer != null) WorkoutRestBarHost(restTimer, viewModel, key.workoutId, settingsRepository)
-            },
-            onExit = { destination ->
-                // 운동을 끝냈거나 버렸다. 휴식과 세트 타이머, 알림을 정리한다.
-                restTimer?.cancel()
-                setTimer?.cancel()
-                // 두 번 불려도 이 화면만 바꾼다.
-                when (destination) {
-                    is WorkoutExit.Finished -> backStack.replace(key, WorkoutSummaryKey(destination.workoutId))
-                    else -> backStack.close(key)
-                }
-            },
-        )
+        PickerCaller(key, backStack, results, closeTop, onLeave = leave) { onBack ->
+            WorkoutRoute(
+                viewModel = viewModel,
+                onBack = onBack,
+                onAddExercise = {
+                    val picker = ExercisePickerKey(mode = ExercisePickerMode.Pick, resultName = ADD_EXERCISE_RESULT)
+                    if (backStack.navigate(key, picker)) viewModel.onOpened()
+                },
+                restActive = restTimer?.state?.collectAsStateWithLifecycle()?.value?.workoutId == key.workoutId,
+                onSetCompleted = { event ->
+                    if (restTimer != null) {
+                        // 휴식 중에 다른 세트를 완료하면 그 세트의 휴식 시간으로 다시 시작한다. 마지막 세트면 시작하지 않는다(제안).
+                        val seconds = restSecondsToStart(event, viewModel.uiState.value)
+                        if (seconds == null) restTimer.cancel() else restTimer.start(key.workoutId, event.setId, seconds)
+                    }
+                },
+                onSetUncompleted = { event -> restTimer?.stopForSet(event.setId) },
+                setTimerNow = { setTimer?.now() ?: 0L },
+                restTimerBar = {
+                    if (restTimer != null) WorkoutRestBarHost(restTimer, viewModel, key.workoutId, settingsRepository)
+                },
+                onExit = { destination ->
+                    // 운동을 끝냈거나 버렸다. 휴식과 세트 타이머, 알림을 정리한다.
+                    restTimer?.cancel()
+                    setTimer?.cancel()
+                    // 두 번 불려도 이 화면만 바꾼다.
+                    when (destination) {
+                        is WorkoutExit.Finished -> backStack.replace(key, WorkoutSummaryKey(destination.workoutId))
+                        else -> backStack.close(key)
+                    }
+                },
+            )
+        }
     }
 }

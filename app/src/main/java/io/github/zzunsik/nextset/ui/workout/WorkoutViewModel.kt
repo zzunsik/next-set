@@ -548,14 +548,23 @@ class WorkoutViewModel(
      * 그러지 않으면 열린 화면 밑의 운동을 지워 고른 종목이 갈 곳을 잃는다(#236).
      */
     fun onLeave(isOnTop: () -> Boolean = { true }, onLeft: () -> Unit) {
+        val openedBefore = opened
         write {
-            if (!isOnTop()) return@write
+            if (!isOnTop() || opened != openedBefore) return@write
             // 지운 뒤 "운동이 없어졌다"로 홈에 한 번 더 가지 않게 먼저 막는다.
             val before = exited
             exited = true
             if (!workoutRepository.discardWorkoutIfUntouched(workoutId)) exited = before
             onLeft()
         }
+    }
+
+    /** 이 화면에서 다른 화면을 연 횟수. 나가기를 부른 뒤에 늘었으면 나가지 않은 것이다. 루틴 편집과 같다(#244). */
+    private var opened = 0
+
+    /** 이 화면에서 다른 화면을 위에 열었다. 앞서 부른 [onLeave]가 아직 기다리고 있으면 취소한다. 그 화면이 바로 닫혀도 나가지 않는다(#238). */
+    fun onOpened() {
+        opened++
     }
 
     fun onDiscardRequest() = showDialog(WorkoutDialog.Discard)
