@@ -28,6 +28,7 @@ import io.github.zzunsik.nextset.domain.repository.LicenseRepository
 import io.github.zzunsik.nextset.domain.repository.RoutineRepository
 import io.github.zzunsik.nextset.domain.repository.SettingsRepository
 import io.github.zzunsik.nextset.domain.repository.WorkoutRepository
+import io.github.zzunsik.nextset.domain.rest.ForgottenWorkoutReminder
 import io.github.zzunsik.nextset.domain.rest.RestTimer
 import io.github.zzunsik.nextset.domain.rest.SetTimer
 import io.github.zzunsik.nextset.domain.update.UpdateChecker
@@ -42,6 +43,7 @@ import io.github.zzunsik.nextset.ui.routine.NewRoutineEdits
 import io.github.zzunsik.nextset.ui.routine.routineEntries
 import io.github.zzunsik.nextset.ui.settings.backupEntries
 import io.github.zzunsik.nextset.ui.settings.settingsEntries
+import kotlinx.coroutines.flow.first
 
 /**
  * 앱의 화면 이동. 뒤로 가기 스택은 화면 키의 목록이다.
@@ -63,6 +65,8 @@ fun NextSetNavDisplay(
     installedVersionName: String? = null,
     isFreshInstall: Boolean = false,
     updateChecker: UpdateChecker? = null,
+    /** 끝내기를 잊은 운동 알리기(#255). 없으면 운동 시간을 묻지 않는다. */
+    forgotten: ForgottenWorkoutReminder? = null,
     externalOpen: ExternalOpen? = null,
     onExternalOpenHandled: () -> Unit = {},
 ) {
@@ -106,6 +110,8 @@ fun NextSetNavDisplay(
     // 알림에서 연 운동 중 화면이 끝내기 물음을 이어 갈 운동(#171). 그 화면이 읽고 비운다. 값이 아니라 상태 객체를 넘긴다:
     // 화면이 이미 맨 위면 Navigation3가 그 화면을 새 인자로 다시 그리지 않아, 화면 안에서 읽어야 바뀐 것을 본다.
     val finishRequest = rememberSaveable { mutableStateOf<Long?>(null) }
+    // 끝내기를 잊은 운동의 알림에서 연 운동(#255). 화면이 이미 맨 위면 알림을 누른 것을 이것으로만 안다.
+    val finishTimeRequest = rememberSaveable { mutableStateOf<Long?>(null) }
     LaunchedEffect(externalOpen) {
         when (val open = externalOpen ?: return@LaunchedEffect) {
             is ExternalOpen.Summary -> onRemoved(backStack.openFromOutside(WorkoutSummaryKey(open.workoutId)))
@@ -113,13 +119,24 @@ fun NextSetNavDisplay(
                 onRemoved(backStack.openFromOutside(WorkoutKey(open.workoutId)))
                 finishRequest.value = open.workoutId
             }
+            is ExternalOpen.ChooseFinishTime -> {
+                // 알림을 누르기 전에 운동을 끝냈거나 지웠을 수 있다.
+                val workout = workoutRepository.observeWorkout(open.workoutId).first()
+                val key = when {
+                    workout == null -> HomeKey
+                    workout.isInProgress -> WorkoutKey(open.workoutId)
+                    else -> WorkoutSummaryKey(open.workoutId)
+                }
+                onRemoved(backStack.openFromOutside(key))
+                if (key is WorkoutKey) finishTimeRequest.value = open.workoutId
+            }
         }
         onExternalOpenHandled()
     }
     val entries: EntryProviderScope<NavKey>.() -> Unit = {
         entry<HomeKey> {
             val viewModel = viewModel {
-                HomeViewModel(workoutRepository, routineRepository, settingsRepository, newRoutineName, installedVersionName = installedVersionName, isFreshInstall = isFreshInstall)
+                HomeViewModel(workoutRepository, routineRepository, settingsRepository, newRoutineName, installedVersionName = installedVersionName, isFreshInstall = isFreshInstall, forgotten = forgotten)
             }
             HomeRoute(
                 viewModel = viewModel,
@@ -134,8 +151,10 @@ fun NextSetNavDisplay(
         workoutEntries(
             backStack, results, workoutRepository, routineRepository, settingsRepository, exerciseRepository, restTimer, setTimer,
             finishRequest = finishRequest,
+            finishTimeRequest = finishTimeRequest,
             records = records,
             closeTop = goBack,
+            forgotten = forgotten,
         )
         historyEntries(
             backStack, results, workoutRepository, routineRepository, exerciseRepository,

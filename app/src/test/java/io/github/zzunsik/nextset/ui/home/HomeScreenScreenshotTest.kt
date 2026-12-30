@@ -172,6 +172,23 @@ class HomeScreenScreenshotTest {
     @Config(qualifiers = "+night", fontScale = LARGE_FONT_SCALE)
     fun resumeDarkLargeFont() = capture(HomeSamples.resume)
 
+    // 이어서 하기, 마지막 세트 뒤 20분이 지남(#255)
+
+    @Test
+    fun resumeIdle() = capture(HomeSamples.resumeIdle)
+
+    @Test
+    @Config(fontScale = LARGE_FONT_SCALE)
+    fun resumeIdleLargeFont() = capture(HomeSamples.resumeIdle)
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun resumeIdleDark() = capture(HomeSamples.resumeIdle)
+
+    @Test
+    @Config(qualifiers = "+night", fontScale = LARGE_FONT_SCALE)
+    fun resumeIdleDarkLargeFont() = capture(HomeSamples.resumeIdle)
+
     // 진행 중인 운동이 있을 때 다른 루틴을 시작하려 하면
 
     @Test

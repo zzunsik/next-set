@@ -30,6 +30,9 @@ import io.github.zzunsik.nextset.rest.NotificationSetActions
 import io.github.zzunsik.nextset.domain.rest.NotificationNextSet
 import io.github.zzunsik.nextset.domain.rest.RestNotice
 import io.github.zzunsik.nextset.domain.rest.WorkoutFinisher
+import io.github.zzunsik.nextset.domain.rest.ForgottenWorkoutReminder
+import io.github.zzunsik.nextset.rest.AndroidForgottenWorkoutEffects
+import io.github.zzunsik.nextset.rest.ForgottenWorkoutStore
 import io.github.zzunsik.nextset.domain.rest.restNotice
 import io.github.zzunsik.nextset.rest.RestNotifications
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -145,6 +148,17 @@ class AppContainer(context: Context) {
             workoutRepository, settingsRepository, restTimer, setTimer,
             finisher = WorkoutFinisher(workoutRepository, routineRepository),
             notices = RestNotifications(appContext),
+            forgotten = forgottenWorkouts,
+        )
+    }
+
+    /** 끝내기를 잊은 운동 알리기(LOG-23, REST-10, #255). 앱이 켜질 때부터 진행 중인 운동을 따라간다. */
+    val forgottenWorkouts: ForgottenWorkoutReminder by lazy {
+        ForgottenWorkoutReminder(
+            workouts = workoutRepository,
+            memory = ForgottenWorkoutStore(appContext),
+            effects = AndroidForgottenWorkoutEffects(appContext),
+            setTimer = setTimer.state,
         )
     }
 

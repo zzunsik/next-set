@@ -38,15 +38,17 @@ class RestTimerActionReceiverFinishTest {
 
     @Test
     fun finishButtonFinishesTheWorkoutAndLeavesTheFinishedNotice() {
+        // 마지막 세트 뒤 20분이 지나면 알림에서 끝내지 않고 운동 시간을 고르게 한다(#255). 리시버는 실제 시각을 쓰므로 방금 완료한 것으로 둔다.
+        val completedAt = Instant.now().minusSeconds(60)
         val workoutId = runBlocking {
             val exerciseId = container.exerciseRepository.addCustomExercise(
                 ExerciseDraft(nameKo = "지어낸 프레스", bodyPart = BodyPart.CHEST, equipment = Equipment.BARBELL, recordType = RecordType.WEIGHT_REPS),
             )
-            val workoutId = container.workoutRepository.startEmpty(Instant.parse("2026-01-01T00:00:00Z"))
+            val workoutId = container.workoutRepository.startEmpty(completedAt.minusSeconds(300))
             container.workoutRepository.addExercise(workoutId, exerciseId, setCount = 1)
             val set = container.workoutRepository.observeWorkout(workoutId).first()!!.exercises.single().sets.single()
             container.workoutRepository.updateSet(set.id, SetValue(weight = Weight(40_000), reps = 8))
-            container.workoutRepository.completeSet(set.id, Instant.parse("2026-01-01T00:05:00Z"))
+            container.workoutRepository.completeSet(set.id, completedAt)
             workoutId
         }
 

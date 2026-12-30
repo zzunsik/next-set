@@ -15,6 +15,9 @@ import io.github.zzunsik.nextset.domain.repository.SettingsRepository
 import io.github.zzunsik.nextset.domain.repository.WorkoutRepository
 import io.github.zzunsik.nextset.domain.rest.FinishBlocker
 import io.github.zzunsik.nextset.domain.rest.FinishOutcome
+import io.github.zzunsik.nextset.domain.rest.ForgottenWorkoutReminder
+import io.github.zzunsik.nextset.domain.rest.WorkoutPause
+import io.github.zzunsik.nextset.domain.rest.pause
 import io.github.zzunsik.nextset.domain.rest.WorkoutFinisher
 import io.github.zzunsik.nextset.domain.rest.finishBlocker
 import io.github.zzunsik.nextset.domain.rule.isFilled
@@ -103,6 +106,8 @@ class WorkoutViewModel(
     private val restTimer: RestTimer? = null,
     /** 화면이 나가기([onLeave]) 없이 닫혀도 저장을 마치는 곳(#236). 없으면(화면 이동을 다루지 않는 테스트) 저장은 이 화면과 함께 끝난다. */
     records: UntouchedRecords? = null,
+    /** 끝내기를 잊은 운동 알리기(#255). 없으면 운동 시간을 묻지 않는다. */
+    private val forgotten: ForgottenWorkoutReminder? = null,
 ) : ViewModel() {
     private val writes = records?.writes ?: SerialWriter(viewModelScope)
     private val finisher = WorkoutFinisher(workoutRepository, routineRepository, clock) { Log.w(TAG, "루틴에 반영하지 못했다", it) }
@@ -162,6 +167,9 @@ class WorkoutViewModel(
                 val completedNow = incomplete?.let { before -> sets.any { it.isCompleted && it.id in before } } == true
                 if (completedNow) local.update { if (it.numberPad == null) it.copy(expandedSetId = null, followNextSet = true) else it }
                 incomplete = sets.filterNot { it.isCompleted }.map { it.id }.toSet()
+                // 묻는 사이 알림에서 세트를 완료했으면 더는 잊은 운동이 아니다(#255).
+                val asked = (local.value.dialog as? WorkoutDialog.FinishTime)?.pause
+                if (asked != null && asked != workout?.pause()) dismissDialog()
             }
         }
     }
@@ -468,7 +476,14 @@ class WorkoutViewModel(
         write { repository.setRestSeconds(exerciseId, seconds) }
     }
 
-    fun dismissDialog() = local.update { it.copy(dialog = null) }
+    /** 대화상자를 답하지 않고 닫는다. 끝내기 물음이었으면 끝내지 않고, 골라 둔 운동 시간도 버린다(#255). */
+    fun dismissDialog() {
+        chosenEnd = null
+        closeDialog()
+    }
+
+    /** 답을 받아 닫는다. */
+    private fun closeDialog() = local.update { it.copy(dialog = null) }
 
     private fun showDialog(dialog: WorkoutDialog) = local.update { it.copy(dialog = dialog, numberPad = null) }
 
@@ -481,9 +496,105 @@ class WorkoutViewModel(
      * 3. 종목 구성이나 세트 수가 루틴과 다르다 → 루틴에 반영할지 묻는다(LOG-10).
      *
      * 물음의 판단과 끝내는 일은 알림의 '운동 끝내기'(#171)와 같은 [WorkoutFinisher]가 한다.
+     *
+     * 마지막 세트를 완료하고 20분이 지났으면 그 앞에 운동 시간을 묻는다(#255, [onFinishTimeChosen]).
      */
     fun onFinishRequest() {
+        if (answering || exited) return
         val workout = stored.value?.workout ?: return
+        chosenEnd = null
+        if (!askFinishTime(workout)) askBlocker(workout)
+    }
+
+    // ---- 끝내기를 잊은 운동(#255) ----
+
+    /** 고른 끝낸 시각. 이어지는 물음에 답하는 동안 바뀌지 않는다. 물음을 취소하면 버린다. */
+    private var chosenEnd: Instant? = null
+
+    /** 이 화면에서 이미 물은 멈춤. 닫기만 했으면 화면에 다시 들어올 때까지 저절로 묻지 않는다. */
+    private var askedPause: WorkoutPause? = null
+    private var shown = false
+
+    /** 화면에 막 들어왔다. 저장된 운동으로 물을지 정할 때까지 남는다. 운동을 아직 읽지 못했으면 읽은 뒤에 정한다. */
+    private var entering = false
+
+    /** 끝내기 물음의 답을 받아 끝나거나 다음 물음이 뜰 때까지다. 그사이 [onTick]이 묻지 않는다. */
+    private var answering = false
+
+    /** 화면이 보인다. 앱을 내렸다가 돌아온 때도 부른다. 화면을 돌리면 [onScreenHidden] 없이 다시 부르며, 들어온 것이 아니다. */
+    fun onScreenShown() {
+        if (!shown) entering = true
+        shown = true
+        forgotten?.onWorkoutShown(workoutId)
+        // 앞의 끝내기 물음이 남아 있으면 그것이 먼저 보이지 않게 바로 본다.
+        onTick()
+    }
+
+    /** 끝내기를 잊은 운동의 알림을 눌러 이 화면을 열었다. 화면이 이미 떠 있었어도 들어온 것으로 본다. */
+    fun onOpenedFromReminder() {
+        entering = true
+        askedPause = null
+        onTick()
+    }
+
+    /** 화면이 가려졌다. 다시 들어오면 다시 묻는다. */
+    fun onScreenHidden() {
+        shown = false
+        askedPause = null
+        forgotten?.onWorkoutHidden(workoutId)
+    }
+
+    /**
+     * 화면이 보이는 동안 1초마다 부른다. 20분이 지났으면 운동 시간을 묻는다. 시간을 고르지 않은 채 남아 있던 끝내기 물음은
+     * 운동 시간 물음으로 바꾼다. 메모처럼 끝내기와 관계없는 대화상자나 숫자판이 열려 있으면 닫힌 뒤에 묻는다.
+     * 화면에 막 들어왔으면([entering]) 그것을 닫고 바로 묻는다. 치던 숫자와 메모는 칠 때마다 저장해 두었다(NF-09).
+     */
+    fun onTick() {
+        if (!shown || exited || answering) return
+        val dialog = local.value.dialog
+        val workout = stored.value?.workout ?: return
+        val entered = entering
+        entering = false
+        // 화면이 가려진 사이에 띄운 물음이 이제 보인다.
+        if (dialog is WorkoutDialog.FinishTime) return markAsked(dialog.pause)
+        // 고른 시각으로 이어지는 물음에 답하는 중이다.
+        if (chosenEnd != null) return
+        val busy = dialog != null || local.value.numberPad != null
+        val canAsk = dialog?.isFinishQuestion == true || ((entered || !busy) && workout.pause() != askedPause)
+        if (canAsk) askFinishTime(workout)
+    }
+
+    private fun askFinishTime(workout: Workout): Boolean {
+        if (forgotten?.shouldAsk(workout) != true) return false
+        val pause = workout.pause() ?: return false
+        showDialog(WorkoutDialog.FinishTime(pause))
+        markAsked(pause)
+        return true
+    }
+
+    /** 물음이 화면에 보일 때만 물은 것으로 남긴다. 가려져 있으면 다시 보일 때 [onTick]이 남긴다. */
+    private fun markAsked(pause: WorkoutPause) {
+        if (!shown || askedPause == pause) return
+        askedPause = pause
+        forgotten?.onAsked(pause)
+    }
+
+    /** 운동 시간을 골랐다. [end]는 화면에 보인 시간의 끝이다. 남은 물음을 이어 간다. */
+    fun onFinishTimeChosen(end: Instant) {
+        if (answering) return
+        val workout = stored.value?.workout ?: return
+        closeDialog()
+        chosenEnd = end
+        askBlocker(workout)
+    }
+
+    /** "계속 운동". 다음 세트를 완료하고 다시 20분이 지날 때까지 묻지 않는다. */
+    fun onKeepGoing() {
+        (local.value.dialog as? WorkoutDialog.FinishTime)?.let { forgotten?.onContinue(it.pause) }
+        dismissDialog()
+    }
+
+    private fun askBlocker(workout: Workout) {
         when (val blocker = workout.finishBlocker()) {
             FinishBlocker.NoCompletedSets -> showDialog(WorkoutDialog.NoCompletedSets)
             is FinishBlocker.IncompleteSets -> showDialog(WorkoutDialog.IncompleteSets(blocker.count))
@@ -493,29 +604,48 @@ class WorkoutViewModel(
 
     /**
      * 알림에서 운동 중 화면을 열었을 때(#171, 루틴과 달라진 운동의 "모든 세트 완료"). 운동을 읽은 뒤 [onFinishRequest]와 같이 묻는다.
-     * 운동이 없거나 끝났으면 묻지 않는다.
+     * 운동이 없거나 끝났으면 묻지 않는다. 운동 시간을 골라 이어지는 물음에 답하는 중이었으면 그 물음을 그대로 둔다(#255).
      */
     fun requestFinishWhenLoaded() {
         viewModelScope.launch {
             val loaded = stored.first { it != null }?.workout ?: return@launch
-            if (loaded.isInProgress) onFinishRequest()
+            val midway = chosenEnd != null && local.value.dialog?.isFinishQuestion == true
+            if (loaded.isInProgress && !midway) onFinishRequest()
         }
     }
 
     /** 2번 물음에서 "끝내기". */
     fun onIncompleteConfirm() = askRoutineChange()
 
-    private fun askRoutineChange() {
-        dismissDialog()
-        write {
-            if (finisher.routinePlan(workoutId) != null) showDialog(WorkoutDialog.RoutineChange) else finish(applyToRoutine = false)
-        }
+    private fun askRoutineChange() = answer { end ->
+        if (finisher.routinePlan(workoutId) != null) showDialog(WorkoutDialog.RoutineChange) else finish(applyToRoutine = false, end)
     }
 
     /** 3번 물음의 답. [apply]가 참이면 "루틴에 반영"이다. */
-    fun onRoutineChangeAnswer(apply: Boolean) {
-        dismissDialog()
-        write { finish(applyToRoutine = apply) }
+    fun onRoutineChangeAnswer(apply: Boolean) = answer { end -> finish(applyToRoutine = apply, end) }
+
+    /**
+     * 끝내기 물음의 답을 받아 [next]로 이어 간다. 화면에서 끝나는 길은 모두 여기를 지난다.
+     * 물음을 띄워 둔 사이 20분이 지났는데 시간을 고르지 않았으면 이어 가지 않고 운동 시간부터 묻는다(#255).
+     */
+    private fun answer(next: suspend (end: Instant?) -> Unit) {
+        if (answering || exited) return
+        answering = true
+        closeDialog()
+        val end = chosenEnd
+        write {
+            var handled = false
+            try {
+                // 앞선 쓰기(세트 완료 등)를 마친 저장된 운동으로 본다.
+                val workout = workoutRepository.observeWorkout(workoutId).first()
+                if (end != null || workout == null || !askFinishTime(workout)) next(end)
+                handled = true
+            } finally {
+                answering = false
+                // 끝내지 못하고 멈췄다. 고른 시각을 버려 다시 물을 수 있게 한다.
+                if (!handled) chosenEnd = null
+            }
+        }
     }
 
     /**
@@ -523,10 +653,15 @@ class WorkoutViewModel(
      * 반영이 실패하면 끝내지 않고 "루틴에 반영하지 못했어요." 대화상자를 띄운다(#80). 반영은 한 트랜잭션이라(#72) 루틴은
      * 반영 전 그대로이고 운동도 진행 중인 채 저장돼 있어 기록을 잃지 않는다. "다시 시도"나 "이번만 끝내기"를 고른다.
      */
-    private suspend fun finish(applyToRoutine: Boolean) {
+    private suspend fun finish(applyToRoutine: Boolean, end: Instant?) {
         // 끝낸 운동을 보고 "운동이 끝났다"로 홈에 먼저 가지 않게 막는다. 끝내지 못하면 푼다.
         exited = true
-        val outcome = finisher.finish(workoutId, applyToRoutine)
+        val outcome = try {
+            finisher.finish(workoutId, applyToRoutine, end)
+        } catch (e: Exception) {
+            exited = false
+            throw e
+        }
         if (outcome !is FinishOutcome.Done) {
             exited = false
             showDialog(WorkoutDialog.RoutineUpdateFailed)

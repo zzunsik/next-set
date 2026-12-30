@@ -6,6 +6,7 @@ import io.github.zzunsik.nextset.domain.model.Settings
 import io.github.zzunsik.nextset.domain.model.Target
 import io.github.zzunsik.nextset.domain.model.Weight
 import io.github.zzunsik.nextset.domain.model.Workout
+import io.github.zzunsik.nextset.domain.rest.WorkoutPause
 import io.github.zzunsik.nextset.domain.rule.nextSet
 import io.github.zzunsik.nextset.domain.rule.restSecondsFor
 import io.github.zzunsik.nextset.domain.rule.suggestedValue
@@ -66,6 +67,10 @@ data class NextSetUi(
 
 /** 화면에 띄운 대화상자. */
 sealed interface WorkoutDialog {
+    /** 끝내기의 순서에서 묻는 것이다. 답하는 사이 20분이 지나면 운동 시간 물음으로 바뀐다(#255). */
+    val isFinishQuestion: Boolean
+        get() = this is NoCompletedSets || this is IncompleteSets || this is RoutineChange || this is RoutineUpdateFailed
+
     /** 끝내기 1: 완료한 세트가 없다. "계속 운동", "버리기". */
     data object NoCompletedSets : WorkoutDialog
 
@@ -80,6 +85,9 @@ sealed interface WorkoutDialog {
      * "이번만 끝내기"(반영하지 않고 끝낸다), "다시 시도".
      */
     data object RoutineUpdateFailed : WorkoutDialog
+
+    /** 마지막 세트를 완료하고 20분이 지났다(LOG-23, #255). "마지막 세트까지", "지금까지", "계속 운동". */
+    data class FinishTime(val pause: WorkoutPause) : WorkoutDialog
 
     /** 운동 버리기 확인. */
     data object Discard : WorkoutDialog

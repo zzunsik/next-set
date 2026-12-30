@@ -1,5 +1,6 @@
 package io.github.zzunsik.nextset.ui.workout
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -14,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.zzunsik.nextset.R
 import java.time.Instant
@@ -58,8 +60,15 @@ fun WorkoutRoute(
     LaunchedEffect(Unit) {
         while (true) {
             now = clock()
+            viewModel.onTick()
             delay(TICK_MILLIS)
         }
+    }
+    // 화면을 돌리는 것은 나간 것이 아니다. 닫은 운동 시간 물음을 다시 띄우지 않는다(#255).
+    val activity = LocalActivity.current
+    LifecycleStartEffect(viewModel) {
+        viewModel.onScreenShown()
+        onStopOrDispose { if (activity?.isChangingConfigurations != true) viewModel.onScreenHidden() }
     }
 
     LaunchedEffect(viewModel) {
@@ -116,6 +125,8 @@ fun WorkoutRoute(
             onDiscardConfirm = viewModel::onDiscardConfirm,
             onIncompleteConfirm = viewModel::onIncompleteConfirm,
             onRoutineChangeAnswer = viewModel::onRoutineChangeAnswer,
+            onFinishTimeChosen = viewModel::onFinishTimeChosen,
+            onKeepGoing = viewModel::onKeepGoing,
             onRemoveExerciseConfirm = viewModel::onRemoveExerciseConfirm,
             onExerciseNoteChange = viewModel::onExerciseNoteChange,
             onWorkoutNoteChange = viewModel::onWorkoutNoteChange,

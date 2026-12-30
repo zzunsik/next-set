@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
                     backupRepository = container.backupRepository,
                     restTimer = container.restTimer,
                     setTimer = container.setTimer,
+                    forgotten = container.forgottenWorkouts,
                     installedVersionName = container.versionName,
                     isFreshInstall = container.isFreshInstall,
                     updateChecker = container.updateChecker,
@@ -90,10 +91,12 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         container.restTimer.onAppVisible(serviceRunning = RestTimerService.running)
+        container.forgottenWorkouts.onAppVisible()
     }
 
     override fun onStop() {
         container.restTimer.onAppHidden()
+        container.forgottenWorkouts.onAppHidden()
         super.onStop()
     }
 
@@ -123,6 +126,9 @@ class MainActivity : ComponentActivity() {
 
         /** 알림에서 그 운동의 운동 중 화면을 열고 끝내기 물음을 이어 간다(#171 E, 루틴과 달라진 운동). */
         const val ACTION_FINISH_WORKOUT = "io.github.zzunsik.nextset.FINISH_WORKOUT"
+
+        /** 알림에서 그 운동의 운동 중 화면을 열고 운동 시간을 고른다(#255). */
+        const val ACTION_CHOOSE_FINISH_TIME = "io.github.zzunsik.nextset.CHOOSE_FINISH_TIME"
         const val EXTRA_WORKOUT_ID = "workout_id"
         private const val NO_ID = -1L
 
@@ -132,6 +138,7 @@ class MainActivity : ComponentActivity() {
             return when (intent.action) {
                 ACTION_OPEN_SUMMARY -> ExternalOpen.Summary(workoutId)
                 ACTION_FINISH_WORKOUT -> ExternalOpen.FinishWorkout(workoutId)
+                ACTION_CHOOSE_FINISH_TIME -> ExternalOpen.ChooseFinishTime(workoutId)
                 else -> null
             }
         }
@@ -140,6 +147,9 @@ class MainActivity : ComponentActivity() {
 
         fun finishWorkoutIntent(context: Context, workoutId: Long): PendingIntent =
             openIntent(context, ACTION_FINISH_WORKOUT, workoutId, REQUEST_FINISH)
+
+        fun chooseFinishTimeIntent(context: Context, workoutId: Long): PendingIntent =
+            openIntent(context, ACTION_CHOOSE_FINISH_TIME, workoutId, REQUEST_CHOOSE_FINISH_TIME)
 
         /**
          * 알림을 누르면 이 액티비티를 연다. 이미 떠 있으면 새로 만들지 않고 [onNewIntent]로 받는다(`CLEAR_TOP`, `SINGLE_TOP`).
@@ -155,5 +165,6 @@ class MainActivity : ComponentActivity() {
 
         private const val REQUEST_SUMMARY = 10
         private const val REQUEST_FINISH = 11
+        private const val REQUEST_CHOOSE_FINISH_TIME = 12
     }
 }

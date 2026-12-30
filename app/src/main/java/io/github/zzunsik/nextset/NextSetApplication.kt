@@ -6,6 +6,7 @@ import android.os.Build
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /** 앱이 살아 있는 동안 [AppContainer] 하나를 쥔다. */
 class NextSetApplication : Application() {
@@ -18,6 +19,8 @@ class NextSetApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        // 화면 없이 세트를 완료하거나 알람으로 켜졌을 때도 예약을 맞춘다(#255).
+        applicationScope.launch { container.forgottenWorkouts.watch() }
         // 시작 화면이 앱의 화면 모드를 따르게 한다(#54). API 26~30에는 이 API가 없어 시작 화면이 시스템 설정을 따른다.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val uiModeManager = getSystemService(UiModeManager::class.java)

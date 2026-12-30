@@ -9,6 +9,7 @@ import io.github.zzunsik.nextset.domain.rest.SetTimer
 import io.github.zzunsik.nextset.domain.rest.SetTimerFinished
 import io.github.zzunsik.nextset.domain.rest.AllSetsDone
 import io.github.zzunsik.nextset.domain.rest.FinishedWorkout
+import io.github.zzunsik.nextset.domain.rest.ForgottenWorkoutReminder
 import io.github.zzunsik.nextset.domain.rest.WorkoutFinisher
 import java.time.Instant
 import kotlinx.coroutines.flow.first
@@ -26,6 +27,8 @@ class NotificationSetActions(
     private val finisher: WorkoutFinisher? = null,
     private val notices: WorkoutNotices = WorkoutNotices.NONE,
     private val clock: () -> Instant = Instant::now,
+    /** 끝내기를 잊은 운동 알리기(#255). */
+    private val forgotten: ForgottenWorkoutReminder? = null,
 ) {
     /**
      * 세트를 완료하고 휴식을 잇는다. 완료했으면 참이다.
@@ -55,9 +58,11 @@ class NotificationSetActions(
     /**
      * 알림의 '운동 끝내기'(#171 E). 끝냈으면 휴식과 세트 타이머를 정리하고 "운동 완료" 알림으로 바꾼 뒤 참이다.
      * 그 사이 앱에서 세트를 더했거나 루틴과 달라졌으면 끝내지 않고 알림을 지금 상태로 고친다. 모든 세트 완료가 아니게 됐으면 지운다.
+     * 마지막 세트 뒤 20분이 지났으면 끝내지 않고 앱에서 운동 시간을 고르게 하는 알림으로 바꾼다(#255).
      */
     suspend fun finishWorkout(workoutId: Long): Boolean {
         val finisher = finisher ?: return false
+        if (forgotten?.remindInsteadOfFinishing(workoutId) == true) return false
         val finished = finisher.finishHere(workoutId)
         if (finished == null) {
             finisher.allSetsDone(workoutId)?.let(notices::postAllDone) ?: notices.cancelDone()

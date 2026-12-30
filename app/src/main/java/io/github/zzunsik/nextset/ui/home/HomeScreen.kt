@@ -57,7 +57,14 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.github.zzunsik.nextset.domain.rest.WorkoutPause
+import androidx.lifecycle.repeatOnLifecycle
+import io.github.zzunsik.nextset.ui.workout.FinishTimeDialog
 import java.time.Instant
+import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -77,7 +84,11 @@ data class HomeActions(
     val onNewRoutine: () -> Unit = {},
     val onPromptResume: () -> Unit = {},
     val onPromptFinishAndStart: () -> Unit = {},
+    /** 끝낼 운동의 시간을 골랐다(#255). */
+    val onFinishTimeChosen: (end: Instant) -> Unit = {},
     val onDismissDialog: () -> Unit = {},
+    /** 이어서 하기 면에 [WorkoutPause] 뒤로 지난 시간이 보인다(#255). */
+    val onIdleShown: (WorkoutPause) -> Unit = {},
     val onOpenHistory: () -> Unit = {},
     /** "이 버전 건너뛰기"(UPD-05). */
     val onSkipUpdate: (String) -> Unit = {},
@@ -100,9 +111,10 @@ fun HomeRoute(
     isOnTop: () -> Boolean,
     awaitEdits: suspend () -> Unit,
     onOpenHistory: () -> Unit = {},
-    now: Instant = Instant.now(),
+    clock: () -> Instant = Instant::now,
 ) {
     val latest by viewModel.uiState.collectAsStateWithLifecycle()
+    val now = rememberHomeNow(clock)
     val currentOnOpen by rememberUpdatedState(onOpenWorkout)
     val reveal = rememberNewRoutineReveal(viewModel::hasRoutine)
     val hold = rememberFrontScreenHold<HomeUiState>(reveal, isOnTop, awaitEdits, viewModel::hasRoutine)
@@ -142,7 +154,9 @@ fun HomeRoute(
             },
             onPromptResume = viewModel::onPromptResume,
             onPromptFinishAndStart = viewModel::onPromptFinishAndStart,
+            onFinishTimeChosen = viewModel::onFinishTimeChosen,
             onDismissDialog = viewModel::dismissDialog,
+            onIdleShown = viewModel::onIdleShown,
             onOpenHistory = onOpenHistory,
             onSkipUpdate = viewModel::skipUpdate,
             onDismissWhatsNew = viewModel::dismissWhatsNew,
@@ -151,6 +165,24 @@ fun HomeRoute(
         onRevealed = reveal::onRevealed,
     )
 }
+
+/** 홈이 보이는 동안 따라가는 지금. 앱을 내렸다가 돌아오면 바로 고쳐 지난 시간이 옛 값으로 남지 않게 한다(#255). */
+@Composable
+private fun rememberHomeNow(clock: () -> Instant): Instant {
+    var now by remember { mutableStateOf(clock()) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                now = clock()
+                delay(NOW_REFRESH_MILLIS)
+            }
+        }
+    }
+    return now
+}
+
+private const val NOW_REFRESH_MILLIS = 10_000L
 
 /**
  * 홈(docs/DESIGN.md "홈"). 날짜와 빈 운동, 다음 루틴 면, 통계, 내 루틴 순서다.
@@ -252,7 +284,7 @@ fun HomeScreen(
             item(key = "bottom") { Spacer(Modifier.height(spacing.lg)) }
         }
     }
-    HomeDialogs(state.dialog, actions)
+    HomeDialogs(state.dialog, now, actions)
     val update = state.update
     if (updateDialog && update != null) {
         UpdateDialog(
@@ -305,6 +337,16 @@ private fun rowMenu(routineId: Long, actions: HomeActions, labels: MenuLabels) =
     MenuAction(labels.delete) { actions.onDeleteRequest(routineId) },
 )
 
+/** 앱이 화면에 있을 때만 보인 것으로 알린다. 앱을 내렸다가 돌아오면 다시 알린다. */
+@Composable
+private fun IdleShownEffect(pause: WorkoutPause, onShown: (WorkoutPause) -> Unit) {
+    val currentOnShown by rememberUpdatedState(onShown)
+    LifecycleStartEffect(pause) {
+        currentOnShown(pause)
+        onStopOrDispose {}
+    }
+}
+
 /** 맨 위 자리. 이어서 하기 카드, 다음 차례 카드, 빈 상태 가운데 하나다. */
 @Composable
 private fun TopItem(state: HomeUiState, now: Instant, today: LocalDate, actions: HomeActions, labels: MenuLabels) {
@@ -312,11 +354,15 @@ private fun TopItem(state: HomeUiState, now: Instant, today: LocalDate, actions:
     val cardModifier = Modifier.padding(start = spacing.lg, end = spacing.lg, top = spacing.sm, bottom = spacing.xl)
     val inProgress = state.inProgress
     val top = state.top
+    var idleVisible by remember { mutableStateOf(false) }
+    val pause = inProgress?.idleSince?.let { WorkoutPause(inProgress.workoutId, it) }
+    if (idleVisible && pause != null) IdleShownEffect(pause, actions.onIdleShown)
     when {
         inProgress != null -> ResumeCard(
             workout = inProgress,
             now = now,
             onResume = { actions.onResume(inProgress.workoutId) },
+            onIdleVisible = { idleVisible = it },
             modifier = cardModifier,
         )
         top != null -> NextRoutineCard(
@@ -340,7 +386,7 @@ private fun TopItem(state: HomeUiState, now: Instant, today: LocalDate, actions:
  * Material 3 안정판에서 실험 API라(NF-07) 대화상자로 묻는다. 설정과 루틴 편집이 시트 대신 화면이나 대화상자를 쓴 것과 같다.
  */
 @Composable
-private fun HomeDialogs(dialog: HomeDialog?, actions: HomeActions) {
+private fun HomeDialogs(dialog: HomeDialog?, now: Instant, actions: HomeActions) {
     val colors = NextSetTheme.colors
     when (dialog) {
         null -> Unit
@@ -352,6 +398,15 @@ private fun HomeDialogs(dialog: HomeDialog?, actions: HomeActions) {
             containerColor = colors.surface,
             titleContentColor = colors.text,
             textContentColor = colors.text,
+        )
+        is HomeDialog.FinishTime -> FinishTimeDialog(
+            startedAt = dialog.startedAt,
+            lastCompletedAt = dialog.pause.lastCompletedAt,
+            now = now,
+            stay = stringResource(R.string.action_cancel),
+            onChoose = actions.onFinishTimeChosen,
+            onStay = actions.onDismissDialog,
+            onDismiss = actions.onDismissDialog,
         )
         is HomeDialog.DeleteRoutine -> DeleteRoutineDialog(onConfirm = actions.onDeleteConfirm, onDismiss = actions.onDismissDialog)
     }

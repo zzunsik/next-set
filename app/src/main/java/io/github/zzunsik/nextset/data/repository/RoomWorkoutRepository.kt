@@ -248,6 +248,12 @@ internal class RoomWorkoutRepository(private val database: NextSetDatabase) : Wo
         finishInTransaction(workout, now)
     }
 
+    override suspend fun finishWorkoutIfInProgress(workoutId: Long, endOf: (Workout) -> Instant): FinishResult? =
+        database.withWriteTransaction {
+            val workout = database.readWorkout(workoutId)?.takeIf { it.isInProgress } ?: return@withWriteTransaction null
+            finishInTransaction(requireWorkout(workoutId), endOf(workout))
+        }
+
     override suspend fun finishWorkoutIfAllDone(workoutId: Long, now: Instant): FinishResult? = database.withWriteTransaction {
         val workout = workoutDao.getWorkout(workoutId)?.takeIf { it.finishedAt == null } ?: return@withWriteTransaction null
         val allDone = workoutDao.countSets(workoutId, completed = false) == 0 && workoutDao.countSets(workoutId, completed = true) > 0

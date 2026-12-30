@@ -410,7 +410,7 @@ Live Updates 문서에는 끝내는 절차가 따로 없다. 아래 문장을 �
 | Doze | 전원이 뽑힌 채 화면이 꺼지고 한동안 움직이지 않으면 들어간다. wake lock을 무시하고 일반 알람을 미룬다. 기기를 움직이거나 화면을 켜면 풀린다 | 대응하지 않는다. 휴식은 몇 분이고 세트마다 기기를 만진다. Doze에 들어갈 만큼 가만히 두는 일은 드물다고 본다(추론) | 문서: [Doze][doze] |
 | 배터리 최적화 예외 요청 | 예외를 받은 앱은 Doze 중에도 wake lock을 쓴다. Play 정책은 핵심 기능이 망가지는 경우에만 직접 요청을 허용한다. 문서의 허용 사례 표에 타이머는 없다 | 요청하지 않는다. `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`를 선언하지 않는다 | 문서: [Doze][doze] |
 | 사용자가 배터리 사용을 "제한됨"으로 설정 | 포그라운드 서비스 시작 불가, 돌던 서비스는 포그라운드에서 내려감 | 대응하지 않는다. 사용자가 고른 설정이다 | 문서: [Android 13 변경][a13-all], [백그라운드 최적화][bg-opt] |
-| 앱 대기 버킷 | 버킷에 따라 job과 알람 횟수가 줄어든다 | 해당 없음. job과 알람을 쓰지 않는다 | 문서: [전원 관리 제한][power] |
+| 앱 대기 버킷 | 버킷에 따라 job과 알람 횟수가 줄어든다 | 휴식 타이머는 job과 알람을 쓰지 않아 해당 없다. 끝내기를 잊은 운동의 알람(#255)은 한 번 멈출 때 하나라 횟수 제한에 걸리는 일이 드물다고 본다(추론). "제한됨" 버킷은 알람이 하루 한 번이다 | 문서: [전원 관리 제한][power] |
 | wake lock 과다 사용 | Android vitals는 부분 wake lock을 24시간에 2시간 이상 잡으면 과다로 본다. 백그라운드나 포그라운드 서비스 중에 잡은 시간만 센다 | 휴식 동안만 잡는다. 한 번 운동의 휴식을 다 더해도 2시간에 못 미친다고 본다(추론). Play에 올린 앱에만 적용되는 지표다 | 문서: [과도한 부분 wake lock][wl-vitals] |
 | 제조사의 자체 절전 기능 | 공식 Android 문서에 내용이 없다. 제조사별 사례를 모아 둔 사이트가 있다 | v1은 따로 대응하지 않는다. 신호가 오지 않는다는 제보가 오면 기기별 안내를 검토한다 | 제3자: [Don't kill my app!][dkma] |
 | 제조사의 Live Updates 조건 | 제조사가 승격 조건을 더 붙이기도 한다 | 승격되지 않으면 일반 알림으로 보인다 | 문서: [Live Updates][live] |
@@ -491,6 +491,9 @@ minSdk 26부터 targetSdk 37까지, 이 기능에 닿는 변화만 적었다.
     <receiver
         android:name=".rest.RestTimerActionReceiver"
         android:exported="false" />
+    <receiver
+        android:name=".rest.ForgottenWorkoutReceiver"
+        android:exported="false" />
 </application>
 ```
 
@@ -500,8 +503,8 @@ minSdk 26부터 targetSdk 37까지, 이 기능에 닿는 변화만 적었다.
 
 | 권한 | 이유 |
 |---|---|
-| `SCHEDULE_EXACT_ALARM`, `USE_EXACT_ALARM` | 타이머가 서비스 안에서 돈다. '알람 및 리마인더' 권한은 받지 않기로 했다 |
-| `RECEIVE_BOOT_COMPLETED` | 재부팅 뒤 휴식을 되살리지 않는다 |
+| `SCHEDULE_EXACT_ALARM`, `USE_EXACT_ALARM` | 타이머가 서비스 안에서 돈다. '알람 및 리마인더' 권한은 받지 않기로 했다. 끝내기를 잊은 운동은 부정확한 알람으로 알린다(#255) |
+| `RECEIVE_BOOT_COMPLETED` | 재부팅 뒤 휴식과 끝내기를 잊은 운동의 알람을 되살리지 않는다 |
 | `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | 배터리 최적화 예외를 요청하지 않는다 |
 | `FOREGROUND_SERVICE_HEALTH`, `ACTIVITY_RECOGNITION`, `HIGH_SAMPLING_RATE_SENSORS` | `health` 종류를 쓰지 않는다 |
 | `FOREGROUND_SERVICE_MEDIA_PLAYBACK` | `mediaPlayback` 종류를 쓰지 않는다 |
@@ -826,6 +829,53 @@ Android 17의 백그라운드 소리 제한에서 용도에 따른 차이
 - 문서는 미디어 앱에 `mediaPlayback` 서비스를 권하지만 `USAGE_MEDIA`에 그 종류가 필요하다고는 적지 않는다. `specialUse`를 그대로 쓴다. 에뮬레이터나 실기기에서 `AudioHardening` 로그가 찍히면 다시 본다.
 - 이미 나고 있는 소리에도 제한이 걸리는지는 문서에 없다. Android 17 소스는 재생을 시작할 때만이 아니라 섞을 때마다 허용 여부를 보고, 허용이 풀리면 그 소리의 음량을 0으로 만든다(문서: [AOSP `Threads.cpp`][threads-cpp-17], 2026-12-28 읽음). 에뮬레이터에서는 서비스가 멈추고 바로가 아니라 약 4.7초 뒤에 묵음이 됐다(1회). 끝 소리가 다 날 때까지 서비스를 두는 것은 안전장치다(위 "서비스를 2초 더 둔다").
 
+## 끝내기를 잊은 운동 알리기(#255, 2026-12-30)
+
+마지막 세트를 완료하고 20분이 지나도 진행이 없으면 휴대폰 알림으로 한 번 알린다(REST-10). 알림을 누르면 앱에서 운동 시간을 골라 끝낸다(LOG-23).
+
+### 알람
+
+`AlarmManager.setAndAllowWhileIdle()`에 `ELAPSED_REALTIME_WAKEUP`으로 예약한다. 20분 동안 포그라운드 서비스를 띄워 두지 않는다. 정확한 시각이 필요 없고, 서비스를 띄우면 그동안 지울 수 없는 알림과 wake lock이 남는다.
+
+| 확인한 것 | 근거 |
+|---|---|
+| `setAndAllowWhileIdle()`은 부정확한 알람이다. 정한 시각보다 먼저 울리지 않는다. Android 12 이상에서는 절전 모드나 Doze 같은 제한이 없으면 정한 시각에서 한 시간 안에 울린다 | 문서: [알람 예약][alarms-schedule] |
+| 부정확한 알람에는 권한이 필요 없다. 문서의 권한 안내는 정확한 알람만 다룬다 | 추론: [알람 예약][alarms-schedule] |
+| 일반 알람은 Doze에서 다음 점검 시간까지 미뤄진다. `setAndAllowWhileIdle()`은 Doze에서도 울리고, 앱마다 9분에 한 번을 넘지 못한다 | 문서: [Doze][doze] |
+| 기기를 끄면 알람이 모두 사라진다. 되살리려면 `RECEIVE_BOOT_COMPLETED`가 필요하다 | 문서: [알람 예약][alarms-schedule] |
+| 할 수 있으면 단조 시계 알람을 쓰라고 권한다 | 문서: [알람 예약][alarms-schedule] |
+| Android 15부터 앱을 강제 종료하면 걸어 둔 `PendingIntent`가 모두 취소된다 | 문서: [Android 15 변경][a15-all] |
+
+에뮬레이터(Android 16, API 36.1)에서 본 것(2026-12-30)
+
+- 20분 뒤로 예약하면 시스템이 허용 오차 약 15분을 붙인다(`dumpsys alarm`의 `window=+14m57s`). 절전이 아니어도 알림은 마지막 세트 뒤 20분에서 35분 사이에 올 수 있다. `setWindow()`를 쓰면 10분까지 좁힐 수 있지만 Doze에서 다음 점검 시간까지 미뤄져 쓰지 않는다(문서: [알람 예약][alarms-schedule], [Doze][doze]).
+- 앱 프로세스를 죽인 뒤에도 알림이 왔다. Doze로 강제한 상태(`dumpsys deviceidle force-idle`)에서도 왔다. 두 번 모두 예약한 시각과 허용 오차 안이었다.
+
+재부팅과 강제 종료로 사라진 알람은 되살리지 않는다. 앱에 들어오면 홈과 운동 중 화면이 알린다.
+
+### 예약과 취소
+
+- 앱이 켜질 때부터 `ForgottenWorkoutReminder`가 진행 중인 운동과 세트 타이머를 따라간다. 세트를 완료하고 운동을 끝내는 길(화면, 알림, 세트 타이머, 홈, 백업 가져오기)이 모두 데이터베이스를 거치므로 길마다 예약을 고치지 않는다.
+- 한 번의 멈춤은 운동 번호와 마지막 완료 시각으로 가린다. 세트를 더 완료하거나 완료를 풀면 다른 멈춤이라 다시 잰다. 완료를 풀어 남은 세트의 완료 시각이 20분보다 앞이면 바로 묻는다.
+- 이미 알린 멈춤과 "계속 운동"을 고른 멈춤을 `SharedPreferences`(`forgotten_workout`)에 남긴다. 기기 상태라 백업에 넣지 않는다.
+- 알람이 울리면 저장된 운동을 다시 읽고 알릴지 정한다. 벽시계로 20분이 안 됐으면 남은 만큼 다시 예약한다.
+- 이미 20분이 지난 채로 앱을 열면 앱을 보는 동안에는 휴대폰 알림을 새로 띄우지 않는다. 떠 있던 알림은 운동 중 화면에서 묻거나 운동이 끝날 때 지운다.
+- 홈의 이어서 하기 면에 지난 시간이 보이거나 운동 중 화면이 물었을 때만 알린 것으로 남긴다. 설정 탭처럼 다른 화면만 보고 앱을 나가면 5초 뒤로 다시 예약한다. 홈의 목록을 내려 지난 시간이 가려져 있거나, 운동 중 화면을 보다가 메모나 숫자판을 연 채 20분이 지나고 나간 때도 같다. 다시 들어오면 그것을 닫고 바로 묻는다.
+- 앱의 다른 화면을 보는 중에 20분이 되면 휴대폰 알림을 띄운다.
+- 앱이 보이는지는 액티비티의 `onStart`와 `onStop`에서 바로 바꾼다. 저장소는 앱이 켜질 때부터 따라가는 쪽이 읽으므로, 늦게 끝난 읽기가 보임 상태를 덮지 않는다.
+
+### 알림
+
+| 항목 | 정한 것 |
+|---|---|
+| 채널 | `forgotten_workout`, 이름 "끝내지 않은 운동", 중요도 기본(`IMPORTANCE_DEFAULT`). 다른 채널은 앱이 신호를 직접 내서 조용하므로 함께 쓰지 않는다 |
+| 제목과 본문 | "운동을 끝내셨나요?", "마지막 세트를 마친 지 20분이 지났어요. 눌러서 운동 시간을 골라 주세요." |
+| 버튼 | 없다. 앱을 열지 않고 끝내지 않는다 |
+| 눌렀을 때 | 운동 중 화면. 열려 있던 숫자판이나 메모를 닫고 바로 운동 시간을 묻는다. 그사이 끝난 운동이면 요약, 지워진 운동이면 홈 |
+| 다른 알림과 겹칠 때 | "휴식 끝"과 "모든 세트 완료"를 지우고 대신한다. 같은 운동을 끝내는 알림이 둘 뜨지 않게 한다 |
+
+"모든 세트 완료"의 '운동 끝내기'를 20분이 지난 뒤 누르면(알람이 늦어진 때) 바로 끝내지 않고 이 알림으로 바꾼다.
+
 ## 확인하지 못한 것
 
 #26에서 기기나 에뮬레이터로 확인할 것
@@ -882,6 +932,11 @@ Android 17의 백그라운드 소리 제한에서 용도에 따른 차이
 출처가 약한 것
 
 - 삼성 One UI의 Live Updates 지원은 삼성 도움말(앱별 켜는 곳)과 제3자 글로만 읽었다. 삼성 공식 개발자 문서는 찾지 못했다. 허용 목록과 개발자 옵션은 제3자 글에만 있다(#70).
+
+끝내기를 잊은 운동(#255)
+
+- 실기기에서 화면을 끈 채 오래 두었을 때 알림이 실제로 얼마나 늦는지. 에뮬레이터의 Doze로만 확인했다.
+- 제조사의 자체 절전 기능이 이 알람을 미루거나 막는지.
 
 ## 출처
 
@@ -949,6 +1004,7 @@ API 레퍼런스
 [fgs-user-stop]: https://developer.android.com/develop/background-work/services/fgs/handle-user-stopping
 [process]: https://developer.android.com/guide/components/activities/process-lifecycle
 [alarms]: https://developer.android.com/develop/background-work/services/alarms
+[alarms-schedule]: https://developer.android.com/develop/background-work/services/alarms/schedule
 [a14-exact]: https://developer.android.com/about/versions/14/changes/schedule-exact-alarms
 [doze]: https://developer.android.com/training/monitoring-device-state/doze-standby
 [power]: https://developer.android.com/topic/performance/power/power-details

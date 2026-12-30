@@ -22,6 +22,7 @@ import io.github.zzunsik.nextset.ui.routine.rememberDragOrder
 import io.github.zzunsik.nextset.ui.settings.OptionDialog
 import io.github.zzunsik.nextset.ui.settings.restDurationText
 import io.github.zzunsik.nextset.ui.theme.NextSetTheme
+import java.time.Instant
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -30,7 +31,7 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
  * 메모는 글자를 칠 때마다 저장하므로(NF-09) "닫기" 하나만 둔다.
  */
 @Composable
-internal fun WorkoutDialogs(dialog: WorkoutDialog, state: WorkoutUiState, actions: WorkoutActions) {
+internal fun WorkoutDialogs(dialog: WorkoutDialog, state: WorkoutUiState, actions: WorkoutActions, now: Instant) {
     when (dialog) {
         WorkoutDialog.NoCompletedSets -> Confirm(
             text = stringResource(R.string.finish_no_completed),
@@ -64,6 +65,16 @@ internal fun WorkoutDialogs(dialog: WorkoutDialog, state: WorkoutUiState, action
             onConfirm = { actions.onRoutineChangeAnswer(true) },
             onDismiss = actions.onDismissDialog,
             onDismissButton = { actions.onRoutineChangeAnswer(false) },
+        )
+        // 바깥을 눌러 닫으면 운동은 그대로다. 화면에 다시 들어오면 다시 묻는다.
+        is WorkoutDialog.FinishTime -> FinishTimeDialog(
+            startedAt = state.startedAt,
+            lastCompletedAt = dialog.pause.lastCompletedAt,
+            now = now,
+            stay = stringResource(R.string.finish_keep_going),
+            onChoose = actions.onFinishTimeChosen,
+            onStay = actions.onKeepGoing,
+            onDismiss = actions.onDismissDialog,
         )
         WorkoutDialog.Discard -> Confirm(
             text = stringResource(R.string.discard_confirm),
