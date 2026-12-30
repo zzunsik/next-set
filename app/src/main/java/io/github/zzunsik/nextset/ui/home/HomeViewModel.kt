@@ -12,6 +12,9 @@ import io.github.zzunsik.nextset.domain.model.WorkoutInProgressException
 import io.github.zzunsik.nextset.domain.repository.RoutineRepository
 import io.github.zzunsik.nextset.domain.repository.SettingsRepository
 import io.github.zzunsik.nextset.domain.repository.WorkoutRepository
+import io.github.zzunsik.nextset.domain.rest.ForgottenWorkoutReminder
+import io.github.zzunsik.nextset.domain.rest.WorkoutPause
+import io.github.zzunsik.nextset.domain.rest.pause
 import io.github.zzunsik.nextset.domain.rule.isUntouched
 import io.github.zzunsik.nextset.domain.rule.HomeStats
 import io.github.zzunsik.nextset.domain.rule.homeStats
@@ -51,6 +54,8 @@ data class InProgressWorkoutUi(
     val startedAt: Instant?,
     /** 손대지 않은 운동이다(docs/DESIGN.md "한 번 눌러 시작"). 다른 운동을 시작할 때 묻지 않고 버린다. */
     val untouched: Boolean = false,
+    /** 마지막 세트를 완료한 시각(#255). 20분이 지나면 이어서 하기 면에 지난 시간을 보인다. */
+    val idleSince: Instant? = null,
 )
 
 /** 루틴 하나. 홈의 카드와 행, 루틴 화면의 행이 함께 쓴다. */
@@ -77,6 +82,9 @@ sealed interface PendingStart {
 sealed interface HomeDialog {
     /** "진행 중인 운동이 있어요."(docs/DESIGN.md "진행 중인 운동이 있을 때 다른 루틴을 시작하려 하면"). */
     data class InProgress(val workout: InProgressWorkoutUi, val pending: PendingStart) : HomeDialog
+
+    /** "끝내고 새로 시작"을 골랐는데 마지막 세트 뒤 20분이 지났다. 끝낼 운동의 시간을 묻는다(#255). */
+    data class FinishTime(val pause: WorkoutPause, val startedAt: Instant, val pending: PendingStart) : HomeDialog
 
     /** 루틴 지우기 확인. */
     data class DeleteRoutine(val routineId: Long, val name: String) : HomeDialog
@@ -122,6 +130,8 @@ class HomeViewModel(
     private val zone: ZoneId = ZoneId.systemDefault(),
     private val installedVersionName: String? = null,
     private val isFreshInstall: Boolean = false,
+    /** 끝내기를 잊은 운동 알리기(#255). 없으면 지난 시간을 보이지 않고 운동 시간을 묻지 않는다. */
+    private val forgotten: ForgottenWorkoutReminder? = null,
 ) : ViewModel() {
     private val started = Channel<Long>(Channel.BUFFERED)
     private val writes = SerialWriter(viewModelScope)
@@ -171,6 +181,7 @@ class HomeViewModel(
                 completedSets = sets.count { set -> set.isCompleted },
                 startedAt = if (it.isStarted) it.startedAt else null,
                 untouched = it.isUntouched(),
+                idleSince = forgotten?.idleSince(it),
             )
         }
         val routines = home.routines.map { it.toUi(zone) }
@@ -206,7 +217,7 @@ class HomeViewModel(
     fun onWorkoutOpened() = leaving.settle()
 
     /** 떠나지 않고 묻는다. 물음이 떠 있는 동안 다른 버튼은 가려진다. */
-    private fun ask(prompt: HomeDialog.InProgress) {
+    private fun ask(prompt: HomeDialog) {
         leaving.reset()
         dialog.value = prompt
     }
@@ -247,13 +258,31 @@ class HomeViewModel(
     /**
      * 물음의 "끝내고 새로 시작". 진행 중인 운동을 완료한 세트만으로 저장하고(완료한 세트가 없으면 기록이 지워진다)
      * 새 운동을 시작한다. 운동 요약과 루틴 반영 물음(LOG-10)은 건너뛰고 루틴은 고치지 않는다.
+     * 마지막 세트 뒤 20분이 지났으면 끝내기 전에 운동 시간을 묻는다(#255).
      */
     fun onPromptFinishAndStart() {
         val prompt = dialog.value as? HomeDialog.InProgress ?: return
         dialog.value = null
         leaving.begin()
         viewModelScope.launch {
+            val workout = workoutRepository.observeWorkout(prompt.workout.workoutId).first()
+            val pause = workout?.takeIf { forgotten?.shouldAsk(it) == true }?.pause()
+            if (pause != null) {
+                ask(HomeDialog.FinishTime(pause, workout.startedAt, prompt.pending))
+                return@launch
+            }
             workoutRepository.finishWorkout(prompt.workout.workoutId, clock())
+            start(prompt.pending)
+        }
+    }
+
+    /** 운동 시간을 골랐다(#255). [end]로 끝내고 새 운동을 시작한다. */
+    fun onFinishTimeChosen(end: Instant) {
+        val prompt = dialog.value as? HomeDialog.FinishTime ?: return
+        dialog.value = null
+        leaving.begin()
+        viewModelScope.launch {
+            workoutRepository.finishWorkout(prompt.pause.workoutId, maxOf(end, prompt.startedAt))
             start(prompt.pending)
         }
     }

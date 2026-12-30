@@ -37,6 +37,9 @@ import io.github.zzunsik.nextset.ui.routine.MoreMenu
 import io.github.zzunsik.nextset.ui.theme.NextSetTheme
 import io.github.zzunsik.nextset.ui.workout.elapsedText
 import io.github.zzunsik.nextset.ui.workout.workoutDurationText
+import io.github.zzunsik.nextset.domain.rest.FORGOTTEN_AFTER
+import io.github.zzunsik.nextset.ui.workout.workoutDurationText
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 
@@ -139,6 +142,14 @@ internal fun ResumeCard(workout: InProgressWorkoutUi, now: Instant, onResume: ()
             style = NextSetTheme.typography.caption,
             color = colors.onAccent,
         )
+        // 끝내기를 잊었을 수 있다(#255). 면을 누르면 운동 중 화면이 운동 시간을 묻는다.
+        workout.idleSince?.let { Duration.between(it, now) }?.takeIf { it >= FORGOTTEN_AFTER }?.let { idle ->
+            Text(
+                text = stringResource(R.string.home_resume_idle, workoutDurationText(idle.toMinutes())),
+                style = NextSetTheme.typography.bodyStrong,
+                color = colors.onAccent,
+            )
+        }
         HeroStartButton(text = resumeLabel, onClick = onResume, modifier = Modifier.padding(top = NextSetTheme.spacing.sm))
     }
 }

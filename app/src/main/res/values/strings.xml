@@ -220,6 +220,10 @@
     <string name="workout_finished_notification_title">운동 완료</string>
     <!-- %1$s 루틴 이름, %2$s 운동 시간 "52분", %3$d 세트 수 -->
     <string name="workout_finished_notification_text">%1$s · %2$s · %3$d세트</string>
+    <!-- 끝내기를 잊은 운동(#255). 알림 채널 이름, 알림 제목과 본문 -->
+    <string name="forgotten_channel">끝내지 않은 운동</string>
+    <string name="forgotten_notification_title">운동을 끝내셨나요?</string>
+    <string name="forgotten_notification_text">마지막 세트를 마친 지 20분이 지났어요. 눌러서 운동 시간을 골라 주세요.</string>
     <string name="notifications_enable">알림 켜기</string>
     <string name="settings_notifications_off">알림 꺼짐</string>
     <string name="settings_notifications_caption">켜면 다른 앱을 쓰는 동안에도 남은 휴식 시간이 보여요.</string>
@@ -352,6 +356,11 @@
     <string name="finish_routine_update_failed">루틴에 반영하지 못했어요. 운동 기록과 루틴은 그대로예요. 다시 시도하거나 이번만 끝내 주세요.</string>
     <string name="finish_retry">다시 시도</string>
     <string name="finish_without_routine">이번만 끝내기</string>
+    <!-- 끝내기를 잊은 운동의 운동 시간 고르기(#255). %1$s "2시간 10분" -->
+    <string name="finish_time_title">운동 시간을 골라 주세요</string>
+    <string name="finish_time_text">마지막 세트를 마친 지 %1$s 지났어요.</string>
+    <string name="finish_time_last_set">마지막 세트까지 · %1$s</string>
+    <string name="finish_time_now">지금까지 · %1$s</string>
     <string name="discard_confirm">이 운동을 버릴까요? 완료한 세트도 지워져요.</string>
     <string name="remove_exercise_confirm">%1$s 종목을 뺄까요? 적은 세트도 함께 지워져요.</string>
     <string name="remove_exercise_action">빼기</string>
@@ -365,6 +374,8 @@
     <string name="home_resume_label">진행 중</string>
     <!-- %1$d 전체 세트 수, %2$d 완료한 세트 수 -->
     <string name="home_resume_progress">%1$d세트 중 %2$d세트 완료</string>
+    <!-- 마지막 세트를 완료하고 20분이 지났을 때(#255). %1$s "2시간 10분" -->
+    <string name="home_resume_idle">마지막 세트 뒤 %1$s 지남</string>
     <string name="home_resume">이어서 하기</string>
     <string name="home_start_empty">빈 운동</string>
     <string name="home_next_label">다음 루틴</string>

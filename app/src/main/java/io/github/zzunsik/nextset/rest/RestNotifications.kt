@@ -55,6 +55,12 @@ class RestNotifications(private val context: Context) : WorkoutNotices {
                 .setShowBadge(false)
                 .build(),
         )
+        manager.createNotificationChannel(
+            // 앱이 신호를 내지 않는 알림이라 소리와 진동은 시스템의 기본값을 따른다(#255). 다른 채널은 조용해서 함께 쓰지 않는다.
+            NotificationChannelCompat.Builder(CHANNEL_FORGOTTEN, NotificationManagerCompat.IMPORTANCE_DEFAULT)
+                .setName(context.getString(R.string.forgotten_channel))
+                .build(),
+        )
     }
 
     /** 알림을 보일 수 있는가(권한과 앱 알림 설정). */
@@ -323,6 +329,31 @@ class RestNotifications(private val context: Context) : WorkoutNotices {
             .setContentIntent(open)
     }
 
+    /** 끝내기를 잊은 운동의 알림(REST-10, #255). 누르면 그 운동의 운동 중 화면이 열리고 운동 시간을 고른다. 끝내는 버튼은 두지 않는다. */
+    fun forgotten(workoutId: Long): Notification {
+        ensureChannels()
+        val text = context.getString(R.string.forgotten_notification_text)
+        return NotificationCompat.Builder(context, CHANNEL_FORGOTTEN)
+            .setSmallIcon(R.drawable.ic_rest_timer)
+            .setContentTitle(context.getString(R.string.forgotten_notification_title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .setContentIntent(MainActivity.chooseFinishTimeIntent(context, workoutId))
+            .build()
+    }
+
+    /** 같은 운동을 끝내는 알림이 둘 뜨지 않게 끝 알림(휴식 끝, 모든 세트 완료)을 대신한다. */
+    @SuppressLint("MissingPermission")
+    fun postForgotten(workoutId: Long) {
+        manager.cancel(DONE_ID)
+        if (enabled()) manager.notify(FORGOTTEN_ID, forgotten(workoutId))
+    }
+
+    fun cancelForgotten() = manager.cancel(FORGOTTEN_ID)
+
     /** 루틴 이름. 빈 운동이면 "빈 운동"이다. */
     private fun routineTitle(name: String?): String = name ?: context.getString(R.string.workout_empty_title)
 
@@ -387,11 +418,15 @@ class RestNotifications(private val context: Context) : WorkoutNotices {
     companion object {
         const val CHANNEL_ONGOING = "rest_timer"
         const val CHANNEL_DONE = "rest_done"
+        const val CHANNEL_FORGOTTEN = "forgotten_workout"
         const val ONGOING_ID = 1
         const val DONE_ID = 2
 
         /** "운동 완료"(#171 E). 끝 알림 자리와 따로 둔다. 운동이 끝나면 운동 화면이 휴식을 정리하며 끝 알림을 지우기 때문이다. */
         const val FINISHED_ID = 3
+
+        /** 끝내기를 잊은 운동(#255). 앱이 보일 때 지우는 끝 알림과 자리를 나눈다. */
+        const val FORGOTTEN_ID = 4
         private const val TAG = "RestTimer"
     }
 }

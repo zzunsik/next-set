@@ -45,7 +45,7 @@ io.github.zzunsik.nextset
 ├── NextSetApplication.kt      앱 컨테이너를 만들고 화면 모드를 시스템에 맞춰 둔다
 ├── SystemNightModeSync.kt     저장한 화면 모드를 시스템 쪽 사본에 맞춘다(#54)
 ├── AppContainer.kt            저장소 구현을 만들어 화면 상태에 넘긴다
-├── rest/                      휴식 타이머의 안드로이드 쪽: 포그라운드 서비스, 알림, 소리와 진동, 끝나는 시각 저장(#26)
+├── rest/                      휴식 타이머의 안드로이드 쪽: 포그라운드 서비스, 알림, 소리와 진동, 끝나는 시각 저장(#26), 끝내기를 잊은 운동의 알람과 알림(#255)
 ├── ui/                        화면과 화면 상태
 │   ├── theme/
 │   ├── navigation/            화면 키, 화면 이동
@@ -61,7 +61,7 @@ io.github.zzunsik.nextset
 ├── domain/                    Android에 기대지 않는 순수 Kotlin
 │   ├── model/                 종목, 루틴, 운동 기록, 세트, 무게
 │   ├── rule/                  다음 차례, 최고 기록, 미리 채우기, 루틴 변경 비교
-│   ├── rest/                  휴식 타이머의 상태와 신호 시각, 신호 판정(#26), 화면 없이 세트 완료(세트 타이머·알림 버튼, #158), 운동 끝내기(운동 중 화면·알림, #171)
+│   ├── rest/                  휴식 타이머의 상태와 신호 시각, 신호 판정(#26), 화면 없이 세트 완료(세트 타이머·알림 버튼, #158), 운동 끝내기(운동 중 화면·알림, #171), 끝내기를 잊은 운동 알리기(#255)
 │   ├── update/                새 버전 확인 순서(앱을 열 때, 설정에서 직접, #131)
 │   └── repository/            저장소 인터페이스
 └── data/
@@ -793,6 +793,7 @@ fun nextRoutine(routines: List<Routine>, lastRoutineId: Long?): Routine? {
   - 앱 전환 뒤 프로세스가 끝나는 것처럼 화면을 나가지 않은 채 남은 손대지 않은 운동은 홈에 이어서 하기 카드로 보이고, 다른 운동을 시작하면 묻지 않고 버린다.
 - 운동을 끝낼 때 완료하지 않은 세트를 지우기 전에 확인을 받을지는 화면 설계에서 정한다.
 - 휴식 타이머의 남은 시간을 어디에 둘지는 이 문서의 범위가 아니다. 휴식 타이머 설계(#16)가 정한다. #26은 끝나는 시각을 데이터베이스가 아닌 기기의 `SharedPreferences`에 둔다(docs/rest-timer.md "구현(#26)에서 정한 것").
+- 끝내기를 잊은 운동(#255)에서 이미 알린 멈춤과 "계속 운동"을 고른 멈춤도 기기의 `SharedPreferences`에 둔다. 마지막 세트를 완료한 시각은 따로 저장하지 않고 `workout_set.completed_at`에서 계산한다. 기기 상태라 백업에 넣지 않는다(docs/rest-timer.md "끝내기를 잊은 운동 알리기(#255)").
 
 ## 지난 기록이 바뀌지 않게 하는 방법
 
@@ -1188,6 +1189,7 @@ CI에서 빌드한 뒤 `git status --porcelain app/schemas`가 비어 있는지 
 | REST-03 | `app_settings.default_rest_seconds`, `exercise.rest_seconds` | 저장소 | "종목별 휴식 시간" |
 | REST-04 ~ REST-09 | `app_settings.notification_prompt_declined` | 타이머, 저장소 | 알림 켜기 안내를 거절했는지만 저장한다. 나머지는 이 문서의 범위 밖(#16) |
 | LOG-22 | `workout_set` | `domain/rest`, 저장소, 알림 | 알림의 '세트 완료'는 화면 상태를 거치지 않고 `SetCompleter`가 저장소에 쓴다. 화면은 저장소를 따라 바뀐다("진행 중인 운동의 저장"). 마지막 세트 뒤의 '운동 끝내기'는 `WorkoutFinisher`가 한다(#171) |
+| LOG-23, REST-10 | `workout_set.completed_at`, `workout.finished_at` | `domain/rest`의 `ForgottenWorkoutReminder`, 알람, 알림 | 스키마를 바꾸지 않는다. 진행 중인 운동을 따라가며 예약하고 취소한다(#255) |
 | EX-01 | `exercise` | `data/seed` | "내장 종목" |
 | EX-02 | `exercise.name_ko`, `name_en`, `aliases` | `domain/rule` | 메모리에서 견준다 |
 | EX-03 | `exercise.body_part`, `sub_part` | `domain/rule`, 화면 상태 | 하체와 팔은 세부 부위로 한 번 더 거른다 |

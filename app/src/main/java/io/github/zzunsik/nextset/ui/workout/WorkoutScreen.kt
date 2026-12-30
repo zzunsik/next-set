@@ -60,6 +60,9 @@ data class WorkoutActions(
     val onDiscardConfirm: () -> Unit = {},
     val onIncompleteConfirm: () -> Unit = {},
     val onRoutineChangeAnswer: (apply: Boolean) -> Unit = {},
+    /** 고른 운동 시간의 끝(#255). */
+    val onFinishTimeChosen: (end: Instant) -> Unit = {},
+    val onKeepGoing: () -> Unit = {},
     val onRemoveExerciseConfirm: (workoutExerciseId: Long) -> Unit = {},
     val onExerciseNoteChange: (workoutExerciseId: Long, note: String) -> Unit = { _, _ -> },
     val onWorkoutNoteChange: (note: String) -> Unit = {},
@@ -161,7 +164,7 @@ fun WorkoutScreen(
                 CompositionLocalProvider(LocalNumberPadOverlap provides null) {
                     ExerciseList(state, now, actions, listState, clockCovered)
                 }
-                state.dialog?.let { WorkoutDialogs(it, state, actions) }
+                state.dialog?.let { WorkoutDialogs(it, state, actions, now) }
                 SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
             }
         }

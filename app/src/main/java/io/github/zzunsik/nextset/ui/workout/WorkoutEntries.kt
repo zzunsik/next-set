@@ -15,6 +15,7 @@ import io.github.zzunsik.nextset.domain.repository.ExerciseRepository
 import io.github.zzunsik.nextset.domain.repository.RoutineRepository
 import io.github.zzunsik.nextset.domain.repository.SettingsRepository
 import io.github.zzunsik.nextset.domain.repository.WorkoutRepository
+import io.github.zzunsik.nextset.domain.rest.ForgottenWorkoutReminder
 import io.github.zzunsik.nextset.domain.rest.RestTimer
 import io.github.zzunsik.nextset.domain.rest.SetTimer
 import io.github.zzunsik.nextset.ui.navigation.ExercisePickerKey
@@ -57,6 +58,7 @@ fun EntryProviderScope<NavKey>.workoutEntries(
     records: UntouchedRecords? = null,
     /** 화면이 받지 않은 뒤로 가기로 맨 위 화면을 닫는다. 종목 고르기에 가려진 화면이 뒤로 가기를 받았을 때 쓴다(#238). */
     closeTop: () -> Unit = { backStack.closeTop() },
+    forgotten: ForgottenWorkoutReminder? = null,
 ) {
     entry<WorkoutKey> { key ->
         val viewModel = viewModel {
@@ -69,6 +71,7 @@ fun EntryProviderScope<NavKey>.workoutEntries(
                 setTimer = setTimer,
                 restTimer = restTimer,
                 records = records,
+                forgotten = forgotten,
             )
         }
         val pickedKey = pickedExercisesKey(ADD_EXERCISE_RESULT)

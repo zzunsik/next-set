@@ -57,5 +57,8 @@ internal object HomeSamples {
     /** 값만 고치고 아직 시작하지 않은 운동(#213). */
     val resumeNotStarted = many.copy(inProgress = inProgressWorkout.copy(completedSets = 0, startedAt = null))
 
+    /** 마지막 세트를 마치고 27분이 지난 운동(#255). */
+    val resumeIdle = many.copy(inProgress = inProgressWorkout.copy(idleSince = startedAt.plusSeconds(5 * 60)))
+
     val inProgressPrompt = resume.copy(dialog = HomeDialog.InProgress(inProgressWorkout, PendingStart.FromRoutine(3)))
 }

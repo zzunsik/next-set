@@ -102,4 +102,7 @@ sealed interface ExternalOpen {
 
     /** 루틴과 달라진 운동의 "모든 세트 완료" 알림. 운동 중 화면을 열고 끝내기 물음(LOG-10)을 이어 간다. */
     data class FinishWorkout(val workoutId: Long) : ExternalOpen
+
+    /** 끝내기를 잊은 운동의 알림(#255). 운동 중 화면을 열면 그 화면이 운동 시간을 묻는다. 이미 끝난 운동이면 요약, 없으면 홈을 연다. */
+    data class ChooseFinishTime(val workoutId: Long) : ExternalOpen
 }

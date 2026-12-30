@@ -88,8 +88,10 @@ class WorkoutFinisher(
      * 운동을 끝낸다. [applyToRoutine]이면 먼저 루틴에 반영한다(LOG-10).
      * 반영이 실패하면 끝내지 않고 [FinishOutcome.RoutineUpdateFailed]다(#80). 반영은 한 트랜잭션이라(#72) 루틴은 반영 전 그대로이고
      * 운동도 진행 중인 채 저장돼 있어 기록을 잃지 않는다. 취소는 그대로 넘긴다.
+     *
+     * [finishedAt]은 사용자가 고른 끝낸 시각이다(#255). 없으면 지금이다. 시작 시각이나 마지막 세트를 완료한 시각보다 앞서지 않게 맞춘다.
      */
-    suspend fun finish(workoutId: Long, applyToRoutine: Boolean): FinishOutcome {
+    suspend fun finish(workoutId: Long, applyToRoutine: Boolean, finishedAt: Instant? = null): FinishOutcome {
         if (applyToRoutine) {
             try {
                 routinePlan(workoutId)?.let { routines.applyRoutineUpdate(it) }
@@ -100,8 +102,9 @@ class WorkoutFinisher(
                 return FinishOutcome.RoutineUpdateFailed
             }
         }
-        if (workout(workoutId)?.isInProgress != true) return FinishOutcome.Done(null)
-        return FinishOutcome.Done(workouts.finishWorkout(workoutId, clock()))
+        val workout = workout(workoutId)?.takeIf { it.isInProgress } ?: return FinishOutcome.Done(null)
+        val end = finishedAt?.let { listOfNotNull(it, workout.startedAt, workout.pause()?.lastCompletedAt).max() } ?: clock()
+        return FinishOutcome.Done(workouts.finishWorkout(workoutId, end))
     }
 
     /**

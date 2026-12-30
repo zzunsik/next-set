@@ -43,5 +43,9 @@
         <receiver
             android:name=".rest.RestTimerActionReceiver"
             android:exported="false" />
+        <!-- 끝내기를 잊은 운동의 알람(#255). 부정확한 알람이라 권한이 없다. -->
+        <receiver
+            android:name=".rest.ForgottenWorkoutReceiver"
+            android:exported="false" />
     </application>
 </manifest>
