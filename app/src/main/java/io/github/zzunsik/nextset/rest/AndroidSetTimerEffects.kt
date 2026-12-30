@@ -16,11 +16,14 @@ class AndroidSetTimerEffects(
     /** 앱이 화면에 있는가. 화면에 있으면 서비스가 없어도 소리가 난다. */
     private val appVisible: () -> Boolean = { false },
 ) : SetTimerEffects {
-    /** 마지막으로 서비스를 띄우려다 거절당했다. 뜨지 않을 서비스를 기다리지 않는다. */
+    /** 이번 타이머의 서비스를 띄우려다 거절당했다. 뜨지 않을 서비스를 기다리지 않는다. */
     private val startRefused = MutableStateFlow(false)
 
-    override fun startService() {
+    override fun prepareStart() {
         startRefused.value = false
+    }
+
+    override fun startService() {
         try {
             ContextCompat.startForegroundService(context, Intent(context, RestTimerService::class.java))
         } catch (e: IllegalStateException) {

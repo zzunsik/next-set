@@ -16,6 +16,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** 세트 타이머가 바깥에 시키는 일. 앱에서는 서비스와 신호이고 테스트는 기록만 한다. */
 interface SetTimerEffects {
+    /** 타이머를 곧 시작한다. 신호가 나기 전에 부르므로, 앞의 [startService]가 남긴 결과를 여기서 잊는다(#231). */
+    fun prepareStart() = Unit
+
     /** 타이머가 시작됐다. 휴식 타이머의 포그라운드 서비스를 띄운다. 띄우지 못해도 앱 안의 타이머는 돈다. */
     fun startService()
 
@@ -58,6 +61,12 @@ class SetTimerController(
     @Volatile
     private var startedAt = 0L
 
+    /**
+     * 시작을 한 번에 하나씩 한다(#231). 화면과 알림 버튼은 서로 다른 스레드에서 온다. 겹치면 앞 시작이 서비스를 거절당한 것이
+     * 뒤 시작의 [SetTimerEffects.prepareStart] 다음에 도착해 뒤 타이머의 것으로 보인다.
+     */
+    private val startLock = Any()
+
     init {
         scope.launch {
             var previous: SetTimerState? = null
@@ -88,9 +97,11 @@ class SetTimerController(
     override fun now(): Long = engine.now()
 
     /** 세트 시간이 알림 시점보다 짧거나 같으면 남은 시간 알림 없이 센다(LOG-19). */
-    override fun start(workoutId: Long, setId: Long, seconds: Int, alertSeconds: Int) {
+    override fun start(workoutId: Long, setId: Long, seconds: Int, alertSeconds: Int): Unit = synchronized(startLock) {
         ongoingDismissed = false
         startedAt = engine.now()
+        // 타이머가 시작되면 신호 스레드가 바로 돌 수 있다. 서비스는 도는 타이머가 없으면 스스로 멈추므로 그 뒤에 띄운다.
+        effects.prepareStart()
         engine.start(workoutId, setId, seconds, setTimerAlertSeconds(seconds, alertSeconds))
         effects.startService()
     }
