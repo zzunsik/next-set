@@ -171,6 +171,7 @@ class RoutineExerciseViewModel(
 
     /** 루틴에서 뺀다(RTN-02). 끝나면 화면을 닫아 달라고 한다([closeRequest]). */
     fun remove() {
+        val screen = closeRequest.begin()
         writes.enqueue {
             val removed = item.first() ?: return@enqueue
             val current = draft.value
@@ -184,6 +185,7 @@ class RoutineExerciseViewModel(
                     target = current?.target ?: removed.target,
                     position = removed.position,
                 ),
+                screen,
             )
         }
     }

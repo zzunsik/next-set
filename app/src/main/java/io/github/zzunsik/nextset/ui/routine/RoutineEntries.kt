@@ -97,7 +97,7 @@ fun EntryProviderScope<NavKey>.routineEntries(
                 if (result == SnackbarResult.ActionPerformed) viewModel.restore(removed)
             }
         }
-        viewModel.closeRequest.CloseEffect { close(key) }
+        viewModel.closeRequest.CloseEffect(key, backStack)
         // 편집이 맨 위일 때만 불린다([PickerCaller]). 고른 종목을 아직 꺼내지 않았으면 먼저 더한다(#233).
         val leave = {
             results.take(pickedKey)?.let(viewModel::addExercises)
@@ -143,9 +143,8 @@ fun EntryProviderScope<NavKey>.routineEntries(
             )
         }
         val state by viewModel.uiState.collectAsStateWithLifecycle()
-        viewModel.closeRequest.CloseEffect { removed ->
+        viewModel.closeRequest.CloseEffect(key, backStack) { removed ->
             results.put(removedRoutineExerciseKey(key.routineId), removed)
-            close(key)
         }
         RoutineExerciseScreen(
             state = state,

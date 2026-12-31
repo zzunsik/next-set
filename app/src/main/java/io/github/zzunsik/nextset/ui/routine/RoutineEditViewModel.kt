@@ -268,9 +268,10 @@ class RoutineEditViewModel(
 
     /** 루틴을 지운다(RTN-01). 지난 운동 기록은 남는다. 끝나면 화면을 닫아 달라고 한다([closeRequest]). */
     fun delete() {
+        val screen = closeRequest.begin()
         writes.enqueue {
             repository.deleteRoutine(routineId)
-            closeRequest.request(Unit)
+            closeRequest.request(Unit, screen)
         }
     }
 
@@ -288,6 +289,7 @@ class RoutineEditViewModel(
      */
     fun leave() {
         val openedBefore = opened
+        val screen = closeRequest.begin()
         writes.enqueue {
             if (opened != openedBefore) return@enqueue
             if (isNew && name.value.isNullOrBlank() && edits?.isNamed(routineId) != true) {
@@ -302,7 +304,7 @@ class RoutineEditViewModel(
                     if (!discarded) isClosing = before
                 }
             }
-            closeRequest.request(Unit)
+            closeRequest.request(Unit, screen)
         }
     }
 

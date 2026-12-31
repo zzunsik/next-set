@@ -158,11 +158,12 @@ class WorkoutReportViewModel(
     fun leave() {
         local.update { it.copy(numberPad = null) }
         val openedBefore = opened
+        val screen = closeRequest.begin()
         write {
             if (opened != openedBefore) return@write
             if (!isNew || !deleteIfBlank()) prune()
             // 정리하는 사이에도 다른 화면을 열 수 있다.
-            if (opened == openedBefore) closeRequest.request(Unit)
+            if (opened == openedBefore) closeRequest.request(Unit, screen)
         }
     }
 

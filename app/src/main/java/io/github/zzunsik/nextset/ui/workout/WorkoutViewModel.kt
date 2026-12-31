@@ -686,6 +686,7 @@ class WorkoutViewModel(
      */
     fun onLeave() {
         val openedBefore = opened
+        val screen = closeRequest.begin()
         write {
             if (opened != openedBefore) return@write
             // 지운 뒤 "운동이 없어졌다"로 홈에 한 번 더 가지 않게 먼저 막는다.
@@ -703,7 +704,7 @@ class WorkoutViewModel(
                     isClosing = closingBefore
                 }
             }
-            closeRequest.request(Unit)
+            closeRequest.request(Unit, screen)
         }
     }
 

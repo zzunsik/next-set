@@ -104,7 +104,7 @@ fun EntryProviderScope<NavKey>.workoutEntries(
                 viewModel.onOpenedFromReminder()
             }
         }
-        viewModel.closeRequest.CloseEffect { backStack.close(key) }
+        viewModel.closeRequest.CloseEffect(key, backStack)
         // 이 화면이 맨 위일 때만 불린다([PickerCaller]). 고른 종목을 아직 꺼내지 않았으면 먼저 더한다(#236). 루틴 편집과 같다(#233).
         val leave = {
             results.take(pickedKey)?.let(viewModel::onExercisesPicked)
