@@ -251,6 +251,31 @@ class RemoveThenLeaveTest {
         assertUndoneOnce()
     }
 
+    /** 회전보다 빼기가 먼저 끝나 예전 화면에 알림 줄이 이미 떴다. 다시 만들어진 편집에 이어서 뜬다. */
+    @Test
+    fun undoStaysWhenTheEditorIsRecreatedWhileItIsShown() {
+        tap(removeButton)
+        finishRemoving()
+        assertEquals("되돌리기가 떴다", listOf(1, 1), listOf(count(editor), count(undo)))
+        recreate()
+        assertUndoneOnce()
+    }
+
+    /** 알림 줄이 뜬 편집에서 다른 화면을 열면 알림 줄은 끝난다. 돌아와도 다시 뜨지 않는다. */
+    @Test
+    fun undoDoesNotReturnAfterAnotherScreenWasOpened() {
+        tap(removeButton)
+        finishRemoving()
+        assertEquals("되돌리기가 떴다", listOf(1, 1), listOf(count(editor), count(undo)))
+        tap(button(R.string.routine_add_exercise))
+        waitGone(editor)
+        settle()
+        goBack()
+        waitFor(editor)
+        settle()
+        assertEquals("돌아온 편집", listOf(1, 0), listOf(count(editor), count(undo)))
+    }
+
     /** 이미 되돌린 종목의 "되돌리기"가 다시 만들어진 편집에 또 뜨지 않는다. 두 번 누르면 종목이 두 번 들어간다. */
     @Test
     fun undoDoesNotAppearAgainAfterRecreation() {

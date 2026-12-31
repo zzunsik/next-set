@@ -9,7 +9,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -29,7 +28,6 @@ import io.github.zzunsik.nextset.ui.navigation.RoutineEditKey
 import io.github.zzunsik.nextset.ui.navigation.RoutineExerciseKey
 import io.github.zzunsik.nextset.ui.navigation.RoutineListKey
 import io.github.zzunsik.nextset.ui.navigation.pickedExercisesKey
-import kotlinx.coroutines.launch
 
 /** 루틴 편집이 종목 고르기에 넘기는 결과 이름. 루틴마다 다르게 한다. */
 internal fun routinePickerResultName(routineId: Long) = "routine-edit/$routineId/picked"
@@ -77,21 +75,18 @@ fun EntryProviderScope<NavKey>.routineEntries(
         }
         val state by viewModel.uiState.collectAsStateWithLifecycle()
         val snackbarHostState = remember { SnackbarHostState() }
-        val scope = rememberCoroutineScope()
         // 알림 줄 문구. 뺀 종목 이름은 돌아온 값에서 채운다.
         val removedMessage = stringResource(R.string.routine_exercise_removed)
         val undoLabel = stringResource(R.string.action_undo)
         val pickedKey = pickedExercisesKey(routinePickerResultName(key.routineId))
         results.ResultEffect(pickedKey) { ids -> viewModel.addExercises(ids) }
         edits.removedExercises.RemovedEffect(key.routineId, isOnTop = { backStack.lastOrNull() == key }) { removed ->
-            scope.launch {
-                val result = snackbarHostState.showSnackbar(
-                    message = removedMessage.format(removed.exerciseName),
-                    actionLabel = undoLabel,
-                    duration = SnackbarDuration.Long,
-                )
-                if (result == SnackbarResult.ActionPerformed) viewModel.restore(removed)
-            }
+            val result = snackbarHostState.showSnackbar(
+                message = removedMessage.format(removed.exerciseName),
+                actionLabel = undoLabel,
+                duration = SnackbarDuration.Long,
+            )
+            if (result == SnackbarResult.ActionPerformed) viewModel.restore(removed)
         }
         viewModel.closeRequest.CloseEffect(key, backStack)
         // 편집이 맨 위일 때만 불린다([PickerCaller]). 고른 종목을 아직 꺼내지 않았으면 먼저 더한다(#233).
