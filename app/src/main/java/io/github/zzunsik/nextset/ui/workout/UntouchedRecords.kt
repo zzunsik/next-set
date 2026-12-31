@@ -7,11 +7,13 @@ import io.github.zzunsik.nextset.domain.repository.WorkoutRepository
 import io.github.zzunsik.nextset.ui.history.historyPickerResultName
 import io.github.zzunsik.nextset.ui.navigation.HistoryDetailKey
 import io.github.zzunsik.nextset.ui.navigation.NavResults
+import io.github.zzunsik.nextset.ui.navigation.ResultKey
 import io.github.zzunsik.nextset.ui.navigation.WorkoutKey
 import io.github.zzunsik.nextset.ui.navigation.WorkoutSummaryKey
 import io.github.zzunsik.nextset.ui.navigation.pickedExercisesKey
 import io.github.zzunsik.nextset.ui.routine.SerialWriter
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /**
@@ -33,12 +35,14 @@ class UntouchedRecords(
     /**
      * [keys]의 화면이 스택에서 빠졌거나 열리지 못했다. 그 운동과 새 기록이 비었을 때만 버린다. 원래 있던 기록은 건드리지 않는다.
      * 고른 종목이 아직 [results]에 있거나, 지금 스택([openKeys])에 같은 운동의 화면이 있으면 남긴다.
+     * 운동 중 화면이 꺼내지 못한 종목은 그 운동에 저장한다. [results]는 메모리에만 있어 두면 화면을 돌리거나 앱을 닫을 때 사라진다(#251).
      */
     fun onRemoved(keys: List<NavKey>, results: NavResults, openKeys: () -> List<NavKey>) {
         keys.distinct().forEach { key ->
             when (key) {
-                is WorkoutKey -> discard(key.workoutId, ADD_EXERCISE_RESULT, results, openKeys) {
-                    if (!isTimerRunning(key.workoutId)) repository.discardWorkoutIfUntouched(key.workoutId)
+                is WorkoutKey -> {
+                    val picked = pickedExercisesKey(workoutPickerResultName(key.workoutId))
+                    if (results.has(picked)) savePicked(key.workoutId, picked, results, openKeys) else discardWorkout(key.workoutId, results, openKeys)
                 }
                 is HistoryDetailKey -> if (key.isNew) {
                     discard(key.workoutId, historyPickerResultName(key.workoutId), results, openKeys) {
@@ -48,6 +52,33 @@ class UntouchedRecords(
             }
         }
     }
+
+    /**
+     * 홈이 다른 운동을 시작하기 전에 진행 중인 운동을 손대지 않았으면 버린다(#251). 화면이 닫힐 때와 같은 기준이다.
+     * 앞선 저장과 버리기가 끝난 뒤에 돌아온다. 그때 운동이 남아 있으면 손댄 운동이다.
+     */
+    suspend fun discardUntouchedWorkout(workoutId: Long, results: NavResults, openKeys: () -> List<NavKey>) {
+        discardWorkout(workoutId, results, openKeys)
+        writes.awaitWritten()
+    }
+
+    private fun discardWorkout(workoutId: Long, results: NavResults, openKeys: () -> List<NavKey>) =
+        discard(workoutId, workoutPickerResultName(workoutId), results, openKeys) {
+            if (!isTimerRunning(workoutId)) repository.discardWorkoutIfUntouched(workoutId)
+        }
+
+    /**
+     * [picked]의 종목을 운동에 더한다. 저장할 차례가 될 때까지 [results]에 두어 그사이 운동을 버리지 않게 한다.
+     * 운동 중 화면이 다시 열렸으면 그 화면이 꺼낸다. 운동이 끝났거나 없어졌으면 종목만 버린다.
+     */
+    private fun savePicked(workoutId: Long, picked: ResultKey<List<String>>, results: NavResults, openKeys: () -> List<NavKey>) =
+        writes.enqueue {
+            if (openKeys().any { it is WorkoutKey && it.workoutId == workoutId }) return@enqueue
+            withContext(NonCancellable) {
+                val ids = results.take(picked).orEmpty()
+                if (repository.observeWorkout(workoutId).first()?.isInProgress == true) ids.forEach { repository.addExercise(workoutId, it) }
+            }
+        }
 
     private fun discard(
         workoutId: Long,

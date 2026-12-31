@@ -499,9 +499,12 @@ class BackDuringPickerTest {
         resumeClock()
         assertEquals("홈이 보인다", 1, count(home))
         tap(button(R.string.home_resume))
-        waitFor(addExercise)
+        // 고른 종목이 이미 저장돼 있어 "종목 추가"는 목록 아래에 있다(#251).
+        waitFor(caller)
         settle()
         assertBackOnCaller()
+        compose.onNodeWithTag(WORKOUT_LIST_TAG).performScrollToNode(addExercise)
+        assertEquals(1, count(addExercise))
         assertEquals(listOf(BENCH), exerciseIds(inProgress()))
     }
 

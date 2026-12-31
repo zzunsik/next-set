@@ -8,11 +8,15 @@ import io.github.zzunsik.nextset.data.repository.TestDb
 import io.github.zzunsik.nextset.data.repository.TestExercises.BENCH
 import io.github.zzunsik.nextset.data.repository.TestExercises.PULL_UP
 import io.github.zzunsik.nextset.data.repository.at
+import io.github.zzunsik.nextset.domain.repository.WorkoutRepository
 import io.github.zzunsik.nextset.ui.exercise.MainDispatcherRule
+import java.time.Instant
 import java.time.ZoneOffset
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -49,10 +53,10 @@ class HomeUntouchedWorkoutTest {
         db.close()
     }
 
-    private fun viewModel(): HomeViewModel {
+    private fun viewModel(workouts: WorkoutRepository = db.workouts): HomeViewModel {
         val factory = viewModelFactory {
             initializer {
-                HomeViewModel(db.workouts, db.routines, db.settings, "새 루틴", clock = { at(clockMinutes++) }, zone = ZoneOffset.UTC)
+                HomeViewModel(workouts, db.routines, db.settings, "새 루틴", clock = { at(clockMinutes++) }, zone = ZoneOffset.UTC)
             }
         }
         return ViewModelProvider.create(store, factory)[HomeViewModel::class]
@@ -115,6 +119,31 @@ class HomeUntouchedWorkoutTest {
         val dialog = await(vm.uiState) { it.dialog != null }.dialog
         assertEquals(HomeDialog.InProgress(inProgress, PendingStart.FromRoutine(b)), dialog)
         assertEquals(id, db { workouts.observeInProgressWorkout().first() }?.id)
+    }
+
+    /** 시작을 저장하는 사이 앱이 닫혔고, 그사이 다른 곳에서 시작된 운동이 있었다. 만든 운동이 아니므로 버리지 않는다(#251). */
+    @Test
+    fun workoutStartedElsewhereIsKeptWhenTheAppClosesWhileStarting() {
+        val gate = CompletableDeferred<Unit>()
+        val returned = CompletableDeferred<Unit>()
+        val vm = viewModel(object : WorkoutRepository by db.workouts {
+            override suspend fun startEmpty(now: Instant): Long {
+                gate.await()
+                try {
+                    return db.workouts.startEmpty(now)
+                } finally {
+                    returned.complete(Unit)
+                }
+            }
+        })
+        await(vm.uiState) { !it.loading }
+        vm.onStartEmpty()
+        val other = db { workouts.startEmpty(at(0)) }
+        store.clear()
+        gate.complete(Unit)
+        await(flow { emit(returned.await()) })
+        Thread.sleep(300)
+        assertEquals(other, db { workouts.observeInProgressWorkout().first() }?.id)
     }
 
     private companion object {

@@ -146,6 +146,7 @@ fun NextSetNavDisplay(
                 isOnTop = { backStack.lastOrNull() == HomeKey },
                 awaitEdits = routineEdits::awaitWritten,
                 onOpenHistory = { backStack.navigate(HomeKey, HistoryKey) },
+                discardUntouched = { records.discardUntouchedWorkout(it, results) { backStack } },
             )
         }
         workoutEntries(
