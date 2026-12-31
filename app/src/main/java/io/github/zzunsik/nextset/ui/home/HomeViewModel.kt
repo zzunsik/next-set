@@ -201,18 +201,7 @@ class HomeViewModel(
     } ?: flowOf(null)
 
     val uiState: StateFlow<HomeUiState> = combine(routineRepository.observeHome(), dialog, shownAt, update, whatsNew) { home, dialog, _, update, whatsNew ->
-        val inProgress = home.inProgress?.let {
-            val sets = it.exercises.flatMap { exercise -> exercise.sets }
-            InProgressWorkoutUi(
-                workoutId = it.id,
-                routineName = it.routineName,
-                totalSets = sets.size,
-                completedSets = sets.count { set -> set.isCompleted },
-                startedAt = if (it.isStarted) it.startedAt else null,
-                untouched = it.isUntouched(),
-                idleSince = forgotten?.idleSince(it),
-            )
-        }
+        val inProgress = home.inProgress?.toInProgressUi()
         val routines = home.routines.map { it.toUi(zone) }
         val topId = home.top?.id
         val topRoutine = routines.firstOrNull { it.routine.id == topId }
@@ -228,6 +217,19 @@ class HomeViewModel(
             whatsNew = whatsNew,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState())
+
+    private fun Workout.toInProgressUi(): InProgressWorkoutUi {
+        val sets = exercises.flatMap { it.sets }
+        return InProgressWorkoutUi(
+            workoutId = id,
+            routineName = routineName,
+            totalSets = sets.size,
+            completedSets = sets.count { it.isCompleted },
+            startedAt = if (isStarted) startedAt else null,
+            untouched = isUntouched(),
+            idleSince = forgotten?.idleSince(this),
+        )
+    }
 
     fun onResume(workoutId: Long) {
         started.trySend(workoutId)
@@ -251,26 +253,33 @@ class HomeViewModel(
         dialog.value = prompt
     }
 
-    fun onStartRoutine(routineId: Long) = startOrAsk(PendingStart.FromRoutine(routineId))
+    /**
+     * 루틴 하나로 시작한다. [discardUntouched]는 손대지 않은 진행 중인 운동을 버린다. 아직 저장하지 않은 고른 종목과 열린 화면은 화면 이동이
+     * 알므로 누를 때마다 받는다(#251). 이 화면 상태는 액티비티가 다시 만들어져도 남아, 들고 있으면 옛 스택을 보게 된다.
+     */
+    fun onStartRoutine(routineId: Long, discardUntouched: suspend (workoutId: Long) -> Unit = ::discardByStored) =
+        startOrAsk(PendingStart.FromRoutine(routineId), discardUntouched)
 
-    fun onStartEmpty() = startOrAsk(PendingStart.Empty)
+    fun onStartEmpty(discardUntouched: suspend (workoutId: Long) -> Unit = ::discardByStored) =
+        startOrAsk(PendingStart.Empty, discardUntouched)
+
+    /** 저장된 운동만 보고 버린다. 화면 이동을 다루지 않을 때(테스트) 쓴다. */
+    private suspend fun discardByStored(workoutId: Long) {
+        workoutRepository.discardWorkoutIfUntouched(workoutId)
+    }
 
     /** 손댄 진행 중인 운동이 있으면 묻고, 손대지 않은 운동이면 버리고 시작하고, 없으면 바로 시작한다. */
-    private fun startOrAsk(pending: PendingStart) {
+    private fun startOrAsk(pending: PendingStart, discardUntouched: suspend (workoutId: Long) -> Unit) {
         if (!leaving.begin()) return
         val inProgress = uiState.value.inProgress
         when {
             inProgress == null -> start(pending)
             inProgress.untouched -> viewModelScope.launch {
-                // 화면 상태가 늦게 따라온 사이에 손댔을 수 있어 저장된 운동으로 다시 본다.
-                val stored = workoutRepository.observeWorkout(inProgress.workoutId).first()
-                if (stored != null && stored.isInProgress && !stored.isUntouched()) {
-                    ask(HomeDialog.InProgress(inProgress.copy(untouched = false), pending))
-                    return@launch
-                }
+                // 화면 상태가 늦게 따라온 사이에 손댔을 수 있다. 확인한 뒤 버리면 그사이에 또 손댈 수 있어, 먼저 버려 보고 남았으면 묻는다(#251).
                 // 막 닫힌 운동 중 화면도 같은 운동을 버리는 중일 수 있다(#236). 이미 없으면 아무것도 하지 않는다.
-                workoutRepository.discardWorkoutIfUntouched(inProgress.workoutId)
-                start(pending)
+                discardUntouched(inProgress.workoutId)
+                val kept = workoutRepository.observeWorkout(inProgress.workoutId).first()?.takeIf { it.isInProgress }
+                if (kept != null) ask(HomeDialog.InProgress(kept.toInProgressUi().copy(untouched = false), pending)) else start(pending)
             }
             else -> ask(HomeDialog.InProgress(inProgress, pending))
         }
@@ -374,22 +383,28 @@ class HomeViewModel(
 
     /**
      * 그 사이에 다른 곳에서 운동이 시작됐으면 새로 시작하지 않고 그 운동을 이어서 한다.
-     * 저장하는 사이 이 화면 상태가 사라졌으면(앱이 닫힘) 열 화면이 없으므로 손대지 않은 운동을 버린다. 저장한 뒤 취소되면 식별자를 잃어
+     * 저장하는 사이 이 화면 상태가 사라졌으면(앱이 닫힘) 열 화면이 없으므로 방금 만든 운동을 버린다. 이미 있던 운동에는 고른 종목이
+     * 저장되는 중일 수 있어 건드리지 않는다(#251). 저장한 뒤 취소되면 식별자를 잃어
      * 버릴 수 없으므로 여기는 취소하지 않는다(#236, 새 루틴의 [RoutineListCommands.create]와 같다).
      */
     private fun start(pending: PendingStart) {
         viewModelScope.launch {
             val screenState = currentCoroutineContext()
             withContext(NonCancellable) {
+                var created = true
                 val id = try {
                     when (pending) {
                         is PendingStart.FromRoutine -> workoutRepository.startFromRoutine(pending.routineId, clock())
                         PendingStart.Empty -> workoutRepository.startEmpty(clock())
                     }
                 } catch (e: WorkoutInProgressException) {
+                    created = false
                     e.workoutId
                 }
-                if (screenState.isActive) started.send(id) else workoutRepository.discardWorkoutIfUntouched(id)
+                when {
+                    screenState.isActive -> started.send(id)
+                    created -> workoutRepository.discardWorkoutIfUntouched(id)
+                }
             }
         }
     }

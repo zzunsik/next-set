@@ -101,6 +101,7 @@ data class HomeActions(
  * "새 루틴"으로 만든 루틴과 메뉴의 "편집"은 [onOpenRoutine]으로 연다. [onOpenRoutine]은 열었는지를 돌려준다.
  * [isRoutineOpen]은 그 루틴의 편집이 이미 열려 있는지다. [isOnTop]은 홈이 뒤로 가기 스택의 맨 위인지다. 누를 때마다 묻는다.
  * [awaitEdits]는 닫힌 루틴 편집이 저장과 버리기를 마칠 때까지 기다린다.
+ * [discardUntouched]는 다른 운동을 시작하기 전에 손대지 않은 진행 중인 운동을 버린다(#251).
  */
 @Composable
 fun HomeRoute(
@@ -112,6 +113,7 @@ fun HomeRoute(
     awaitEdits: suspend () -> Unit,
     onOpenHistory: () -> Unit = {},
     clock: () -> Instant = Instant::now,
+    discardUntouched: suspend (workoutId: Long) -> Unit,
 ) {
     val latest by viewModel.uiState.collectAsStateWithLifecycle()
     val now = rememberHomeNow(clock)
@@ -139,8 +141,8 @@ fun HomeRoute(
         now = now,
         today = now.atZone(ZoneId.systemDefault()).toLocalDate(),
         actions = HomeActions(
-            onStartRoutine = { leaveBy { viewModel.onStartRoutine(it) } },
-            onStartEmpty = { leaveBy(viewModel::onStartEmpty) },
+            onStartRoutine = { leaveBy { viewModel.onStartRoutine(it, discardUntouched) } },
+            onStartEmpty = { leaveBy { viewModel.onStartEmpty(discardUntouched) } },
             onResume = viewModel::onResume,
             onPin = viewModel::onPin,
             onUnpin = viewModel::onUnpin,

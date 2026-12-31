@@ -17,6 +17,7 @@ import io.github.zzunsik.nextset.ui.navigation.leaveRequestKey
 import io.github.zzunsik.nextset.ui.navigation.navigate
 import io.github.zzunsik.nextset.ui.navigation.pickedExercisesKey
 import io.github.zzunsik.nextset.ui.navigation.returnedToKey
+import io.github.zzunsik.nextset.ui.workout.pickerResultName
 
 /** 종목 추가·수정이 새로 만든 종목의 식별자를 종목 고르기에 돌려주는 키. 종목 고르기는 한 번에 하나만 열린다. */
 internal val CreatedExerciseKey = ResultKey<String>("exercise-form/created")
@@ -51,7 +52,7 @@ fun EntryProviderScope<NavKey>.exerciseEntries(
             onConfirm = { ids ->
                 // 맨 위일 때만 값을 놓고 닫는다. "n개 추가"를 두 번 눌러도 부른 화면(루틴 편집 등)까지 닫히지 않는다(#103).
                 if (backStack.lastOrNull() == key) {
-                    results.put(pickedExercisesKey(key.resultName), ids)
+                    results.put(pickedExercisesKey(pickerResultName(key, backStack)), ids)
                     if (backStack.close(key)) backStack.lastOrNull()?.let { results.put(returnedTo, it) }
                 }
             },
