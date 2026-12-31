@@ -18,6 +18,7 @@ import io.github.zzunsik.nextset.domain.repository.WorkoutRepository
 import io.github.zzunsik.nextset.domain.rest.ForgottenWorkoutReminder
 import io.github.zzunsik.nextset.domain.rest.RestTimer
 import io.github.zzunsik.nextset.domain.rest.SetTimer
+import io.github.zzunsik.nextset.ui.navigation.CloseEffect
 import io.github.zzunsik.nextset.ui.navigation.ExercisePickerKey
 import io.github.zzunsik.nextset.ui.navigation.ExercisePickerMode
 import io.github.zzunsik.nextset.ui.navigation.NavResults
@@ -103,10 +104,11 @@ fun EntryProviderScope<NavKey>.workoutEntries(
                 viewModel.onOpenedFromReminder()
             }
         }
+        viewModel.closeRequest.CloseEffect { backStack.close(key) }
         // 이 화면이 맨 위일 때만 불린다([PickerCaller]). 고른 종목을 아직 꺼내지 않았으면 먼저 더한다(#236). 루틴 편집과 같다(#233).
         val leave = {
             results.take(pickedKey)?.let(viewModel::onExercisesPicked)
-            viewModel.onLeave(isOnTop = { backStack.lastOrNull() == key }) { backStack.close(key) }
+            viewModel.onLeave()
         }
         PickerCaller(key, backStack, results, closeTop, onLeave = leave) { onBack ->
             WorkoutRoute(
@@ -114,7 +116,7 @@ fun EntryProviderScope<NavKey>.workoutEntries(
                 onBack = onBack,
                 onAddExercise = {
                     val picker = ExercisePickerKey(mode = ExercisePickerMode.Pick, resultName = workoutPickerResultName(key.workoutId))
-                    if (backStack.navigate(key, picker)) viewModel.onOpened()
+                    if (!viewModel.isClosing && backStack.navigate(key, picker)) viewModel.onOpened()
                 },
                 restActive = restTimer?.state?.collectAsStateWithLifecycle()?.value?.workoutId == key.workoutId,
                 onSetCompleted = { event ->

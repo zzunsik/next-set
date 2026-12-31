@@ -17,6 +17,7 @@ import io.github.zzunsik.nextset.ui.component.NumberPadField
 import io.github.zzunsik.nextset.ui.component.NumberPadKey
 import io.github.zzunsik.nextset.ui.component.NumberPadSession
 import io.github.zzunsik.nextset.ui.component.NumberPadSpec
+import io.github.zzunsik.nextset.ui.navigation.CloseRequest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -116,6 +117,9 @@ class RoutineEditViewModel(
      */
     var isClosing = false
         private set
+
+    /** 나가기([leave])나 지우기([delete])를 마쳐 이 화면을 닫아 달라는 요청. 지금 그려진 화면이 받아 닫는다(#246). */
+    val closeRequest = CloseRequest<Unit>()
 
     /** 이 화면에서 다른 화면을 연 횟수. [leave]를 부른 뒤에 늘었으면 나가지 않은 것이다. */
     private var opened = 0
@@ -262,16 +266,16 @@ class RoutineEditViewModel(
         }
     }
 
-    /** 루틴을 지운다(RTN-01). 지난 운동 기록은 남는다. 끝나면 [onDeleted]를 부른다. */
-    fun delete(onDeleted: () -> Unit) {
+    /** 루틴을 지운다(RTN-01). 지난 운동 기록은 남는다. 끝나면 화면을 닫아 달라고 한다([closeRequest]). */
+    fun delete() {
         writes.enqueue {
             repository.deleteRoutine(routineId)
-            onDeleted()
+            closeRequest.request(Unit)
         }
     }
 
     /**
-     * 화면을 나간다. 앞서 부른 쓰기를 마친 뒤 [onLeft]를 부른다.
+     * 화면을 나간다. 앞서 부른 쓰기를 마친 뒤 화면을 닫아 달라고 한다([closeRequest]).
      * 새 루틴인데 이름도 종목도 없으면 버린다(docs/DESIGN.md "루틴 편집").
      *
      * 이 화면이 처음 읽은 상태가 아니라 저장소에 있는 지금 상태로 판단한다([RoutineRepository.discardIfBlank]). 같은 루틴의 편집 화면이
@@ -280,23 +284,32 @@ class RoutineEditViewModel(
      *
      * 앞서 부른 쓰기를 기다리는 사이 이 화면에서 종목 고르기 같은 다른 화면을 열었으면([onOpened]) 나가지 않은 것이므로 버리지도 닫지도
      * 않는다. 버리기 시작한 뒤에는 [isClosing]이 다른 화면을 열지 못하게 한다.
+     * 버리지 않았으면 화면이 남아도 버튼이 먹도록 [isClosing]을 바로 되돌린다(#246).
      */
-    fun leave(onLeft: () -> Unit) {
+    fun leave() {
         val openedBefore = opened
         writes.enqueue {
             if (opened != openedBefore) return@enqueue
             if (isNew && name.value.isNullOrBlank() && edits?.isNamed(routineId) != true) {
+                // 두 번 나가면 두 번째에는 버릴 루틴이 이미 없다. 닫히는 중인 화면은 그대로 둔다.
+                val before = isClosing
                 // 이미 없는 루틴의 화면은 본문을 되살리지 않는다.
                 if (!uiState.value.missing) isClosing = true
-                repository.discardIfBlank(routineId, newRoutineName)
+                var discarded = false
+                try {
+                    discarded = repository.discardIfBlank(routineId, newRoutineName)
+                } finally {
+                    if (!discarded) isClosing = before
+                }
             }
-            onLeft()
+            closeRequest.request(Unit)
         }
     }
 
     /** 이 화면에서 다른 화면을 위에 열었다. 앞서 부른 [leave]가 아직 기다리고 있으면 취소한다. */
     fun onOpened() {
         opened++
+        closeRequest.clear()
     }
 
     private fun itemOf(itemId: Long): RoutineExercise? = uiState.value.exercises.find { it.id == itemId }

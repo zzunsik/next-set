@@ -16,6 +16,7 @@ import io.github.zzunsik.nextset.ui.component.NumberPadEvent
 import io.github.zzunsik.nextset.ui.component.NumberPadField
 import io.github.zzunsik.nextset.ui.component.NumberPadKey
 import io.github.zzunsik.nextset.ui.component.NumberPadSession
+import io.github.zzunsik.nextset.ui.navigation.CloseRequest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -165,14 +166,17 @@ class RoutineExerciseViewModel(
         writes.enqueue { exerciseRepository.setRestSeconds(exerciseId, seconds) }
     }
 
-    /** 루틴에서 뺀다(RTN-02). 끝나면 되돌릴 때 쓸 값을 [onRemoved]로 넘긴다. */
-    fun remove(onRemoved: (RemovedRoutineExercise) -> Unit) {
+    /** 루틴에서 빼 이 화면을 닫아 달라는 요청. 되돌릴 때 쓸 값을 넘긴다. 지금 그려진 화면이 받아 루틴 편집에 돌려주고 닫는다(#246). */
+    val closeRequest = CloseRequest<RemovedRoutineExercise>()
+
+    /** 루틴에서 뺀다(RTN-02). 끝나면 화면을 닫아 달라고 한다([closeRequest]). */
+    fun remove() {
         writes.enqueue {
             val removed = item.first() ?: return@enqueue
             val current = draft.value
             routineRepository.removeRoutineExercise(routineExerciseId)
             numberPad.value = null
-            onRemoved(
+            closeRequest.request(
                 RemovedRoutineExercise(
                     exerciseId = removed.exercise.id,
                     exerciseName = removed.exercise.nameKo,

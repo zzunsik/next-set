@@ -22,6 +22,7 @@ import androidx.navigation3.runtime.NavKey
 import io.github.zzunsik.nextset.R
 import io.github.zzunsik.nextset.domain.repository.RoutineRepository
 import io.github.zzunsik.nextset.domain.repository.WorkoutRepository
+import io.github.zzunsik.nextset.ui.navigation.CloseEffect
 import io.github.zzunsik.nextset.ui.navigation.ExercisePickerKey
 import io.github.zzunsik.nextset.ui.navigation.ExercisePickerMode
 import io.github.zzunsik.nextset.ui.navigation.HistoryDetailKey
@@ -145,12 +146,13 @@ fun EntryProviderScope<NavKey>.historyEntries(
         LaunchedEffect(state.loading, state.report == null) {
             if (!state.loading && state.report == null) close(key)
         }
+        viewModel.closeRequest.CloseEffect { close(key) }
         // 이 화면이 맨 위일 때만 불린다([PickerCaller]). 고른 종목을 아직 꺼내지 않았으면 먼저 더한다(#236). 루틴 편집과 같다(#233).
         val leave = {
             results.take(pickedKey)?.let(viewModel::onExercisesPicked)
-            viewModel.leave(isOnTop = { backStack.lastOrNull() == key }) { close(key) }
+            viewModel.leave()
         }
-        val open = { next: NavKey -> if (backStack.navigate(key, next)) viewModel.onOpened() }
+        val open = { next: NavKey -> if (!viewModel.isClosing && backStack.navigate(key, next)) viewModel.onOpened() }
         PickerCaller(key, backStack, results, closeTop, onLeave = leave) { onBack ->
             HistoryDetailScreen(
                 state = state,

@@ -31,6 +31,7 @@ import io.github.zzunsik.nextset.ui.component.NumberPadField
 import io.github.zzunsik.nextset.ui.component.NumberPadKey
 import io.github.zzunsik.nextset.ui.component.NumberPadSession
 import io.github.zzunsik.nextset.ui.component.numberFieldKinds
+import io.github.zzunsik.nextset.ui.navigation.CloseRequest
 import io.github.zzunsik.nextset.ui.routine.SerialWriter
 import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -675,24 +676,43 @@ class WorkoutViewModel(
     }
 
     /**
-     * 뒤로 가기(시스템 뒤로 가기와 상단 바의 뒤로 가기). 앞서 부른 쓰기를 마친 뒤 [onLeft]를 부른다.
+     * 뒤로 가기(시스템 뒤로 가기와 상단 바의 뒤로 가기). 앞서 부른 쓰기를 마친 뒤 화면을 닫아 달라고 한다([closeRequest]).
      * 손대지 않은 운동([isUntouched])이면 묻지 않고 버린다(docs/DESIGN.md "한 번 눌러 시작"). 손댄 운동은 그대로 남아
      * 홈에서 이어서 한다(HOME-06, LOG-13).
      *
-     * 앞선 쓰기를 기다리는 사이 이 화면 위에 다른 화면(종목 고르기)이 열려 [isOnTop]이 거짓이면 나가지 않는다.
-     * 그러지 않으면 열린 화면 밑의 운동을 지워 고른 종목이 갈 곳을 잃는다(#236).
+     * 앞선 쓰기를 기다리는 사이 이 화면 위에 다른 화면(종목 고르기)을 열었으면([onOpened]) 나가지 않는다.
+     * 그러지 않으면 열린 화면 밑의 운동을 지워 고른 종목이 갈 곳을 잃는다(#236). 버리기 시작한 뒤에는 [isClosing]이 다른 화면을 열지
+     * 못하게 한다.
      */
-    fun onLeave(isOnTop: () -> Boolean = { true }, onLeft: () -> Unit) {
+    fun onLeave() {
         val openedBefore = opened
         write {
-            if (!isOnTop() || opened != openedBefore) return@write
+            if (opened != openedBefore) return@write
             // 지운 뒤 "운동이 없어졌다"로 홈에 한 번 더 가지 않게 먼저 막는다.
             val before = exited
+            val closingBefore = isClosing
             exited = true
-            if (!workoutRepository.discardWorkoutIfUntouched(workoutId)) exited = before
-            onLeft()
+            isClosing = true
+            var discarded = false
+            try {
+                discarded = workoutRepository.discardWorkoutIfUntouched(workoutId)
+            } finally {
+                // 버리지 않았으면 화면이 남아도 버튼이 먹게 되돌린다(#246).
+                if (!discarded) {
+                    exited = before
+                    isClosing = closingBefore
+                }
+            }
+            closeRequest.request(Unit)
         }
     }
+
+    /** 나가기([onLeave])를 마쳐 이 화면을 닫아 달라는 요청. 지금 그려진 화면이 받아 닫는다(#246). */
+    val closeRequest = CloseRequest<Unit>()
+
+    /** 손대지 않은 운동을 버리기 시작해 이 화면이 곧 닫힌다. 이때는 다른 화면을 열지 않는다. 루틴 편집과 같다(#244). */
+    var isClosing = false
+        private set
 
     /** 이 화면에서 다른 화면을 연 횟수. 나가기를 부른 뒤에 늘었으면 나가지 않은 것이다. 루틴 편집과 같다(#244). */
     private var opened = 0
@@ -700,6 +720,7 @@ class WorkoutViewModel(
     /** 이 화면에서 다른 화면을 위에 열었다. 앞서 부른 [onLeave]가 아직 기다리고 있으면 취소한다. 그 화면이 바로 닫혀도 나가지 않는다(#238). */
     fun onOpened() {
         opened++
+        closeRequest.clear()
     }
 
     fun onDiscardRequest() = showDialog(WorkoutDialog.Discard)

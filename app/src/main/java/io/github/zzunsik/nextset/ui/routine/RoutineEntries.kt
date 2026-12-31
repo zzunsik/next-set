@@ -19,6 +19,7 @@ import io.github.zzunsik.nextset.R
 import io.github.zzunsik.nextset.domain.repository.ExerciseRepository
 import io.github.zzunsik.nextset.domain.repository.RoutineRepository
 import io.github.zzunsik.nextset.domain.repository.SettingsRepository
+import io.github.zzunsik.nextset.ui.navigation.CloseEffect
 import io.github.zzunsik.nextset.ui.navigation.ExercisePickerKey
 import io.github.zzunsik.nextset.ui.navigation.ExercisePickerMode
 import io.github.zzunsik.nextset.ui.navigation.NavResults
@@ -96,10 +97,11 @@ fun EntryProviderScope<NavKey>.routineEntries(
                 if (result == SnackbarResult.ActionPerformed) viewModel.restore(removed)
             }
         }
+        viewModel.closeRequest.CloseEffect { close(key) }
         // 편집이 맨 위일 때만 불린다([PickerCaller]). 고른 종목을 아직 꺼내지 않았으면 먼저 더한다(#233).
         val leave = {
             results.take(pickedKey)?.let(viewModel::addExercises)
-            viewModel.leave { close(key) }
+            viewModel.leave()
         }
         // 뒤로 간 뒤 저장을 기다리는 사이에 다른 화면을 열면 나가기를 취소하고, 루틴을 버리기 시작했으면 열지 않는다(#244).
         // 그러지 않으면 열린 화면 밑에 이미 버린 루틴의 편집이 남는다.
@@ -120,7 +122,7 @@ fun EntryProviderScope<NavKey>.routineEntries(
                     open(RoutineExerciseKey(key.routineId, it.id))
                 },
                 onReorder = viewModel::reorder,
-                onDelete = { viewModel.delete { close(key) } },
+                onDelete = viewModel::delete,
                 snackbarHostState = snackbarHostState,
                 onToggleExercise = viewModel::onToggleExercise,
                 onSetCountChange = viewModel::onSetCountChange,
@@ -141,6 +143,10 @@ fun EntryProviderScope<NavKey>.routineEntries(
             )
         }
         val state by viewModel.uiState.collectAsStateWithLifecycle()
+        viewModel.closeRequest.CloseEffect { removed ->
+            results.put(removedRoutineExerciseKey(key.routineId), removed)
+            close(key)
+        }
         RoutineExerciseScreen(
             state = state,
             onBack = { close(key) },
@@ -148,12 +154,7 @@ fun EntryProviderScope<NavKey>.routineEntries(
             onFieldClick = viewModel::onFieldClick,
             onNumberPadKey = viewModel::onNumberPadKey,
             onRestChange = viewModel::onRestChange,
-            onRemove = {
-                viewModel.remove { removed ->
-                    results.put(removedRoutineExerciseKey(key.routineId), removed)
-                    close(key)
-                }
-            },
+            onRemove = viewModel::remove,
         )
     }
 }
