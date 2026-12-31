@@ -27,7 +27,7 @@
 - ViewModel은 저장소의 Flow를 `stateIn`으로 바꿔 `uiState: StateFlow<XxxUiState>`로 내보낸다. `XxxUiState`는 `data class`다.
 - 구독이 없을 때 멈춰도 되면 `SharingStarted.WhileSubscribed`를 쓴다. 홈, 루틴, 운동 중처럼 화면에 없어도 계속 읽어야 하는 곳만 `Eagerly`다.
 - 한 화면에서 함께 맞아야 하는 값은 Flow 여럿을 합치지 않고 저장소가 Flow 하나로 내보낸다(`RoutineRepository.observeHome()`, #97).
-- 한 번만 처리할 일(화면 이동, 알림 줄)은 대부분 `Channel`에 넣고 `receiveAsFlow()`로 내보낸다. 백업 화면의 알림 줄(`BackupUiState.message`)과 종목 추가·수정의 결과(`outcome`)는 상태 값으로 내보낸다.
+- 한 번만 처리할 일(화면 이동, 알림 줄)은 대부분 `Channel`에 넣고 `receiveAsFlow()`로 내보낸다. 백업 화면의 알림 줄(`BackupUiState.message`)과 종목 추가·수정의 결과(`outcome`)는 상태 값으로 내보낸다. 저장을 기다렸다 화면을 닫는 일은 `CloseRequest`로 내보내고 화면이 `CloseEffect`로 받는다. ViewModel에 스택을 닫는 함수를 넘기지 않는다(#246).
 - 고른 값은 바로 저장하고, 저장한 값이 다시 상태로 돌아온다(NF-09). 종목 추가·수정은 "저장"을 눌러야 저장한다.
 
 ## Compose

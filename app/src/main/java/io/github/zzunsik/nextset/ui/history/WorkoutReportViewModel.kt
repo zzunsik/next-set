@@ -19,6 +19,7 @@ import io.github.zzunsik.nextset.ui.component.NumberPadField
 import io.github.zzunsik.nextset.ui.component.NumberPadKey
 import io.github.zzunsik.nextset.ui.component.NumberPadSession
 import io.github.zzunsik.nextset.ui.component.numberFieldKinds
+import io.github.zzunsik.nextset.ui.navigation.CloseRequest
 import io.github.zzunsik.nextset.ui.routine.SerialWriter
 import io.github.zzunsik.nextset.ui.workout.UntouchedRecords
 import io.github.zzunsik.nextset.ui.workout.amountOf
@@ -150,20 +151,41 @@ class WorkoutReportViewModel(
     }
 
     /**
-     * 화면을 나간다. 막 만든 기록이 비었으면 지우고, 아니면 빈 세트를 정리한 뒤 [onDone]을 부른다.
+     * 화면을 나간다. 막 만든 기록이 비었으면 지우고, 아니면 빈 세트를 정리한 뒤 화면을 닫아 달라고 한다([closeRequest]).
      * 비었는지는 화면을 거치지 않고 닫힐 때(`UntouchedRecords`)와 같은 기준으로, 정리가 종목을 빼기 전에 본다(#252).
-     * 앞선 쓰기를 기다리는 사이 이 화면 위에 다른 화면(종목 고르기)이 열려 [isOnTop]이 거짓이면 나가지 않는다(#236).
+     * 앞선 쓰기를 기다리는 사이 이 화면 위에 다른 화면(종목 고르기)을 열었으면([onOpened]) 나가지 않는다(#236).
      */
-    fun leave(isOnTop: () -> Boolean = { true }, onDone: () -> Unit) {
+    fun leave() {
         local.update { it.copy(numberPad = null) }
         val openedBefore = opened
+        val screen = closeRequest.begin()
         write {
-            if (!isOnTop() || opened != openedBefore) return@write
-            val deleted = isNew && workoutRepository.deleteRecordIfBlank(workoutId)
-            if (!deleted) prune()
-            onDone()
+            if (opened != openedBefore) return@write
+            if (!isNew || !deleteIfBlank()) prune()
+            // 정리하는 사이에도 다른 화면을 열 수 있다.
+            if (opened == openedBefore) closeRequest.request(screen)
         }
     }
+
+    private suspend fun deleteIfBlank(): Boolean {
+        val before = isClosing
+        isClosing = true
+        var deleted = false
+        try {
+            deleted = workoutRepository.deleteRecordIfBlank(workoutId)
+        } finally {
+            // 지우지 않았으면 화면이 남아도 버튼이 먹게 되돌린다(#246).
+            if (!deleted) isClosing = before
+        }
+        return deleted
+    }
+
+    /** 나가기([leave])를 마쳐 이 화면을 닫아 달라는 요청. 지금 그려진 화면이 받아 닫는다(#246). */
+    val closeRequest = CloseRequest()
+
+    /** 빈 새 기록을 지우기 시작해 이 화면이 곧 닫힌다. 이때는 다른 화면을 열지 않는다. 루틴 편집과 같다(#244). */
+    var isClosing = false
+        private set
 
     /** 이 화면에서 다른 화면을 연 횟수. 나가기를 부른 뒤에 늘었으면 나가지 않은 것이다. 루틴 편집과 같다(#244). */
     private var opened = 0
@@ -171,6 +193,7 @@ class WorkoutReportViewModel(
     /** 이 화면에서 다른 화면을 위에 열었다. 앞서 부른 [leave]가 아직 기다리고 있으면 취소한다. 그 화면이 바로 닫혀도 나가지 않는다(#238). */
     fun onOpened() {
         opened++
+        closeRequest.clear()
     }
 
     /** 빈 세트와 세트가 없는 종목을 지운다(#27). 완료한 세트가 하나도 없으면 넣은 것이 모두 사라지므로 그대로 둔다(#252). */

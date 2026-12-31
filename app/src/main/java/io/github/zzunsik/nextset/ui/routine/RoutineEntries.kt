@@ -9,7 +9,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -19,23 +18,19 @@ import io.github.zzunsik.nextset.R
 import io.github.zzunsik.nextset.domain.repository.ExerciseRepository
 import io.github.zzunsik.nextset.domain.repository.RoutineRepository
 import io.github.zzunsik.nextset.domain.repository.SettingsRepository
+import io.github.zzunsik.nextset.ui.navigation.CloseEffect
 import io.github.zzunsik.nextset.ui.navigation.ExercisePickerKey
 import io.github.zzunsik.nextset.ui.navigation.ExercisePickerMode
 import io.github.zzunsik.nextset.ui.navigation.NavResults
 import io.github.zzunsik.nextset.ui.navigation.PickerCaller
 import io.github.zzunsik.nextset.ui.navigation.ResultEffect
-import io.github.zzunsik.nextset.ui.navigation.ResultKey
 import io.github.zzunsik.nextset.ui.navigation.RoutineEditKey
 import io.github.zzunsik.nextset.ui.navigation.RoutineExerciseKey
 import io.github.zzunsik.nextset.ui.navigation.RoutineListKey
 import io.github.zzunsik.nextset.ui.navigation.pickedExercisesKey
-import kotlinx.coroutines.launch
 
 /** 루틴 편집이 종목 고르기에 넘기는 결과 이름. 루틴마다 다르게 한다. */
 internal fun routinePickerResultName(routineId: Long) = "routine-edit/$routineId/picked"
-
-/** 종목 설정에서 뺀 종목을 루틴 편집에 돌려주는 키. */
-internal fun removedRoutineExerciseKey(routineId: Long) = ResultKey<RemovedRoutineExercise>("routine-edit/$routineId/removed")
 
 /**
  * 루틴 화면(하단 내비게이션의 "루틴" 탭), 루틴 편집, 종목 설정을 [backStack]에 잇는다.
@@ -43,7 +38,7 @@ internal fun removedRoutineExerciseKey(routineId: Long) = ResultKey<RemovedRouti
  *
  * - 루틴 편집의 "종목 추가"는 종목 고르기를 고르기로 열고, 고른 종목을 [NavResults]로 받아 루틴 끝에 더한다.
  *   새로 더한 첫 종목 행이 펼쳐져 세트 수와 목표, 휴식 시간을 바로 정한다.
- * - 종목 설정의 "루틴에서 빼기"는 뺀 종목을 루틴 편집에 돌려주고, 루틴 편집이 "되돌리기"가 있는 알림 줄을 보인다.
+ * - 종목 설정의 "루틴에서 빼기"는 뺀 종목을 [RemovedExercises]로 루틴 편집에 넘기고, 루틴 편집이 "되돌리기"가 있는 알림 줄을 보인다.
  * - 루틴 편집을 나갈 때(상단 바의 뒤로 가기, 시스템 뒤로 가기)는 앞서 고친 내용을 저장한 뒤 닫는다.
  *   이름도 종목도 없는 새 루틴은 이때 버린다.
  */
@@ -80,26 +75,24 @@ fun EntryProviderScope<NavKey>.routineEntries(
         }
         val state by viewModel.uiState.collectAsStateWithLifecycle()
         val snackbarHostState = remember { SnackbarHostState() }
-        val scope = rememberCoroutineScope()
         // 알림 줄 문구. 뺀 종목 이름은 돌아온 값에서 채운다.
         val removedMessage = stringResource(R.string.routine_exercise_removed)
         val undoLabel = stringResource(R.string.action_undo)
         val pickedKey = pickedExercisesKey(routinePickerResultName(key.routineId))
         results.ResultEffect(pickedKey) { ids -> viewModel.addExercises(ids) }
-        results.ResultEffect(removedRoutineExerciseKey(key.routineId)) { removed ->
-            scope.launch {
-                val result = snackbarHostState.showSnackbar(
-                    message = removedMessage.format(removed.exerciseName),
-                    actionLabel = undoLabel,
-                    duration = SnackbarDuration.Long,
-                )
-                if (result == SnackbarResult.ActionPerformed) viewModel.restore(removed)
-            }
+        edits.removedExercises.RemovedEffect(key.routineId, isOnTop = { backStack.lastOrNull() == key }) { removed ->
+            val result = snackbarHostState.showSnackbar(
+                message = removedMessage.format(removed.exerciseName),
+                actionLabel = undoLabel,
+                duration = SnackbarDuration.Long,
+            )
+            if (result == SnackbarResult.ActionPerformed) viewModel.restore(removed)
         }
+        viewModel.closeRequest.CloseEffect(key, backStack)
         // 편집이 맨 위일 때만 불린다([PickerCaller]). 고른 종목을 아직 꺼내지 않았으면 먼저 더한다(#233).
         val leave = {
             results.take(pickedKey)?.let(viewModel::addExercises)
-            viewModel.leave { close(key) }
+            viewModel.leave()
         }
         // 뒤로 간 뒤 저장을 기다리는 사이에 다른 화면을 열면 나가기를 취소하고, 루틴을 버리기 시작했으면 열지 않는다(#244).
         // 그러지 않으면 열린 화면 밑에 이미 버린 루틴의 편집이 남는다.
@@ -120,7 +113,7 @@ fun EntryProviderScope<NavKey>.routineEntries(
                     open(RoutineExerciseKey(key.routineId, it.id))
                 },
                 onReorder = viewModel::reorder,
-                onDelete = { viewModel.delete { close(key) } },
+                onDelete = viewModel::delete,
                 snackbarHostState = snackbarHostState,
                 onToggleExercise = viewModel::onToggleExercise,
                 onSetCountChange = viewModel::onSetCountChange,
@@ -138,9 +131,11 @@ fun EntryProviderScope<NavKey>.routineEntries(
                 settingsRepository,
                 key.routineId,
                 key.routineExerciseId,
+                edits.removedExercises,
             )
         }
         val state by viewModel.uiState.collectAsStateWithLifecycle()
+        viewModel.closeRequest.CloseEffect(key, backStack)
         RoutineExerciseScreen(
             state = state,
             onBack = { close(key) },
@@ -148,12 +143,7 @@ fun EntryProviderScope<NavKey>.routineEntries(
             onFieldClick = viewModel::onFieldClick,
             onNumberPadKey = viewModel::onNumberPadKey,
             onRestChange = viewModel::onRestChange,
-            onRemove = {
-                viewModel.remove { removed ->
-                    results.put(removedRoutineExerciseKey(key.routineId), removed)
-                    close(key)
-                }
-            },
+            onRemove = viewModel::remove,
         )
     }
 }

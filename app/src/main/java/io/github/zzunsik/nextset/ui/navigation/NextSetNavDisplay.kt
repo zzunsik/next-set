@@ -6,6 +6,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -88,6 +89,9 @@ fun NextSetNavDisplay(
             results.take(returnedToKey(it))
         }
     }
+    // 스택에서 빠진 루틴 편집은 종목 설정에서 뺀 종목을 받지 않는다(#246). 화면이 스스로 닫힌 때도 알아야 해서 스택이 바뀔 때마다 본다.
+    val openEditors = backStack.filterIsInstance<RoutineEditKey>().map { it.routineId }.toSet()
+    SideEffect { routineEdits.removedExercises.onOpenEditors(openEditors) }
     // 화면이 스스로 닫히지 않고 스택에서 빠지는 뒤로 가기. 화면이 그려진 뒤의 뒤로 가기는 화면이 받는다.
     val goBack: () -> Unit = { backStack.closeTop()?.let { onRemoved(listOf(it)) } }
     // 홈에서 막 연 편집이 그려지기 전의 뒤로 가기는 시스템이 받아 앱을 닫는다. 끝난 액티비티의 스택은 돌아오지 않는다.

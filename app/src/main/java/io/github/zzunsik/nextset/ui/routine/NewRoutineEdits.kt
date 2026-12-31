@@ -30,6 +30,9 @@ class NewRoutineEdits(
 ) : ViewModel() {
     internal val writes = SerialWriter(viewModelScope)
 
+    /** 종목 설정에서 뺀 종목. 루틴 편집이 받아 "되돌리기"를 보인다(#246). */
+    val removedExercises = RemovedExercises()
+
     /** [onRemoved]가 버린 루틴. 저장하지 않으므로 복원된 편집은 루틴이 없는 것을 그대로 보인다. */
     private val discarded = mutableSetOf<Long>()
 
