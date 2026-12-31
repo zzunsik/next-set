@@ -3,6 +3,7 @@ package io.github.zzunsik.nextset.ui.navigation
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
@@ -66,6 +67,9 @@ class RepeatedLeaveTest {
     private val leaves = ArrayDeque<CompletableDeferred<Unit>>()
     private var rename = CompletableDeferred(Unit)
 
+    /** 누른 알림. */
+    private val external = mutableStateOf<ExternalOpen?>(null)
+
     private val routines by lazy {
         object : RoutineRepository by db.routines {
             override suspend fun renameRoutine(id: Long, name: String) {
@@ -124,6 +128,8 @@ class RepeatedLeaveTest {
                 workoutRepository = workouts,
                 routineRepository = routines,
                 backupRepository = FakeBackupRepository(),
+                externalOpen = external.value,
+                onExternalOpenHandled = { external.value = null },
             )
         }
     }
@@ -326,8 +332,7 @@ class RepeatedLeaveTest {
         assertEquals("새로 뒤로 가면 닫힌다", listOf(0, 0, 1), shown())
     }
 
-    @Test
-    fun secondLeaveDoesNotCloseTheWorkoutOpenedAgain() {
+    private fun openTouchedWorkout(): Long {
         val id = runBlocking {
             db.workouts.startEmpty(at(0)).also { db.workouts.addExercise(it, BENCH, setCount = 1) }
         }
@@ -337,6 +342,12 @@ class RepeatedLeaveTest {
         waitFor(finishWorkout)
         waitGone(home)
         settle()
+        return id
+    }
+
+    @Test
+    fun secondLeaveDoesNotCloseTheWorkoutOpenedAgain() {
+        val id = openTouchedWorkout()
         val (first, second) = holdTwoLeaves()
         back()
         back()
@@ -386,6 +397,29 @@ class RepeatedLeaveTest {
         settle()
         assertEquals("새로 뒤로 가면 닫힌다", listOf(0, 1), listOf(count(editor), count(routineTab)))
         assertEquals("이름이 남는다", listOf("가슴 2"), runBlocking { db.routines.observeRoutines().first() }.map { it.name })
+    }
+
+    /** 나가기를 기다리는 사이 알림이 그 화면을 스택에서 뺐다. 나가기가 닫은 것이 아니어도 늦은 요청은 다시 연 화면을 닫지 않는다. */
+    @Test
+    fun leaveOfAWorkoutRemovedByANotificationDoesNotCloseTheWorkoutOpenedAgain() {
+        val id = openTouchedWorkout()
+        val leave = CompletableDeferred<Unit>()
+        leaves += leave
+        back()
+        compose.mainClock.autoAdvance = false
+        // 이미 없는 운동의 알림은 홈을 연다.
+        compose.runOnUiThread { external.value = ExternalOpen.ChooseFinishTime(9_999) }
+        repeat(20) { if (count(home) == 0) advanceHalfway() }
+        assertEquals("전환 중이라 둘 다 그려져 있다", listOf(1, 1), listOf(count(finishWorkout), count(home)))
+        tap(button(R.string.home_resume))
+        resumeClock()
+        leave.complete(Unit)
+        settle()
+        assertEquals("다시 연 운동이 남아 있다", listOf(1, 0), listOf(count(finishWorkout), count(home)))
+        back()
+        settle()
+        assertEquals("새로 뒤로 가면 닫힌다", listOf(0, 1), listOf(count(finishWorkout), count(home)))
+        assertEquals("운동은 남는다", id, runBlocking { db.workouts.observeInProgressWorkout().first() }?.id)
     }
 
     // --- 두 번째 나가기가 필요한 때

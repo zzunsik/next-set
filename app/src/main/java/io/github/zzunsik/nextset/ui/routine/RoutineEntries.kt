@@ -25,7 +25,6 @@ import io.github.zzunsik.nextset.ui.navigation.ExercisePickerMode
 import io.github.zzunsik.nextset.ui.navigation.NavResults
 import io.github.zzunsik.nextset.ui.navigation.PickerCaller
 import io.github.zzunsik.nextset.ui.navigation.ResultEffect
-import io.github.zzunsik.nextset.ui.navigation.ResultKey
 import io.github.zzunsik.nextset.ui.navigation.RoutineEditKey
 import io.github.zzunsik.nextset.ui.navigation.RoutineExerciseKey
 import io.github.zzunsik.nextset.ui.navigation.RoutineListKey
@@ -35,16 +34,13 @@ import kotlinx.coroutines.launch
 /** 루틴 편집이 종목 고르기에 넘기는 결과 이름. 루틴마다 다르게 한다. */
 internal fun routinePickerResultName(routineId: Long) = "routine-edit/$routineId/picked"
 
-/** 종목 설정에서 뺀 종목을 루틴 편집에 돌려주는 키. */
-internal fun removedRoutineExerciseKey(routineId: Long) = ResultKey<RemovedRoutineExercise>("routine-edit/$routineId/removed")
-
 /**
  * 루틴 화면(하단 내비게이션의 "루틴" 탭), 루틴 편집, 종목 설정을 [backStack]에 잇는다.
  * 루틴 편집은 홈의 "새 루틴"과 메뉴의 "편집", 루틴 화면의 행과 메뉴의 "편집", "새 루틴"이 연다. 뒤로 가면 연 화면으로 돌아간다.
  *
  * - 루틴 편집의 "종목 추가"는 종목 고르기를 고르기로 열고, 고른 종목을 [NavResults]로 받아 루틴 끝에 더한다.
  *   새로 더한 첫 종목 행이 펼쳐져 세트 수와 목표, 휴식 시간을 바로 정한다.
- * - 종목 설정의 "루틴에서 빼기"는 뺀 종목을 루틴 편집에 돌려주고, 루틴 편집이 "되돌리기"가 있는 알림 줄을 보인다.
+ * - 종목 설정의 "루틴에서 빼기"는 뺀 종목을 [RemovedExercises]로 루틴 편집에 넘기고, 루틴 편집이 "되돌리기"가 있는 알림 줄을 보인다.
  * - 루틴 편집을 나갈 때(상단 바의 뒤로 가기, 시스템 뒤로 가기)는 앞서 고친 내용을 저장한 뒤 닫는다.
  *   이름도 종목도 없는 새 루틴은 이때 버린다.
  */
@@ -87,7 +83,7 @@ fun EntryProviderScope<NavKey>.routineEntries(
         val undoLabel = stringResource(R.string.action_undo)
         val pickedKey = pickedExercisesKey(routinePickerResultName(key.routineId))
         results.ResultEffect(pickedKey) { ids -> viewModel.addExercises(ids) }
-        results.ResultEffect(removedRoutineExerciseKey(key.routineId)) { removed ->
+        edits.removedExercises.RemovedEffect(key.routineId, isOnTop = { backStack.lastOrNull() == key }) { removed ->
             scope.launch {
                 val result = snackbarHostState.showSnackbar(
                     message = removedMessage.format(removed.exerciseName),
@@ -140,12 +136,11 @@ fun EntryProviderScope<NavKey>.routineEntries(
                 settingsRepository,
                 key.routineId,
                 key.routineExerciseId,
+                edits.removedExercises,
             )
         }
         val state by viewModel.uiState.collectAsStateWithLifecycle()
-        viewModel.closeRequest.CloseEffect(key, backStack) { removed ->
-            results.put(removedRoutineExerciseKey(key.routineId), removed)
-        }
+        viewModel.closeRequest.CloseEffect(key, backStack)
         RoutineExerciseScreen(
             state = state,
             onBack = { close(key) },

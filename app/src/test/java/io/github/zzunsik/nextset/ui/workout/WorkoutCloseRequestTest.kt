@@ -54,9 +54,9 @@ class WorkoutCloseRequestTest {
         discards += false
         val workout = viewModel()
         workout.onLeave()
-        assertEquals("닫아 달라고 했다", Unit, workout.closeRequest.value.value)
+        assertEquals("닫아 달라고 했다", true, workout.closeRequest.value.value)
         workout.onOpened()
-        assertEquals("요청을 거뒀다", null, workout.closeRequest.value.value)
+        assertEquals("요청을 거뒀다", false, workout.closeRequest.value.value)
     }
 
     /** 두 번째 나가기에는 버릴 운동이 이미 없다. 닫히는 중인 화면의 버튼을 되살리지 않는다. */

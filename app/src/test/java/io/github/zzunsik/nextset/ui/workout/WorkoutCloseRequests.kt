@@ -1,7 +1,6 @@
 package io.github.zzunsik.nextset.ui.workout
 
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -9,7 +8,7 @@ import kotlinx.coroutines.launch
 
 internal fun WorkoutViewModel.onLeave(onLeft: () -> Unit) {
     viewModelScope.launch {
-        closeRequest.value.filterNotNull().first()
+        closeRequest.value.first { it }
         onLeft()
     }
     onLeave()

@@ -24,12 +24,11 @@ class CloseRequestTest {
 
     private val record = HistoryDetailKey(1)
     private val exercise = ExerciseHistoryKey("지어낸 종목")
-    private val request = CloseRequest<String>()
+    private val request = CloseRequest()
     private val stack = mutableStateListOf<NavKey>(HomeKey, record)
 
     /** 그려진 화면의 이름. 한 화면이 전환으로 사라지는 동안에는 둘이다. */
     private val drawn = mutableStateListOf("예전 화면")
-    private val received = mutableListOf<String>()
     private val owner = object : LifecycleOwner {
         val registry = LifecycleRegistry.createUnsafe(this)
         override val lifecycle: Lifecycle get() = registry
@@ -39,7 +38,7 @@ class CloseRequestTest {
         owner.registry.currentState = state
         compose.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                drawn.forEach { name -> key(name) { request.CloseEffect(record, stack) { received += "$name: $it" } } }
+                drawn.forEach { name -> key(name) { request.CloseEffect(record, stack) } }
             }
         }
         compose.waitForIdle()
@@ -60,15 +59,21 @@ class CloseRequestTest {
         stack += keys
     }
 
-    private fun request(value: String, begun: Int = request.begin()) = onUi { request.request(value, begun) }
+    private fun request(begun: Int = request.begin()) = onUi { request.request(begun) }
 
+    private fun setLifecycle(state: Lifecycle.State) = onUi { owner.registry.currentState = state }
+
+    private fun assertStack(message: String, vararg keys: NavKey) = assertEquals(message, keys.toList(), stack.toList())
+
+    /** 새로 그려진 화면이 같은 요청을 또 받지 않는다. */
     @Test
-    fun screenReceivesTheRequestOnce() {
+    fun requestClosesTheScreenOnce() {
         show()
-        request("값")
+        request()
+        assertStack("닫혔다", HomeKey)
+        setStack(HomeKey, record)
         draw("새 화면")
-        assertEquals(listOf("예전 화면: 값"), received)
-        assertEquals("한 화면만 닫혔다", listOf<NavKey>(HomeKey), stack.toList())
+        assertStack("다시 연 화면이 남았다", HomeKey, record)
     }
 
     /** 화면이 다시 만들어지는 사이에 끝난 일. 스택은 그대로다. */
@@ -77,31 +82,30 @@ class CloseRequestTest {
         show()
         val begun = request.begin()
         draw()
-        request("값", begun)
-        assertEquals("받을 화면이 없다", emptyList<String>(), received)
+        request(begun)
+        assertStack("받을 화면이 없다", HomeKey, record)
         draw("새 화면")
-        assertEquals(listOf("새 화면: 값"), received)
-        assertEquals(listOf<NavKey>(HomeKey), stack.toList())
+        assertStack("새 화면이 닫혔다", HomeKey)
     }
 
     /** 스택은 앱이 가려질 때 저장된다. 그 뒤에 닫으면 복원된 스택에 닫은 화면이 되살아난다. */
     @Test
     fun hiddenScreenWaitsUntilItIsShownAgain() {
         show()
-        onUi { owner.registry.currentState = Lifecycle.State.CREATED }
-        request("값")
-        assertEquals("가려진 화면은 받지 않는다", emptyList<String>(), received)
-        onUi { owner.registry.currentState = Lifecycle.State.RESUMED }
-        assertEquals(listOf("예전 화면: 값"), received)
+        setLifecycle(Lifecycle.State.CREATED)
+        request()
+        assertStack("가려진 화면은 닫지 않는다", HomeKey, record)
+        setLifecycle(Lifecycle.State.RESUMED)
+        assertStack("다시 보이면 닫는다", HomeKey)
     }
 
     @Test
     fun clearedRequestDoesNotClose() {
         show(Lifecycle.State.CREATED)
-        request("값")
+        request()
         onUi { request.clear() }
-        onUi { owner.registry.currentState = Lifecycle.State.RESUMED }
-        assertEquals(emptyList<String>(), received)
+        setLifecycle(Lifecycle.State.RESUMED)
+        assertStack("닫지 않았다", HomeKey, record)
     }
 
     /** 화면을 닫은 뒤에 끝난 두 번째 일은 같은 자리에 다시 연 화면도 닫지 않는다. 다시 연 화면이 새로 부른 일은 닫는다. */
@@ -109,13 +113,12 @@ class CloseRequestTest {
     fun lateRequestOfAClosedScreenIsDropped() {
         show()
         val second = request.begin()
-        request("첫 번째")
+        request()
         setStack(HomeKey, record)
-        request("두 번째", second)
-        assertEquals(listOf("예전 화면: 첫 번째"), received)
-        assertEquals("다시 연 화면이 남았다", listOf(HomeKey, record), stack.toList())
-        request("새로")
-        assertEquals(listOf("예전 화면: 첫 번째", "예전 화면: 새로"), received)
+        request(second)
+        assertStack("다시 연 화면이 남았다", HomeKey, record)
+        request()
+        assertStack("새로 부른 일은 닫는다", HomeKey)
     }
 
     /** 요청으로 닫히지 않고 다른 길(알림, 그려지기 전의 뒤로 가기)로 스택에서 빠졌다. */
@@ -127,9 +130,49 @@ class CloseRequestTest {
         draw()
         setStack(HomeKey, record)
         draw("다시 연 화면")
-        request("값", begun)
-        assertEquals(emptyList<String>(), received)
-        assertEquals(listOf(HomeKey, record), stack.toList())
+        request(begun)
+        assertStack("다시 연 화면이 남았다", HomeKey, record)
+    }
+
+    /** 전환 없이 스택에서 빠지는 것과 사라지는 것이 한 번에 일어났다. */
+    @Test
+    fun requestOfAScreenThatDisappearedAtOnceIsDropped() {
+        show()
+        val begun = request.begin()
+        onUi {
+            stack.removeAt(stack.lastIndex)
+            drawn.clear()
+        }
+        setStack(HomeKey, record)
+        draw("다시 연 화면")
+        request(begun)
+        assertStack("다시 연 화면이 남았다", HomeKey, record)
+    }
+
+    /** 다른 길로 빠진 화면이 전환으로 아직 그려져 있을 때 같은 자리에 다시 열려 이어서 그려진다. */
+    @Test
+    fun requestOfAScreenReopenedBeforeItDisappearsIsDropped() {
+        show()
+        val begun = request.begin()
+        setStack(HomeKey)
+        setStack(HomeKey, record)
+        request(begun)
+        assertStack("다시 연 화면이 남았다", HomeKey, record)
+        request()
+        assertStack("새로 부른 일은 닫는다", HomeKey)
+    }
+
+    /** 빠진 화면이 사라지는 것이 다시 연 화면의 일을 버리지 않는다. */
+    @Test
+    fun disappearingScreenKeepsTheRequestOfTheReopenedScreen() {
+        show()
+        setStack(HomeKey)
+        setStack(HomeKey, record)
+        draw("예전 화면", "다시 연 화면")
+        val begun = request.begin()
+        draw("다시 연 화면")
+        request(begun)
+        assertStack("다시 연 화면이 닫혔다", HomeKey)
     }
 
     /** 위의 화면이 사라지기 전에 같은 키의 아래 화면이 보인다. 위의 화면이 부른 일은 버리고, 아래 화면이 부른 일은 남긴다. */
@@ -140,13 +183,12 @@ class CloseRequestTest {
         val upper = request.begin()
         setStack(HomeKey, record)
         draw("예전 화면", "아래 화면")
-        request("위", upper)
-        assertEquals("위의 화면이 부른 일", emptyList<String>(), received)
+        request(upper)
+        assertStack("위의 화면이 부른 일", HomeKey, record)
         val lower = request.begin()
         draw("아래 화면")
-        request("아래", lower)
-        assertEquals(listOf("아래 화면: 아래"), received)
-        assertEquals(listOf<NavKey>(HomeKey), stack.toList())
+        request(lower)
+        assertStack("아래 화면이 부른 일", HomeKey)
     }
 
     /** 닫지 못했으면 화면이 남아 있다. 앞서 부른 두 번째 일이 닫는다. */
@@ -155,10 +197,22 @@ class CloseRequestTest {
         show()
         val second = request.begin()
         setStack(HomeKey, record, exercise)
-        request("첫 번째")
-        assertEquals("가려져 있어 닫지 못했다", listOf(HomeKey, record, exercise), stack.toList())
+        request()
+        assertStack("가려져 있어 닫지 못했다", HomeKey, record, exercise)
         setStack(HomeKey, record)
-        request("두 번째", second)
-        assertEquals(listOf<NavKey>(HomeKey), stack.toList())
+        request(second)
+        assertStack("두 번째가 닫았다", HomeKey)
+    }
+
+    /** 닫지 못한 요청은 남지 않는다. 남으면 나중에 앱으로 돌아온 화면이 저절로 닫힌다. */
+    @Test
+    fun requestThatCouldNotCloseIsNotKept() {
+        show()
+        setStack(HomeKey, record, exercise)
+        request()
+        setStack(HomeKey, record)
+        setLifecycle(Lifecycle.State.CREATED)
+        setLifecycle(Lifecycle.State.RESUMED)
+        assertStack("화면이 남았다", HomeKey, record)
     }
 }

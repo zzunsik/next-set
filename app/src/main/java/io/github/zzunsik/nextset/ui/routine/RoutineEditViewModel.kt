@@ -119,7 +119,7 @@ class RoutineEditViewModel(
         private set
 
     /** 나가기([leave])나 지우기([delete])를 마쳐 이 화면을 닫아 달라는 요청. 지금 그려진 화면이 받아 닫는다(#246). */
-    val closeRequest = CloseRequest<Unit>()
+    val closeRequest = CloseRequest()
 
     /** 이 화면에서 다른 화면을 연 횟수. [leave]를 부른 뒤에 늘었으면 나가지 않은 것이다. */
     private var opened = 0
@@ -271,7 +271,7 @@ class RoutineEditViewModel(
         val screen = closeRequest.begin()
         writes.enqueue {
             repository.deleteRoutine(routineId)
-            closeRequest.request(Unit, screen)
+            closeRequest.request(screen)
         }
     }
 
@@ -304,7 +304,7 @@ class RoutineEditViewModel(
                     if (!discarded) isClosing = before
                 }
             }
-            closeRequest.request(Unit, screen)
+            closeRequest.request(screen)
         }
     }
 

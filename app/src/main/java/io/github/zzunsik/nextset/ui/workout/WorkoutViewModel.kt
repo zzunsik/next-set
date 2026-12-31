@@ -704,12 +704,12 @@ class WorkoutViewModel(
                     isClosing = closingBefore
                 }
             }
-            closeRequest.request(Unit, screen)
+            closeRequest.request(screen)
         }
     }
 
     /** 나가기([onLeave])를 마쳐 이 화면을 닫아 달라는 요청. 지금 그려진 화면이 받아 닫는다(#246). */
-    val closeRequest = CloseRequest<Unit>()
+    val closeRequest = CloseRequest()
 
     /** 손대지 않은 운동을 버리기 시작해 이 화면이 곧 닫힌다. 이때는 다른 화면을 열지 않는다. 루틴 편집과 같다(#244). */
     var isClosing = false

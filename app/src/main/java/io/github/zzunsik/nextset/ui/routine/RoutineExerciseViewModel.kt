@@ -17,6 +17,7 @@ import io.github.zzunsik.nextset.ui.component.NumberPadField
 import io.github.zzunsik.nextset.ui.component.NumberPadKey
 import io.github.zzunsik.nextset.ui.component.NumberPadSession
 import io.github.zzunsik.nextset.ui.navigation.CloseRequest
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 목표 입력 칸. 기록 방식에 따라 보이는 칸이 다르다([targetFields]). */
 enum class TargetField(val kind: NumberFieldKind) {
@@ -84,8 +86,10 @@ class RoutineExerciseViewModel(
     private val routineRepository: RoutineRepository,
     private val exerciseRepository: ExerciseRepository,
     settingsRepository: SettingsRepository,
-    private val routineId: Long,
+    internal val routineId: Long,
     private val routineExerciseId: Long,
+    /** 뺀 종목을 루틴 편집에 넘기는 곳. 이 화면이 닫힌 뒤에도 남는다(#246). */
+    internal val removedExercises: RemovedExercises = RemovedExercises(),
 ) : ViewModel() {
     private data class Draft(val setCount: Int, val target: Target)
 
@@ -166,27 +170,37 @@ class RoutineExerciseViewModel(
         writes.enqueue { exerciseRepository.setRestSeconds(exerciseId, seconds) }
     }
 
-    /** 루틴에서 빼 이 화면을 닫아 달라는 요청. 되돌릴 때 쓸 값을 넘긴다. 지금 그려진 화면이 받아 루틴 편집에 돌려주고 닫는다(#246). */
-    val closeRequest = CloseRequest<RemovedRoutineExercise>()
+    /** 루틴에서 빼 이 화면을 닫아 달라는 요청. 지금 그려진 화면이 받아 닫는다(#246). */
+    val closeRequest = CloseRequest()
 
-    /** 루틴에서 뺀다(RTN-02). 끝나면 화면을 닫아 달라고 한다([closeRequest]). */
+    /**
+     * 루틴에서 뺀다(RTN-02). 끝나면 되돌릴 때 쓸 값을 루틴 편집에 넘기고([removedExercises]) 화면을 닫아 달라고 한다([closeRequest]).
+     *
+     * 둘은 따로다. 빼기가 끝나기 전에 뒤로 가면 닫을 화면은 없지만 편집은 값을 받아야 한다. 빼기 시작한 뒤에는 이 화면이 사라져도 멈추지
+     * 않는다. 중간에 멈추면 종목은 빠졌는데 "되돌리기"가 없을 수 있다(#246).
+     */
     fun remove() {
         val screen = closeRequest.begin()
+        val editor = removedExercises.begin(routineId)
         writes.enqueue {
             val removed = item.first() ?: return@enqueue
             val current = draft.value
-            routineRepository.removeRoutineExercise(routineExerciseId)
+            withContext(NonCancellable) {
+                routineRepository.removeRoutineExercise(routineExerciseId)
+                removedExercises.put(
+                    routineId,
+                    editor,
+                    RemovedRoutineExercise(
+                        exerciseId = removed.exercise.id,
+                        exerciseName = removed.exercise.nameKo,
+                        setCount = current?.setCount ?: removed.setCount,
+                        target = current?.target ?: removed.target,
+                        position = removed.position,
+                    ),
+                )
+            }
             numberPad.value = null
-            closeRequest.request(
-                RemovedRoutineExercise(
-                    exerciseId = removed.exercise.id,
-                    exerciseName = removed.exercise.nameKo,
-                    setCount = current?.setCount ?: removed.setCount,
-                    target = current?.target ?: removed.target,
-                    position = removed.position,
-                ),
-                screen,
-            )
+            closeRequest.request(screen)
         }
     }
 
